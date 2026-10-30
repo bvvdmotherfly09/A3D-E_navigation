@@ -1,0 +1,424 @@
+"""Core A3D (Agoraphilic-3D) free-space attractive-field computation.
+
+Pure NumPy, no ROS dependencies, so it can be unit-tested and reused.
+
+Conventions
+-----------
+* Input points are expressed in a gravity-aligned robot frame:
+  x forward, y left, z up, origin at `base_link`.
+* Sectors are indexed i = 0..N-1; sector i points along
+  alpha_i = i * 2*pi/N measured from +x (counter-clockwise).
+* Inside sector i, points are expressed as (lateral, radial, z):
+      lateral = -sin(alpha) * x + cos(alpha) * y
+      radial  =  cos(alpha) * x + sin(alpha) * y
+  The sector corridor is |lateral| <= R_w / 2, matching the paper's
+  rectangular (non-polar) SS-Map corridors.
+* The A3D paper defines theta_R = atan2(F_x, F_y) because its sectors are
+  aligned with +Y; here sectors are aligned with +X, hence
+  theta_R = atan2(F_y, F_x).  Both are consistent with their own frame.
+"""
+
+from dataclasses import dataclass, field
+
+import numpy as np
+
+
+# --------------------------------------------------------------------------- #
+# Parameters
+# --------------------------------------------------------------------------- #
+@dataclass
+class A3DParams:
+    n_sectors: int = 20
+    robot_width: float = 0.70          # R_w [m]
+    robot_length: float = 1.00         # R_l [m]
+    r_min: float = 5.8                 # first cell centre radius [m]
+    r_max: float = 11.5                # sensing / planning radius r_s [m]
+    cell_size: float = 1.0             # radial cell length [m]
+
+    r_pitch_deg: float = 20.0          # stability limit R_pitch
+    r_roll_deg: float = 20.0           # stability limit R_roll
+
+    min_points: int = 6                # minimum points for a plane fit
+    max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle
+
+    slope_mode: str = 'directional'    # 'directional' (thesis) | 'literal' (paper)
+    steering_mode: str = 'triangle'    # 'triangle' (thesis) | 'paper'
+    h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
+
+    # DBSCAN occlusion filtering (paper module 2).  Works on the fused local
+    # map points (dense), not on a single sparse Livox frame.
+    dbscan_enabled: bool = False
+    dbscan_eps: float = 0.35           # [m] neighbourhood radius on (lateral, radial)
+    dbscan_min_samples: int = 3
+    gap_threshold: float = 0.40        # [m] max forward gap between clusters
+
+    @property
+    def n_cells(self) -> int:
+        return max(1, int(np.ceil((self.r_max - self.r_min) / self.cell_size)))
+
+    @property
+    def sector_angle(self) -> float:
+        return 2.0 * np.pi / self.n_sectors
+
+
+@dataclass
+class A3DResult:
+    angles: np.ndarray                 # (N,) sector direction [rad]
+    h: np.ndarray                      # (N,) free-space coefficient
+    ti: np.ndarray                     # (N,M) terrain free-space index
+    pa: np.ndarray                     # (N,M) pitch slopes [rad]
+    ra: np.ndarray                     # (N,M) roll slopes [rad]
+    counts: np.ndarray                 # (N,M) points per cell
+    lam: np.ndarray                    # (N,) steering factor
+    force: np.ndarray                  # (2,) resultant attractive force
+    sf_total: float                    # normalising force magnitude
+    v_ratio: float                     # ||F_R|| / SF_total  in [0,1]
+    theta: float                       # heading of the resultant force [rad]
+    i_goal: int                        # sector aligned with the goal
+    goal_bearing: float                # goal bearing in the level frame [rad]
+    n_valid_cells: int = 0
+    sector_debug: list = field(default_factory=list)
+    cell_debug: dict = field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------- #
+# Rotations / leveling
+# --------------------------------------------------------------------------- #
+def quat_to_matrix(x: float, y: float, z: float, w: float) -> np.ndarray:
+    """Quaternion (x, y, z, w) -> 3x3 rotation matrix."""
+    n = np.sqrt(x * x + y * y + z * z + w * w)
+    if n < 1e-9:
+        return np.eye(3)
+    x, y, z, w = x / n, y / n, z / n, w / n
+    return np.array([
+        [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
+        [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
+        [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)],
+    ])
+
+
+def align_up_to_z(up: np.ndarray) -> np.ndarray:
+    """Minimal rotation mapping `up` to +Z (Rodrigues).  Yaw is preserved."""
+    up = np.asarray(up, dtype=float)
+    norm = np.linalg.norm(up)
+    if norm < 1e-9:
+        return np.eye(3)
+    up = up / norm
+    target = np.array([0.0, 0.0, 1.0])
+    v = np.cross(up, target)
+    c = float(np.dot(up, target))
+    if np.linalg.norm(v) < 1e-9:
+        if c > 0:
+            return np.eye(3)
+        return np.diag([1.0, -1.0, -1.0])
+    vx = np.array([
+        [0.0, -v[2], v[1]],
+        [v[2], 0.0, -v[0]],
+        [-v[1], v[0], 0.0],
+    ])
+    return np.eye(3) + vx + vx @ vx * ((1.0 - c) / float(np.dot(v, v)))
+
+
+def level_points(points: np.ndarray, up: np.ndarray) -> np.ndarray:
+    """Rotate points so that `up` (in the same frame) becomes +Z."""
+    R = align_up_to_z(up)
+    return (R @ np.asarray(points, dtype=float).T).T
+
+
+def up_from_imu_quaternion(qx: float, qy: float, qz: float, qw: float) -> np.ndarray:
+    """Gravity-up direction in the robot frame from the IMU orientation.
+
+    gz-sim's IMU orientation is expressed relative to its initial pose; if the
+    robot starts level, R^T * [0,0,1] is the body-frame up vector.
+    """
+    R = quat_to_matrix(qx, qy, qz, qw)
+    up = R.T @ np.array([0.0, 0.0, 1.0])
+    return up / max(np.linalg.norm(up), 1e-9)
+
+
+# --------------------------------------------------------------------------- #
+# Terrain analysis
+# --------------------------------------------------------------------------- #
+def fit_plane_normal(points: np.ndarray) -> np.ndarray:
+    """SVD least-squares plane normal (smallest singular vector)."""
+    p = points - points.mean(axis=0)
+    _, _, vt = np.linalg.svd(p, full_matrices=False)
+    n = vt[-1]
+    if n[2] < 0.0:
+        n = -n
+    return n
+
+
+def slopes_from_normal(n: np.ndarray, mode: str = 'directional') -> tuple[float, float]:
+    """Pitch/roll slopes in the sector frame (lateral, radial, z)."""
+    if mode == 'literal':  # paper's literal equations (kept for the E1 comparison)
+        pitch = np.arccos(np.clip(n[1], -1.0, 1.0))
+        roll = np.arccos(np.clip(n[2], -1.0, 1.0))
+        return float(pitch), float(roll)
+    pitch = float(np.arctan2(abs(n[1]), abs(n[2])))
+    roll = float(np.arctan2(abs(n[0]), abs(n[2])))
+    return pitch, roll
+
+
+def tfsi(pitch: float, roll: float, r_pitch: float, r_roll: float) -> float:
+    """Terrain Free Space Index (Eq. 15-17)."""
+    pi = 1.0 - pitch / r_pitch if pitch <= r_pitch else 0.0
+    ri = 1.0 - roll / r_roll if roll <= r_roll else 0.0
+    return max(0.0, pi) * max(0.0, ri)
+
+
+def sector_index(bearing: float, n_sectors: int) -> int:
+    """Nearest sector index for a bearing in the level frame."""
+    step = 2.0 * np.pi / n_sectors
+    return int(np.round(bearing / step)) % n_sectors
+
+
+def steering_weights(n_sectors: int, i_goal: int, mode: str = 'triangle') -> np.ndarray:
+    """Steering factor lambda_i (Eq. 24).
+
+    'triangle' : max(0, 1 - 2/N * d_cyc)  -- thesis form, wraps around
+    'paper'    : piecewise-linear without clamping (can be negative)
+    """
+    i = np.arange(n_sectors)
+    d_raw = np.abs(i - (i_goal % n_sectors))
+    if mode == 'paper':
+        # literal Eq. (24): piecewise linear, not wrapped, may be negative
+        return 1.0 - 2.0 * d_raw / n_sectors
+    # thesis form: cyclic triangular wave, clamped at zero
+    d = np.minimum(d_raw, n_sectors - d_raw)
+    tri = np.maximum(0.0, 1.0 - 2.0 * d / n_sectors)
+    if mode == 'squared':
+        # optional stronger goal bias (Eq. 24 as written with a square)
+        return tri ** 2
+    return tri
+
+
+# --------------------------------------------------------------------------- #
+# DBSCAN occlusion filtering (paper module 2)
+# --------------------------------------------------------------------------- #
+def dbscan_2d(points: np.ndarray, eps: float, min_samples: int) -> np.ndarray:
+    """Minimal DBSCAN for small 2D point sets (no external dependency).
+
+    Returns one label per point; -1 means noise.
+    """
+    n = len(points)
+    labels = np.full(n, -1, dtype=int)
+    if n == 0:
+        return labels
+    d2 = ((points[:, None, :] - points[None, :, :]) ** 2).sum(axis=2)
+    neigh = d2 <= eps * eps
+    core = neigh.sum(axis=1) >= min_samples
+    cluster = 0
+    for i in range(n):
+        if labels[i] != -1 or not core[i]:
+            continue
+        labels[i] = cluster
+        stack = [i]
+        while stack:
+            j = stack.pop()
+            for k in np.nonzero(neigh[j])[0]:
+                if labels[k] == -1:
+                    labels[k] = cluster
+                    if core[k]:
+                        stack.append(k)
+        cluster += 1
+    return labels
+
+
+def occlusion_filter(lateral: np.ndarray, radial: np.ndarray,
+                     params: A3DParams):
+    """Cluster a sector corridor and drop everything beyond a large gap.
+
+    Clusters are ordered by their maximum radial extent; the first forward gap
+    larger than `gap_threshold` truncates the sector (paper Eqs. 9-11).
+    """
+    pts = np.stack([lateral, radial], axis=1)
+    labels = dbscan_2d(pts, params.dbscan_eps, params.dbscan_min_samples)
+    clusters = []
+    for k in range(labels.max() + 1):
+        idx = np.nonzero(labels == k)[0]
+        if idx.size:
+            clusters.append(idx)
+    clusters.sort(key=lambda idx: float(radial[idx].max()))
+
+    kept = []
+    prev = None
+    broken = False
+    for idx in clusters:
+        if prev is not None:
+            gap = float(radial[idx].min() - radial[prev].max())
+            if gap > params.gap_threshold:
+                broken = True
+                break
+        kept.append(idx)
+        prev = idx
+
+    keep = np.zeros(len(radial), dtype=bool)
+    for idx in kept:
+        keep[idx] = True
+    # noise points are kept only in front of the last retained cluster
+    if kept:
+        r_max = float(radial[np.concatenate(kept)].max())
+        keep |= (labels == -1) & (radial <= r_max)
+    info = [{
+        'label': int(k),
+        'n': int(idx.size),
+        'r_min': float(radial[idx].min()),
+        'r_max': float(radial[idx].max()),
+        'kept': any(idx is j or np.array_equal(idx, j) for j in kept),
+    } for k, idx in enumerate(clusters)]
+    info.sort(key=lambda d: d['r_min'])
+    return keep, labels, info, broken
+
+
+# --------------------------------------------------------------------------- #
+# Full pipeline
+# --------------------------------------------------------------------------- #
+def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
+             collect_debug: bool = False) -> A3DResult:
+    """Run one A3D planning cycle.
+
+    Parameters
+    ----------
+    points : (P,3) array in the gravity-aligned robot frame.
+    goal_bearing : target bearing in the same frame [rad].
+    """
+    pts = np.asarray(points, dtype=float)
+    n, m = params.n_sectors, params.n_cells
+    angles = np.arange(n) * params.sector_angle
+    ca, sa = np.cos(angles)[:, None], np.sin(angles)[:, None]
+
+    lat = ca * pts[None, :, 1] - sa * pts[None, :, 0]     # (N,P)
+    rad = ca * pts[None, :, 0] + sa * pts[None, :, 1]
+    zz = np.broadcast_to(pts[None, :, 2], (n, pts.shape[0]))
+
+    ti = np.zeros((n, m))
+    pa = np.full((n, m), np.nan)
+    ra = np.full((n, m), np.nan)
+    counts = np.zeros((n, m), dtype=int)
+    sector_debug = []
+    cell_debug = {}
+    sector_debug_by_index = {}
+
+    half_w = 0.5 * params.robot_width
+    r0 = params.r_min
+    cs = params.cell_size
+    r_pitch = np.radians(params.r_pitch_deg)
+    r_roll = np.radians(params.r_roll_deg)
+
+    for i in range(n):
+        inside = (np.abs(lat[i]) <= half_w) & (rad[i] >= r0) & (rad[i] <= params.r_max)
+        if not np.any(inside):
+            continue
+        r_i, l_i, z_i = rad[i][inside], lat[i][inside], zz[i][inside]
+
+        keep_mask = np.ones(len(r_i), dtype=bool)
+        labels = np.full(len(r_i), -1, dtype=int)
+        clusters = []
+        gap_found = False
+        if params.dbscan_enabled and len(r_i) >= 8:
+            keep_mask, labels, clusters, gap_found = occlusion_filter(l_i, r_i, params)
+        if collect_debug:
+            d = {
+                'sector': i,
+                'angle': float(angles[i]),
+                'lateral': l_i.copy(),
+                'radial': r_i.copy(),
+                'z': z_i.copy(),
+                'labels': labels.copy(),
+                'keep': keep_mask.copy(),
+                'clusters': clusters,
+                'gap_found': bool(gap_found),
+                'n_before': int(len(r_i)),
+                'n_after': int(keep_mask.sum()),
+            }
+            sector_debug.append(d)
+            sector_debug_by_index[i] = d
+        if not np.any(keep_mask):
+            continue
+        r_i, l_i, z_i = r_i[keep_mask], l_i[keep_mask], z_i[keep_mask]
+        for k in range(m):
+            lo = r0 + k * cs
+            sel = (r_i >= lo) & (r_i < lo + cs)
+            cnt = int(sel.sum())
+            counts[i, k] = cnt
+            if cnt < params.min_points:
+                continue
+            zk = z_i[sel]
+            if float(zk.max() - zk.min()) > params.max_cell_height_range:
+                # vertical face / obstacle: treat as non-traversable
+                if collect_debug:
+                    cell = np.stack([l_i[sel], r_i[sel], zk], axis=1)
+                    normal = fit_plane_normal(cell)
+                    bp, br = slopes_from_normal(normal, params.slope_mode)
+                    cell_debug[(i, k)] = {
+                        'sector': i, 'cell': k,
+                        'points': cell.copy(), 'normal': normal.copy(),
+                        'centroid': cell.mean(axis=0),
+                        'pitch': float(bp), 'roll': float(br),
+                        'ti': 0.0, 'count': int(len(cell)), 'blocked': True,
+                    }
+                ti[i, k] = 0.0
+                pa[i, k] = np.pi / 2
+                ra[i, k] = np.pi / 2
+                continue
+            cell = np.stack([l_i[sel], r_i[sel], zk], axis=1)
+            # robust fit: drop points far from the median height, fit, then
+            # refit without points that deviate from the first plane
+            med = np.median(zk)
+            keep = np.abs(zk - med) <= 0.35
+            if keep.sum() < params.min_points:
+                continue
+            cell = cell[keep]
+            normal = fit_plane_normal(cell)
+            resid = (cell - cell.mean(axis=0)) @ normal
+            mad = np.median(np.abs(resid - np.median(resid))) + 1e-6
+            keep2 = np.abs(resid - np.median(resid)) <= 3.0 * mad
+            if keep2.sum() >= params.min_points:
+                cell = cell[keep2]
+                normal = fit_plane_normal(cell)
+            pitch, roll = slopes_from_normal(normal, params.slope_mode)
+            pa[i, k], ra[i, k] = pitch, roll
+            ti[i, k] = tfsi(pitch, roll, r_pitch, r_roll)
+            if collect_debug:
+                cell_debug[(i, k)] = {
+                    'sector': i, 'cell': k,
+                    'points': cell.copy(),
+                    'normal': normal.copy(),
+                    'centroid': cell.mean(axis=0),
+                    'pitch': float(pitch), 'roll': float(roll),
+                    'ti': float(ti[i, k]), 'count': int(len(cell)),
+                    'blocked': False,
+                }
+
+    # TFSH.  The paper averages over all M cells; with a sparse lidar large
+    # parts of a sector are simply unobserved, so the default averages over the
+    # cells that actually have enough points (at least two).  'paper' restores
+    # the original M-normalisation.
+    if params.h_mode == 'paper':
+        h = ti.mean(axis=1)
+    else:
+        valid_cells = counts >= params.min_points
+        n_valid = valid_cells.sum(axis=1)
+        h = np.where(n_valid >= 2,
+                     ti.sum(axis=1) / np.maximum(n_valid, 1), 0.0)
+
+    # Steering factor, TFSF and driving parameters
+    i_goal = sector_index(goal_bearing, n)
+    lam = steering_weights(n, i_goal, params.steering_mode)
+    unit = np.stack([np.cos(angles), np.sin(angles)], axis=1)
+    weighted = (lam * h ** 2)[:, None] * unit
+    force = weighted.sum(axis=0)
+    sf_vec = (lam[:, None] * unit).sum(axis=0)
+    sf_total = float(np.linalg.norm(sf_vec))
+    v_ratio = float(min(1.0, np.linalg.norm(force) / sf_total)) if sf_total > 1e-9 else 0.0
+    theta = float(np.arctan2(force[1], force[0])) if np.linalg.norm(force) > 1e-9 else 0.0
+
+    return A3DResult(
+        angles=angles, h=h, ti=ti, pa=pa, ra=ra, counts=counts, lam=lam,
+        force=force, sf_total=sf_total, v_ratio=v_ratio, theta=theta,
+        i_goal=i_goal, goal_bearing=goal_bearing,
+        n_valid_cells=int((counts >= params.min_points).sum()),
+        sector_debug=sector_debug,
+        cell_debug=cell_debug,
+    )

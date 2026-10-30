@@ -1,0 +1,67 @@
+# A3D parameters for the tracked UGV (Livox Mid-360, level mount at 0.70 m).
+a3d_node:
+  ros__parameters:
+    cloud_topic: /livox/lidar/points
+    imu_topic: /livox/imu
+    odom_topic: /odom
+    base_frame: base_link
+
+    # task
+    goal_x: 22.0
+    goal_y: 0.0
+    goal_tolerance: 1.5
+
+    # SS-Map / TFSH
+    n_sectors: 20
+    robot_width: 0.70
+    robot_length: 1.00
+    r_min: 1.6            # first cell after the lidar's near blind zone (20 deg down-tilt)
+    r_max: 8.0             # ground returns beyond ~8 m get too sparse radially
+    cell_size: 1.0
+    r_pitch_deg: 20.0
+    r_roll_deg: 20.0
+    min_points: 10
+    max_cell_height_range: 0.45
+    slope_mode: directional
+    steering_mode: squared
+    h_mode: valid_mean      # average only over observed cells (lidar blind zones)
+
+    # controller
+    v_max: 0.6
+    v_min: 0.22            # cruise floor; 0 = pure V = v_R * V_max
+    yaw_gain: 1.6
+    max_yaw_rate: 1.0
+    turn_in_place_angle: 1.1
+    lookahead: 1.6
+    theta_lpf: 0.6
+    goal_envelope: 0.6     # max heading deviation from the goal [rad]
+    deadlock_v_ratio: 0.05
+
+    # output
+    log_csv: ~/.ros/a3d_run.csv
+    marker_z: -0.35
+    debug_period: 20
+    max_point_range: 12.0
+    min_point_range: 0.9
+    warmup_frames: 10
+
+    # local map / lightweight SLAM
+    map_enabled: true
+    use_map_for_a3d: true
+    map_res: 0.20
+    map_half_extent: 60.0
+    map_radius: 15.0
+    map_window: 20.0       # seconds; older cells are dropped (bounds map size)
+    icp_iters: 6
+    icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
+
+    # DBSCAN occlusion filtering (works on the fused local map)
+    dbscan_enabled: true
+    dbscan_eps: 0.35
+    dbscan_min_samples: 3
+    gap_threshold: 0.40
+
+    # process snapshots for the figures
+    debug_dir: ''
+    dump_every: 60
+    dump_max: 4

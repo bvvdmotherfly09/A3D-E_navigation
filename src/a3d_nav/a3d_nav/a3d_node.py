@@ -1,0 +1,558 @@
+#!/usr/bin/env python3
+"""ROS 2 wrapper for the A3D attractive free-space field.
+
+Consumes the Livox Mid-360 cloud (already transformed to a level, robot-centric
+frame), computes the SS-Map / TFSH / TFSF / steering-factor pipeline and outputs
+/cmd_vel plus RViz markers and a CSV log for offline analysis.
+
+This is a concept-level reproduction: see docs/A3D复现备忘录.md for the list of
+simplifications relative to the paper.
+"""
+
+import json
+import math
+import os
+import pickle
+import time
+from dataclasses import asdict
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Point, PoseStamped, Twist
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.time import Time
+from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
+from sensor_msgs.msg import Imu, PointCloud2
+from std_msgs.msg import Float32, String
+from tf2_ros import Buffer, TransformListener
+from visualization_msgs.msg import Marker, MarkerArray
+
+from .a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix,
+                       up_from_imu_quaternion)
+from .local_map import LocalMap
+
+
+def wrap_angle(a: float) -> float:
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def quat_yaw(x: float, y: float, z: float, w: float) -> float:
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+def cloud_to_xyz(msg: PointCloud2) -> np.ndarray:
+    """Fast PointCloud2 -> (P,3) float64, dropping non-finite points."""
+    n = int(msg.width) * int(msg.height)
+    if n == 0 or not msg.data:
+        return np.empty((0, 3))
+    offsets = {f.name: f.offset for f in msg.fields}
+    if not {'x', 'y', 'z'} <= set(offsets):
+        return np.empty((0, 3))
+    step = int(msg.point_step)
+    buf = msg.data
+
+    def column(name: str) -> np.ndarray:
+        return np.ndarray((n,), dtype=np.float32, buffer=buf,
+                          offset=offsets[name], strides=(step,)).astype(np.float64)
+
+    pts = np.stack([column('x'), column('y'), column('z')], axis=1)
+    return pts[np.isfinite(pts).all(axis=1)]
+
+
+class A3DNode(Node):
+    def __init__(self) -> None:
+        super().__init__('a3d_node')
+
+        # ---- topics / frames ------------------------------------------------
+        self.cloud_topic = self.declare_parameter('cloud_topic', '/livox/lidar/points').value
+        self.imu_topic = self.declare_parameter('imu_topic', '/livox/imu').value
+        self.odom_topic = self.declare_parameter('odom_topic', '/odom').value
+        self.base_frame = self.declare_parameter('base_frame', 'base_link').value
+
+        # ---- task -----------------------------------------------------------
+        self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
+        self.goal_y = float(self.declare_parameter('goal_y', 0.0).value)
+        self.goal_tol = float(self.declare_parameter('goal_tolerance', 1.5).value)
+
+        # ---- controller -----------------------------------------------------
+        self.v_max = float(self.declare_parameter('v_max', 0.7).value)
+        self.v_min = float(self.declare_parameter('v_min', 0.0).value)
+        self.yaw_gain = float(self.declare_parameter('yaw_gain', 1.6).value)
+        self.max_yaw_rate = float(self.declare_parameter('max_yaw_rate', 1.0).value)
+        self.turn_in_place = float(self.declare_parameter('turn_in_place_angle', 1.1).value)
+        self.deadlock_v = float(self.declare_parameter('deadlock_v_ratio', 0.05).value)
+        self.lookahead = float(self.declare_parameter('lookahead', 1.6).value)
+        self.theta_lpf = float(self.declare_parameter('theta_lpf', 0.6).value)
+        self.goal_envelope = float(self.declare_parameter('goal_envelope', 0.6).value)
+
+        # ---- A3D parameters -------------------------------------------------
+        self.params = A3DParams(
+            n_sectors=int(self.declare_parameter('n_sectors', 20).value),
+            robot_width=float(self.declare_parameter('robot_width', 0.70).value),
+            robot_length=float(self.declare_parameter('robot_length', 1.00).value),
+            r_min=float(self.declare_parameter('r_min', 5.8).value),
+            r_max=float(self.declare_parameter('r_max', 11.5).value),
+            cell_size=float(self.declare_parameter('cell_size', 1.0).value),
+            r_pitch_deg=float(self.declare_parameter('r_pitch_deg', 20.0).value),
+            r_roll_deg=float(self.declare_parameter('r_roll_deg', 20.0).value),
+            min_points=int(self.declare_parameter('min_points', 6).value),
+            max_cell_height_range=float(
+                self.declare_parameter('max_cell_height_range', 0.45).value),
+            slope_mode=str(self.declare_parameter('slope_mode', 'directional').value),
+            steering_mode=str(self.declare_parameter('steering_mode', 'triangle').value),
+            h_mode=str(self.declare_parameter('h_mode', 'valid_mean').value),
+        )
+
+        # ---- local map (lightweight robot-centric SLAM) ---------------------
+        self.map_enabled = bool(self.declare_parameter('map_enabled', True).value)
+        self.use_map_for_a3d = bool(self.declare_parameter('use_map_for_a3d', True).value)
+        self.map_res = float(self.declare_parameter('map_res', 0.20).value)
+        self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
+        self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
+        self.map_window = float(self.declare_parameter('map_window', 10.0).value)
+        self.icp_iters = int(self.declare_parameter('icp_iters', 6).value)
+        self.icp_mode = str(self.declare_parameter('icp_mode', 'z').value)
+        self.params.dbscan_enabled = bool(self.declare_parameter('dbscan_enabled', True).value)
+        self.params.dbscan_eps = float(self.declare_parameter('dbscan_eps', 0.35).value)
+        self.params.dbscan_min_samples = int(
+            self.declare_parameter('dbscan_min_samples', 3).value)
+        self.params.gap_threshold = float(self.declare_parameter('gap_threshold', 0.40).value)
+
+        self.debug_dir = str(self.declare_parameter('debug_dir', '').value)
+        self.dump_every = int(self.declare_parameter('dump_every', 50).value)
+        self.dump_max = int(self.declare_parameter('dump_max', 4).value)
+
+        self.log_csv = self.declare_parameter('log_csv', '').value
+        self.marker_z = float(self.declare_parameter('marker_z', -0.35).value)
+        self.debug_period = int(self.declare_parameter('debug_period', 20).value)
+        self.dump_npy = self.declare_parameter('dump_npy', '').value
+        self.max_point_range = float(self.declare_parameter('max_point_range', 13.0).value)
+        self.min_point_range = float(self.declare_parameter('min_point_range', 0.9).value)
+        self.warmup_frames = int(self.declare_parameter('warmup_frames', 10).value)
+
+        # ---- state ----------------------------------------------------------
+        self.imu_q = None          # (x, y, z, w)
+        self.imu_acc = None        # (3,) in imu frame
+        self.odom = None           # latest nav_msgs/Odometry
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.frames = 0
+        self.dumps = 0
+        self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
+                             radius=self.map_radius, window=self.map_window)
+                     if self.map_enabled else None)
+        self.pose = np.zeros(4)
+        self.theta_filt = None
+        self.proc_ms = 0.0
+        self.state = 'NAVIGATE'
+        self.low_v_count = 0
+        self.csv_file = None
+        self.csv_writer = None
+
+        sensor_qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT,
+                                durability=DurabilityPolicy.VOLATILE,
+                                history=HistoryPolicy.KEEP_LAST)
+
+        self.create_subscription(PointCloud2, self.cloud_topic, self.on_cloud, sensor_qos)
+        self.create_subscription(Imu, self.imu_topic, self.on_imu, 100)
+        self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
+        self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
+
+        self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.marker_pub = self.create_publisher(MarkerArray, '/a3d/markers', 10)
+        self.status_pub = self.create_publisher(String, '/a3d/status', 10)
+        self.theta_pub = self.create_publisher(Float32, '/a3d/theta', 10)
+        self.vratio_pub = self.create_publisher(Float32, '/a3d/v_ratio', 10)
+
+        if self.log_csv:
+            directory = os.path.dirname(os.path.abspath(self.log_csv))
+            os.makedirs(directory, exist_ok=True)
+            self.csv_file = open(self.log_csv, 'w', buffering=1)
+            header = ['t', 'x', 'y', 'yaw', 'dist', 'theta', 'v_ratio', 'v',
+                      'state', 'i_goal', 'z', 'icp_rmse'] + \
+                     [f'h{i}' for i in range(self.params.n_sectors)]
+            self.csv_file.write(','.join(header) + '\n')
+
+        if self.debug_dir:
+            os.makedirs(self.debug_dir, exist_ok=True)
+            with open(os.path.join(self.debug_dir, 'params.json'), 'w') as f:
+                json.dump(self._params_dict(), f, indent=2)
+            self.get_logger().info(f'debug snapshots -> {self.debug_dir}')
+
+        self.get_logger().info(
+            f'A3D ready: N={self.params.n_sectors} M={self.params.n_cells} '
+            f'r=[{self.params.r_min:.1f},{self.params.r_max:.1f}] '
+            f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) cloud={self.cloud_topic}')
+
+    # ------------------------------------------------------------------ callbacks
+    def on_imu(self, msg: Imu) -> None:
+        q = msg.orientation
+        self.imu_q = (q.x, q.y, q.z, q.w)
+        a = msg.linear_acceleration
+        self.imu_acc = np.array([a.x, a.y, a.z])
+
+    def on_odom(self, msg: Odometry) -> None:
+        self.odom = msg
+
+    def on_goal(self, msg: PoseStamped) -> None:
+        self.goal_x = msg.pose.position.x
+        self.goal_y = msg.pose.position.y
+        self.get_logger().info(f'new goal ({self.goal_x:.2f}, {self.goal_y:.2f})')
+
+    # ------------------------------------------------------------------ cloud
+    def on_cloud(self, msg: PointCloud2) -> None:
+        if self.odom is None:
+            return
+        t_proc = time.perf_counter()
+        pts = cloud_to_xyz(msg)
+        if pts.shape[0] < 50:
+            return
+
+        # sensor -> base_link
+        frame = msg.header.frame_id or 'livox_frame'
+        if frame != self.base_frame:
+            try:
+                tr = self.tf_buffer.lookup_transform(self.base_frame, frame, Time())
+            except Exception as exc:  # noqa: BLE001
+                self.get_logger().warn(f'TF {self.base_frame}<-{frame} failed: {exc}',
+                                       throttle_duration_sec=2.0)
+                return
+            t = tr.transform.translation
+            q = tr.transform.rotation
+            R = quat_to_matrix(q.x, q.y, q.z, q.w)
+            pts = pts @ R.T + np.array([t.x, t.y, t.z])
+
+        # roll/pitch leveling with the IMU (gravity direction in base frame)
+        up = self._gravity_up()
+        if up is not None:
+            pts = pts @ align_up_to_z(up).T
+
+        # ---- pose: odometry/IMU prediction + local-map ICP ---------------
+        pose_msg = self.odom.pose.pose
+        odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
+        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
+            imu_yaw = quat_yaw(*self.imu_q)
+        else:
+            imu_yaw = quat_yaw(pose_msg.orientation.x, pose_msg.orientation.y,
+                               pose_msg.orientation.z, pose_msg.orientation.w)
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        rr = np.hypot(pts[:, 0], pts[:, 1])
+        scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
+
+        if self.map is not None:
+            if self.frames < self.warmup_frames:
+                # the robot is still settling: do not seed the map with scans
+                # taken while it is falling/bouncing
+                self.map.predict(odom_xy, imu_yaw)
+                self.map.pose[2] = 0.0
+                self.map.pose[3] = imu_yaw
+                pose = self.map.pose.copy()
+                pts_eval = scan
+            else:
+                self.map.predict(odom_xy, imu_yaw)
+                if int((self.map.cnt > 0).sum()) >= 60:
+                    pose, _ = self.map.register(scan, self.map.pose.copy(),
+                                                iters=self.icp_iters,
+                                                mode=self.icp_mode)
+                else:
+                    pose = self.map.pose.copy()
+                self.map.pose = pose
+                self.map.insert(scan, pose, stamp)
+                if self.frames % 5 == 0:
+                    self.map.prune(stamp)
+                if self.use_map_for_a3d:
+                    pts_eval = self.map.extract(pose, self.params.r_max + 1.0)
+                else:
+                    pts_eval = scan
+        else:
+            pose = np.array([odom_xy[0], odom_xy[1], 0.0, imu_yaw])
+            pts_eval = scan
+        if len(pts_eval) < 40:
+            pts_eval = scan
+        self.pose = np.asarray(pose, dtype=float)
+
+        x, y, z, yaw = (float(v) for v in self.pose)
+        dx = self.goal_x - x
+        dy = self.goal_y - y
+        dist = math.hypot(dx, dy)
+        bearing = wrap_angle(math.atan2(dy, dx) - yaw)
+
+        if self.dump_npy and self.frames == 20:
+            np.save(self.dump_npy, pts_eval)
+            self.get_logger().info(f'dumped {pts_eval.shape} points to {self.dump_npy}')
+
+        result = evaluate(pts_eval, self.params, bearing,
+                         collect_debug=bool(self.debug_dir))
+
+        if self.frames < self.warmup_frames:
+            self.state = 'WARMUP'
+            self.cmd_pub.publish(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            return
+
+        self._drive(result, dist)
+        self._publish_status(result, dist, yaw)
+        self._publish_markers(result, x, y, yaw)
+        self._log_csv(result, dist, yaw, z)
+
+        if (self.debug_dir and self.frames % max(self.dump_every, 1) == 0
+                and self.dumps < self.dump_max and self.frames >= self.warmup_frames):
+            self._dump_snapshot(result, scan, pts_eval, dist, stamp)
+            self.dumps += 1
+
+        self.frames += 1
+        self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+        if self.debug_period > 0 and self.frames % self.debug_period == 0:
+            h = result.h
+            self.get_logger().info(
+                f'#{self.frames} h[min={h.min():.2f} max={h.max():.2f} '
+                f'mean={h.mean():.2f}] theta={math.degrees(result.theta):+.1f}deg '
+                f'vR={result.v_ratio:.2f} '
+                f'cells={result.n_valid_cells}/{result.counts.size} '
+                f'proc={self.proc_ms:.1f}ms dist={dist:.1f} state={self.state} '
+                f'map={int((self.map.cnt > 0).sum()) if self.map else 0} '
+                f'icp={self.map.stats.icp_rmse if self.map else float("nan"):.2f}')
+
+    def _gravity_up(self):
+        """Up vector in base frame from IMU orientation, accelerometer fallback."""
+        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
+            try:
+                return up_from_imu_quaternion(*self.imu_q)
+            except Exception:  # noqa: BLE001
+                pass
+        if self.imu_acc is not None:
+            acc = self.imu_acc
+            if acc[2] < 0:      # gz reports specific force, +z when level
+                acc = -acc
+            n = np.linalg.norm(acc)
+            if n > 1e-3:
+                return acc / n
+        return None
+
+    # ------------------------------------------------------------------ control
+    def _drive(self, result, dist: float) -> None:
+        cmd = Twist()
+        if dist <= self.goal_tol:
+            self.state = 'ARRIVED'
+            self.cmd_pub.publish(cmd)
+            return
+
+        if result.v_ratio < self.deadlock_v:
+            # A collapsed force vector is the A3D local-minimum failure mode;
+            # stop instead of spinning in place (A3D-E would escape here).
+            self.low_v_count += 1
+            self.state = 'STALLED' if self.low_v_count > 15 else 'LOW_FORCE'
+            self.cmd_pub.publish(cmd)
+            return
+        self.low_v_count = 0
+        self.state = 'NAVIGATE'
+
+        # A3D force direction, clipped to a goal-oriented envelope.  Without
+        # this the free-space term can rotate the robot away from the goal
+        # until the two terms cancel (the local-minimum deadlock).
+        theta_cmd = result.theta
+        if self.goal_envelope > 0.0:
+            theta_cmd = float(np.clip(theta_cmd,
+                                      result.goal_bearing - self.goal_envelope,
+                                      result.goal_bearing + self.goal_envelope))
+
+        # low-pass the force direction to reject per-frame terrain noise
+        if self.theta_filt is None:
+            self.theta_filt = theta_cmd
+        else:
+            self.theta_filt = wrap_angle(
+                self.theta_filt + (1.0 - self.theta_lpf) * wrap_angle(theta_cmd - self.theta_filt))
+        err = self.theta_filt
+
+        if abs(err) > self.turn_in_place:
+            # turn in place (slowly) to re-acquire free space
+            cmd.linear.x = 0.0
+            cmd.angular.z = float(np.clip(0.8 * err, -0.6, 0.6))
+        else:
+            v = self.v_max * result.v_ratio * max(0.35, math.cos(err))
+            # optional cruise floor: real tracks stall below ~0.15 m/s and the
+            # A3D velocity coefficient can get very small in cluttered scenes
+            v = max(v, self.v_min) if self.v_max > 0.0 else v
+            v = min(v, self.v_max)
+            cmd.linear.x = float(v)
+            # pure-pursuit style steering towards the force direction
+            w = 2.0 * v * math.sin(err) / max(self.lookahead, 0.2)
+            cmd.angular.z = float(np.clip(w, -self.max_yaw_rate, self.max_yaw_rate))
+        self.cmd_pub.publish(cmd)
+
+    # ------------------------------------------------------------------ output
+    def _publish_status(self, result, dist: float, yaw: float) -> None:
+        payload = {
+            'state': self.state,
+            'dist': round(float(dist), 3),
+            'theta': round(float(result.theta), 4),
+            'v_ratio': round(float(result.v_ratio), 4),
+            'i_goal': int(result.i_goal),
+            'goal_bearing': round(float(result.goal_bearing), 4),
+            'h': [round(float(v), 4) for v in result.h],
+            'valid_cells': int(result.n_valid_cells),
+        }
+        self.status_pub.publish(String(data=json.dumps(payload)))
+        self.theta_pub.publish(Float32(data=float(result.theta)))
+        self.vratio_pub.publish(Float32(data=float(result.v_ratio)))
+
+    def _publish_markers(self, result, x: float, y: float, yaw: float) -> None:
+        arr = MarkerArray()
+        z = self.marker_z
+        for i, (a, h) in enumerate(zip(result.angles, result.h)):
+            m = Marker()
+            m.header.frame_id = self.base_frame
+            m.header.stamp = self.get_clock().now().to_msg()
+            m.ns = 'a3d_sectors'
+            m.id = i
+            m.type = Marker.LINE_LIST
+            m.action = Marker.ADD
+            m.scale.x = 0.035
+            m.pose.orientation.w = 1.0
+            m.color.r = float(np.clip(1.0 - h, 0.0, 1.0))
+            m.color.g = float(np.clip(h, 0.0, 1.0))
+            m.color.b = 0.15
+            m.color.a = 0.85
+            p0 = Point()
+            p0.x, p0.y, p0.z = self.params.r_min * math.cos(a), self.params.r_min * math.sin(a), z
+            p1 = Point()
+            p1.x, p1.y, p1.z = self.params.r_max * math.cos(a), self.params.r_max * math.sin(a), z
+            m.points = [p0, p1]
+            arr.markers.append(m)
+
+        # resultant force (cyan) and chosen heading (red)
+        fnorm = float(np.linalg.norm(result.force))
+        fx, fy = (result.force / fnorm) if fnorm > 1e-9 else (0.0, 0.0)
+        self._arrow(arr, 100, fx, fy, 2.0, (0.0, 0.9, 1.0))
+        self._arrow(arr, 101, math.cos(result.theta), math.sin(result.theta), 2.6,
+                    (1.0, 0.1, 0.1))
+
+        # goal in base frame
+        dx = self.goal_x - x
+        dy = self.goal_y - y
+        c, s = math.cos(-yaw), math.sin(-yaw)
+        g = Marker()
+        g.header.frame_id = self.base_frame
+        g.header.stamp = self.get_clock().now().to_msg()
+        g.ns = 'a3d_goal'
+        g.id = 200
+        g.type = Marker.SPHERE
+        g.action = Marker.ADD
+        g.scale.x = g.scale.y = g.scale.z = 0.5
+        g.color.r, g.color.g, g.color.b, g.color.a = 0.1, 0.3, 1.0, 0.9
+        g.pose.position.x = c * dx - s * dy
+        g.pose.position.y = s * dx + c * dy
+        g.pose.position.z = 0.2
+        arr.markers.append(g)
+
+        self.marker_pub.publish(arr)
+
+    def _arrow(self, arr, marker_id, dx, dy, length, color) -> None:
+        m = Marker()
+        m.header.frame_id = self.base_frame
+        m.header.stamp = self.get_clock().now().to_msg()
+        m.ns = 'a3d_direction'
+        m.id = marker_id
+        m.type = Marker.ARROW
+        m.action = Marker.ADD
+        m.scale.x = 0.06
+        m.scale.y = 0.12
+        m.scale.z = 0.12
+        m.color.r, m.color.g, m.color.b, m.color.a = color[0], color[1], color[2], 0.95
+        m.pose.orientation.w = 1.0
+        start, end = Point(), Point()
+        start.x, start.y, start.z = 0.0, 0.0, self.marker_z
+        end.x, end.y, end.z = dx * length, dy * length, self.marker_z
+        m.points = [start, end]
+        arr.markers.append(m)
+
+    def _log_csv(self, result, dist: float, yaw: float, z: float) -> None:
+        if self.csv_file is None:
+            return
+        row = [self.get_clock().now().nanoseconds * 1e-9,
+               self.pose[0], self.pose[1], yaw, dist, result.theta, result.v_ratio,
+               self.v_max * result.v_ratio, self.state, result.i_goal,
+               z, self.map.stats.icp_rmse if self.map else float('nan')]
+        row += list(result.h)
+        self.csv_file.write(','.join(str(v) for v in row) + '\n')
+
+    # ------------------------------------------------------------------ debug
+    def _params_dict(self) -> dict:
+        return {
+            'a3d': asdict(self.params),
+            'controller': {
+                'v_max': self.v_max, 'v_min': self.v_min,
+                'lookahead': self.lookahead, 'theta_lpf': self.theta_lpf,
+                'goal_envelope': self.goal_envelope,
+                'goal_tolerance': self.goal_tol,
+                'deadlock_v_ratio': self.deadlock_v,
+                'max_yaw_rate': self.max_yaw_rate,
+                'turn_in_place_angle': self.turn_in_place,
+            },
+            'map': {
+                'enabled': self.map_enabled,
+                'used_for_a3d': self.use_map_for_a3d,
+                'res': self.map_res,
+                'half_extent': self.map_half_extent,
+                'radius': self.map_radius,
+                'window': self.map_window,
+                'icp_iters': self.icp_iters,
+                'icp_mode': self.icp_mode,
+                'min_point_range': self.min_point_range,
+                'max_point_range': self.max_point_range,
+            },
+            'topics': {
+                'cloud': self.cloud_topic, 'imu': self.imu_topic,
+                'odom': self.odom_topic, 'base_frame': self.base_frame,
+            },
+            'goal': [self.goal_x, self.goal_y],
+        }
+
+    def _dump_snapshot(self, result, scan, cloud, dist: float, stamp: float) -> None:
+        for d in result.sector_debug:
+            d['h'] = float(result.h[d['sector']])
+            d['lam'] = float(result.lam[d['sector']])
+        data = {
+            'params': self._params_dict(),
+            'stamp': float(stamp),
+            'pose': self.pose.copy(),
+            'goal': np.array([self.goal_x, self.goal_y], dtype=float),
+            'dist': float(dist),
+            'scan': np.asarray(scan),
+            'cloud': np.asarray(cloud),
+            'angles': result.angles,
+            'h': result.h, 'ti': result.ti, 'pa': result.pa, 'ra': result.ra,
+            'counts': result.counts, 'lam': result.lam,
+            'force': result.force, 'theta': result.theta,
+            'v_ratio': result.v_ratio, 'i_goal': result.i_goal,
+            'goal_bearing': result.goal_bearing,
+            'sector_debug': result.sector_debug,
+            'cell_debug': result.cell_debug,
+            'map_stats': asdict(self.map.stats) if self.map else {},
+            'state': self.state,
+        }
+        path = os.path.join(self.debug_dir, f'snapshot_{self.dumps:02d}.pkl')
+        with open(path, 'wb') as f:
+            pickle.dump(data, f)
+        self.get_logger().info(
+            f'snapshot {path}: {len(cloud)} points, {len(result.sector_debug)} sectors')
+
+
+def main() -> None:
+    rclpy.init()
+    node = A3DNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

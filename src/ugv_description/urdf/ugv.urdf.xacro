@@ -1,0 +1,431 @@
+<?xml version="1.0"?>
+<!--
+  Tracked UGV with a Livox Mid-360 (lidar + built-in IMU) and a GNSS receiver.
+
+  Frame conventions (REP-103):
+    base_link : x forward, y left, z up, origin at the chassis centre.
+    Tracks    : left_track  at +y, right_track at -y.
+    Sensors   : livox_frame (lidar origin), imu_link (inside the lidar),
+                gnss_link (antenna phase centre).
+
+  This file is the single source of truth: robot_state_publisher consumes it
+  directly, and ros_gz_sim converts it to SDF when spawning the model.
+  The <gazebo> blocks below are therefore also the Gazebo configuration.
+-->
+<robot name="ugv" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Lidar mounting.  A3D needs near-field ground points; with the Mid-360's
+       -7 deg lower edge a level mount is blind inside ~5.7 m.  Tilting the
+       sensor down (default 20 deg) brings the ground into view from ~1.2 m.
+       Override from the launch file: lidar_z:=... lidar_pitch:=... -->
+  <xacro:arg name="lidar_z" default="0.30"/>
+  <xacro:arg name="lidar_pitch" default="0.35"/>
+  <xacro:property name="lidar_z" value="$(arg lidar_z)"/>
+  <xacro:property name="lidar_pitch" value="$(arg lidar_pitch)"/>
+
+  <!-- ======================= dimensions ======================= -->
+  <xacro:property name="body_l" value="0.82"/>
+  <xacro:property name="body_w" value="0.42"/>
+  <xacro:property name="body_h" value="0.24"/>
+  <xacro:property name="base_z" value="0.40"/>          <!-- base_link height above ground -->
+  <xacro:property name="track_y" value="0.32"/>         <!-- track centre offset -->
+  <xacro:property name="track_l" value="0.90"/>
+  <xacro:property name="track_w" value="0.20"/>
+  <xacro:property name="track_r" value="0.15"/>         <!-- roller radius -->
+
+  <material name="ugv_grey">
+    <color rgba="0.24 0.26 0.28 1.0"/>
+  </material>
+  <material name="ugv_dark">
+    <color rgba="0.08 0.08 0.09 1.0"/>
+  </material>
+  <material name="ugv_green">
+    <color rgba="0.15 0.35 0.20 1.0"/>
+  </material>
+
+  <!-- ======================= chassis ======================= -->
+  <link name="base_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="26.0"/>
+      <inertia ixx="0.583" ixy="0" ixz="0" iyy="1.581" iyz="0" izz="1.915"/>
+    </inertial>
+    <visual name="body_visual">
+      <geometry>
+        <box size="${body_l} ${body_w} ${body_h}"/>
+      </geometry>
+      <material name="ugv_grey"/>
+    </visual>
+    <visual name="top_plate_visual">
+      <origin xyz="0 0 ${body_h / 2 + 0.012}" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.70 0.38 0.024"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="lidar_mast_visual">
+      <origin xyz="0.20 0 ${(0.132 + lidar_z - 0.031) / 2}" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.022" length="${lidar_z - 0.031 - 0.132}"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="front_bumper_visual">
+      <origin xyz="${body_l / 2 + 0.02} 0 -0.04" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.04 0.40 0.10"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <collision name="body_collision">
+      <geometry>
+        <box size="${body_l} ${body_w} ${body_h}"/>
+      </geometry>
+    </collision>
+  </link>
+
+  <!-- ======================= tracks ======================= -->
+  <link name="left_track">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="7.0"/>
+      <inertia ixx="0.076" ixy="0" ixz="0" iyy="0.525" iyz="0" izz="0.496"/>
+    </inertial>
+    <visual name="left_band_visual">
+      <geometry>
+        <box size="${track_l} ${track_w} 0.22"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="left_front_roller_visual">
+      <origin xyz="${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="left_rear_roller_visual">
+      <origin xyz="-${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <collision name="left_band_collision">
+      <geometry>
+        <box size="${track_l} ${track_w} 0.22"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+    <collision name="left_front_roller_collision">
+      <origin xyz="${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+    <collision name="left_rear_roller_collision">
+      <origin xyz="-${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+  </link>
+
+  <link name="right_track">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="7.0"/>
+      <inertia ixx="0.076" ixy="0" ixz="0" iyy="0.525" iyz="0" izz="0.496"/>
+    </inertial>
+    <visual name="right_band_visual">
+      <geometry>
+        <box size="${track_l} ${track_w} 0.22"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="right_front_roller_visual">
+      <origin xyz="${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="right_rear_roller_visual">
+      <origin xyz="-${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <collision name="right_band_collision">
+      <geometry>
+        <box size="${track_l} ${track_w} 0.22"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+    <collision name="right_front_roller_collision">
+      <origin xyz="${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+    <collision name="right_rear_roller_collision">
+      <origin xyz="-${track_l / 2 - 0.05} 0 0" rpy="1.5708 0 0"/>
+      <geometry>
+        <cylinder radius="${track_r}" length="${track_w}"/>
+      </geometry>
+      <surface>
+        <friction>
+          <ode>
+            <mu>1.2</mu>
+            <mu2>1.2</mu2>
+          </ode>
+        </friction>
+      </surface>
+    </collision>
+  </link>
+
+  <joint name="left_track_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="left_track"/>
+    <origin xyz="0 ${track_y} ${track_r - base_z}" rpy="0 0 0"/>
+  </joint>
+  <joint name="right_track_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="right_track"/>
+    <origin xyz="0 -${track_y} ${track_r - base_z}" rpy="0 0 0"/>
+  </joint>
+  <!-- Keep the track links separate: TrackedVehicle/TrackController need them. -->
+  <gazebo reference="left_track_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+  <gazebo reference="right_track_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <!-- ======================= Livox Mid-360 ======================= -->
+  <link name="livox_frame">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.30"/>
+      <inertia ixx="0.0001" ixy="0" ixz="0" iyy="0.0001" iyz="0" izz="0.0001"/>
+    </inertial>
+    <visual name="livox_body_visual">
+      <geometry>
+        <cylinder radius="0.033" length="0.062"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+    <visual name="livox_window_visual">
+      <origin xyz="0.018 0 0.018" rpy="0 0 0"/>
+      <geometry>
+        <box size="0.030 0.050 0.022"/>
+      </geometry>
+      <material name="ugv_green"/>
+    </visual>
+  </link>
+
+  <joint name="livox_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="livox_frame"/>
+    <origin xyz="0.20 0 ${lidar_z}" rpy="0 ${lidar_pitch} 0"/>
+  </joint>
+  <gazebo reference="livox_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <gazebo reference="livox_frame">
+    <sensor name="livox_mid360" type="gpu_lidar">
+      <topic>livox/lidar</topic>
+      <update_rate>10.0</update_rate>
+      <gz_frame_id>livox_frame</gz_frame_id>
+      <always_on>true</always_on>
+      <visualize>false</visualize>
+      <lidar>
+        <scan>
+          <horizontal>
+            <samples>640</samples>
+            <resolution>1</resolution>
+            <min_angle>-3.14159265</min_angle>
+            <max_angle>3.14159265</max_angle>
+          </horizontal>
+          <vertical>
+            <samples>32</samples>
+            <resolution>1</resolution>
+            <min_angle>-0.122173</min_angle>   <!-- -7 deg -->
+            <max_angle>0.907571</max_angle>    <!-- +52 deg -->
+          </vertical>
+        </scan>
+        <range>
+          <min>0.10</min>
+          <max>40.0</max>
+          <resolution>0.01</resolution>
+        </range>
+      </lidar>
+    </sensor>
+  </gazebo>
+
+  <!-- ======================= Mid-360 built-in IMU ======================= -->
+  <link name="imu_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.02"/>
+      <inertia ixx="1e-5" ixy="0" ixz="0" iyy="1e-5" iyz="0" izz="1e-5"/>
+    </inertial>
+  </link>
+
+  <joint name="imu_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="imu_link"/>
+    <origin xyz="0.20 0 ${lidar_z + 0.002}" rpy="0 ${lidar_pitch} 0"/>
+  </joint>
+  <gazebo reference="imu_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <gazebo reference="imu_link">
+    <sensor name="livox_imu" type="imu">
+      <topic>livox/imu</topic>
+      <update_rate>200.0</update_rate>
+      <gz_frame_id>imu_link</gz_frame_id>
+      <always_on>true</always_on>
+      <imu>
+        <angular_velocity>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.0015</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.0015</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.0015</stddev></noise></z>
+        </angular_velocity>
+        <linear_acceleration>
+          <x><noise type="gaussian"><mean>0</mean><stddev>0.03</stddev></noise></x>
+          <y><noise type="gaussian"><mean>0</mean><stddev>0.03</stddev></noise></y>
+          <z><noise type="gaussian"><mean>0</mean><stddev>0.03</stddev></noise></z>
+        </linear_acceleration>
+      </imu>
+    </sensor>
+  </gazebo>
+
+  <!-- ======================= GNSS ======================= -->
+  <link name="gnss_link">
+    <inertial>
+      <origin xyz="0 0 0" rpy="0 0 0"/>
+      <mass value="0.15"/>
+      <inertia ixx="5e-5" ixy="0" ixz="0" iyy="5e-5" iyz="0" izz="5e-5"/>
+    </inertial>
+    <visual name="gnss_antenna_visual">
+      <geometry>
+        <cylinder radius="0.040" length="0.030"/>
+      </geometry>
+      <material name="ugv_green"/>
+    </visual>
+    <visual name="gnss_pole_visual">
+      <origin xyz="0 0 -0.035" rpy="0 0 0"/>
+      <geometry>
+        <cylinder radius="0.010" length="0.040"/>
+      </geometry>
+      <material name="ugv_dark"/>
+    </visual>
+  </link>
+
+  <joint name="gnss_joint" type="fixed">
+    <parent link="base_link"/>
+    <child link="gnss_link"/>
+    <origin xyz="-0.22 0 0.18" rpy="0 0 0"/>
+  </joint>
+  <gazebo reference="gnss_joint">
+    <preserveFixedJoint>true</preserveFixedJoint>
+  </gazebo>
+
+  <gazebo reference="gnss_link">
+    <sensor name="gnss" type="navsat">
+      <topic>gnss/fix</topic>
+      <update_rate>10.0</update_rate>
+      <gz_frame_id>gnss_link</gz_frame_id>
+      <always_on>true</always_on>
+      <navsat>
+        <position_sensing>
+          <horizontal>
+            <!-- NOTE: gz applies horizontal GNSS noise in DEGREES.
+                 8e-6 deg ~= 0.9 m on the ground. -->
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>0.000008</stddev>
+            </noise>
+          </horizontal>
+          <vertical>
+            <noise type="gaussian">
+              <mean>0</mean>
+              <stddev>1.5</stddev>
+            </noise>
+          </vertical>
+        </position_sensing>
+      </navsat>
+    </sensor>
+  </gazebo>
+
+  <!-- ======================= drive system ======================= -->
+  <gazebo>
+    <plugin filename="gz-sim-tracked-vehicle-system"
+            name="gz::sim::systems::TrackedVehicle">
+      <body_link>base_link</body_link>
+      <left_track><link>left_track</link></left_track>
+      <right_track><link>right_track</link></right_track>
+      <tracks_separation>0.64</tracks_separation>
+      <tracks_height>0.30</tracks_height>
+      <steering_efficiency>0.5</steering_efficiency>
+      <odom_publish_frequency>50</odom_publish_frequency>
+      <frame_id>odom</frame_id>
+      <child_frame_id>base_link</child_frame_id>
+    </plugin>
+    <plugin filename="gz-sim-track-controller-system"
+            name="gz::sim::systems::TrackController">
+      <link>left_track</link>
+      <min_velocity>-1.5</min_velocity>
+      <max_velocity>1.5</max_velocity>
+    </plugin>
+    <plugin filename="gz-sim-track-controller-system"
+            name="gz::sim::systems::TrackController">
+      <link>right_track</link>
+      <min_velocity>-1.5</min_velocity>
+      <max_velocity>1.5</max_velocity>
+    </plugin>
+  </gazebo>
+
+</robot>
