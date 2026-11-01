@@ -1,0 +1,9 @@
+# Workspace-wide defaults, picked up via COLCON_DEFAULTS_FILE in build.sh.
+# Keeping Release here avoids unoptimised builds on ARM boards when someone
+# calls `colcon build` directly without extra CMake arguments.
+build:
+  cmake-args:
+    - -DCMAKE_BUILD_TYPE=Release
+test:
+  ctest-args:
+    - --output-on-failure

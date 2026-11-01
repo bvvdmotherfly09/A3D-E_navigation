@@ -132,7 +132,9 @@ src/a3d_nav/
 ├── config/a3d_params.yaml
 ├── config/a3d.rviz
 ├── test/test_a3d_core.py
-└── package.xml / setup.py
+├── scripts/              # a3d_node / plot_a3d_run / plot_a3d_debug 入口封装
+├── CMakeLists.txt        # ament_cmake_python 安装（ARM 通用）
+└── package.xml
 ```
 
 | 话题 | 类型 | 说明 |
@@ -331,10 +333,10 @@ ros2 launch a3d_nav a3d_demo.launch.py \
 ## 10. 复现步骤（Checklist）
 
 ```bash
-# 1. 构建
+# 1. 构建（x86_64 / arm64 通用；也可 ./build.sh）
 cd ugv_tracked_sim
 source /opt/ros/lyrical/setup.bash
-colcon build --symlink-install
+colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 
 # 2. 单元测试

@@ -30,6 +30,9 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 ```
 ugv_tracked_sim/
 ├── README.md
+├── build.sh                     # 跨 x86_64/arm64 的构建入口
+├── colcon_defaults.yaml         # Release + ctest 默认参数
+├── scripts/check_env.sh         # 环境自检（ROS/gz/Python/依赖）
 ├── docs/terrain_preview.png
 ├── docs/A3D复现备忘录.md       # A3D 复现的设计/参数/实验/局限（含 V1.1）
 ├── docs/a3d_course_result.png
@@ -40,6 +43,7 @@ ugv_tracked_sim/
 ├── docs/a3d_svd_cells.png
 ├── docs/a3d_course_map_result.png
 ├── docs/a3d_params_snapshot.json
+├── docs/ARM_DEPLOY.md           # Ubuntu arm64 迁移/部署说明
 └── src/
     ├── ugv_description/          # 机器人模型（唯一数据源）
     │   ├── urdf/ugv.urdf.xacro   # 车体、履带、雷达/IMU/GNSS、Gazebo 插件
@@ -107,8 +111,16 @@ gz sim --version      # 应显示 10.5.x
 
 ```bash
 cd <本目录>                       # ugv_tracked_sim/
+./scripts/check_env.sh            # 检查 ROS / gz / Python 依赖
+./build.sh                        # 默认 Release、最多 4 并行；arm64 同样可用
+source install/setup.bash
+```
+
+也可以手工构建：
+
+```bash
 source /opt/ros/lyrical/setup.bash
-colcon build --symlink-install
+colcon build --symlink-install --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 ```
 
@@ -470,3 +482,19 @@ ros2 run a3d_nav plot_a3d_debug --snapshot ~/.ros/a3d_debug/snapshot_01.pkl \
 图：![局部地图与单帧对比](docs/a3d_local_map_fusion.png)、![DBSCAN](docs/a3d_dbscan_occlusion.png)、![TFSF 热力图](docs/a3d_tfsf_heatmap.png)、![SVD](docs/a3d_svd_cells.png)。
 
 设计取舍、公式对照、参数、实验结果与局限见 **[docs/A3D复现备忘录.md](docs/A3D复现备忘录.md)**（§11 为本次增补），参数快照见 **[docs/a3d_params_snapshot.json](docs/a3d_params_snapshot.json)**。
+
+
+---
+
+## 16. 迁移到 Ubuntu ARM 开发板
+
+四个包已统一为 `ament_cmake`（`a3d_nav` 使用 `ament_cmake_python`），没有 x86 专用指令/路径，可在 Ubuntu arm64 板（RK3588、Jetson、树莓派等）上原生编译：
+
+```bash
+./scripts/check_env.sh
+./build.sh                 # 4 GB 板可用 JOBS=2 ./build.sh
+source install/setup.bash
+ros2 launch ugv_gazebo sim.launch.py headless:=true
+```
+
+CMake 的可移植处理：默认 Release、`cxx_std_17`、无 `-march=native`、`sensor_msgs` 链接三层回退、Python 包用 `ament_python_install_package()` 安装、脚本入口用薄封装。完整环境矩阵、依赖安装、性能调优与常见问题见 **[docs/ARM_DEPLOY.md](docs/ARM_DEPLOY.md)**。
