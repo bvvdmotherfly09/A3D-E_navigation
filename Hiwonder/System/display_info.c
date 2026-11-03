@@ -57,7 +57,7 @@
 #define LCD_SPI_CPHA         SPI_PHASE_2EDGE
 
 /* 调试日志：1 = 通过 USART1(115200) 打印屏幕初始化进度，排查时可看串口 */
-#define DISP_DEBUG_LOG       1
+#define DISP_DEBUG_LOG       0    /* 上位机 UART1 通信模式下关闭调试日志，避免干扰协议 */
 #if DISP_DEBUG_LOG
 #define DISP_LOG(...)        printf(__VA_ARGS__)
 #else
@@ -97,10 +97,10 @@
 #define LINE_TITLE           0
 #define LINE_MOTOR_L         1
 #define LINE_MOTOR_R         5
-#define LINE_ACCEL           9
-#define LINE_GYRO            10
-#define LINE_BATTERY         11
-#define LINE_IO              12
+#define LINE_ATTITUDE        9
+#define LINE_ACCEL           10
+#define LINE_GYRO            11
+#define LINE_BATTERY         12
 #define LINE_STATUS          13
 #define LINE_UPTIME          14
 
@@ -630,11 +630,10 @@ static void ui_render(void)
     uint16_t x;
     uint32_t now = HAL_GetTick();
     uint8_t imu_fresh;
+    uint8_t att_fresh;
     uint8_t ok;
     int bad = 0;
-    uint8_t enable_pin;
-    uint8_t key1_pressed;
-    uint8_t key2_pressed;
+    float attitude[3];
     uint32_t seconds;
     uint16_t status_color;
 
@@ -656,9 +655,17 @@ static void ui_render(void)
                      (imu_age < (int32_t)IMU_STALE_MS)) ? 1u : 0u;
     }
 
+    /* 姿态：roll/pitch 由加速度计算，yaw 由 Z 轴陀螺积分 */
+    attitude[0] = g_imu_snapshot.roll_deg;
+    attitude[1] = g_imu_snapshot.pitch_deg;
+    attitude[2] = g_imu_snapshot.yaw_deg;
+    att_fresh = (imu_fresh != 0u && g_imu_snapshot.yaw_valid != 0u) ? 1u : 0u;
+
+    draw_three_axes((uint16_t)(LINE_ATTITUDE * LCD_LINE_HEIGHT), "姿态 ",
+                    attitude, 180.0f, 0u, att_fresh, &bad);
     draw_three_axes((uint16_t)(LINE_ACCEL * LCD_LINE_HEIGHT), "加速度 ",
                     g_imu_snapshot.accel, ACCEL_LIMIT, 2u, imu_fresh, &bad);
-    draw_three_axes((uint16_t)(LINE_GYRO * LCD_LINE_HEIGHT), "陀螺仪 ",
+    draw_three_axes((uint16_t)(LINE_GYRO * LCD_LINE_HEIGHT), "角速度 ",
                     g_imu_snapshot.gyro, GYRO_LIMIT, 3u, imu_fresh, &bad);
 
     /* 电池电压（battery_volt 单位为 mV，显示时换算成 V） */
@@ -679,22 +686,6 @@ static void ui_render(void)
     x = draw_text(4, 0, "电池 ", COLOR_GRAY);
     x = draw_value(x, 0, value, ok);
     draw_text(x, 0, " V", COLOR_GRAY);
-    line_flush();
-
-    /* 电机使能 / 板载按键 */
-    enable_pin = (HAL_GPIO_ReadPin(MOTOR_ENABLE_GPIO_Port, MOTOR_ENABLE_Pin) == GPIO_PIN_SET) ? 1u : 0u;
-    key1_pressed = (HAL_GPIO_ReadPin(KEY1_GPIO_Port, KEY1_Pin) == GPIO_PIN_RESET) ? 1u : 0u;
-    key2_pressed = (HAL_GPIO_ReadPin(KEY2_GPIO_Port, KEY2_Pin) == GPIO_PIN_RESET) ? 1u : 0u;
-    line_begin((uint16_t)(LINE_IO * LCD_LINE_HEIGHT), COLOR_BLACK);
-    x = draw_text(4, 0, "使能 ", COLOR_GRAY);
-    snprintf(value, sizeof(value), "%u", enable_pin);
-    x = draw_text(x, 0, value, COLOR_WHITE);
-    x = draw_text(x, 0, " 键1 ", COLOR_GRAY);
-    snprintf(value, sizeof(value), "%u", key1_pressed);
-    x = draw_text(x, 0, value, COLOR_WHITE);
-    x = draw_text(x, 0, " 键2 ", COLOR_GRAY);
-    snprintf(value, sizeof(value), "%u", key2_pressed);
-    draw_text(x, 0, value, COLOR_WHITE);
     line_flush();
 
     /* 系统状态 */

@@ -14,7 +14,7 @@ ASCII_FONT = r"C:\Windows\Fonts\consola.ttf"
 CJK_FONT = r"C:\Windows\Fonts\simsun.ttc"
 
 # Chinese characters used by the UI (labels only)
-CJK_CHARS = "电机左右目标实际编码陀螺仪加速度电池压系统运行时间使能按键正常异常数据无效履带车监器状态转速脉宽伏秒启动中"
+CJK_CHARS = "电机左右目标实际编码陀螺仪加速度电池压系统运行时间使能按键正常异常数据无效履带车监器状态转速脉宽伏秒启动中姿角"
 
 
 def render_ascii(ch, font):

@@ -15,8 +15,8 @@ extern osMessageQueueId_t bluetooth_tx_queueHandle; /* 蓝牙数据发送队列 
 #endif
 
 
-/* 诊断日志：调试电池 NaN 期间保持 1，确认正常后可改为 0 */
-#define BAT_DEBUG_LOG   1
+/* 诊断日志：上位机 UART1 通信模式下关闭，避免干扰协议 */
+#define BAT_DEBUG_LOG   0
 
 void battery_check_timer_callback(void *argument)
 {

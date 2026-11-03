@@ -78,6 +78,36 @@
         到位 1° 停 300ms，再低速微调 2s；`CHASSIS_SELF_TEST_ENABLE=1` 已重新打开。
       - 仍需实测：`[TEST] rotate done (yaw): final=... err=...`，若 steady error >1.5° 再调
         `TEST_YAW_MIN_WZ / Kp / Kd / TOL` 或 `IMU_YAW_SCALE`。
+  14. **2026-11-03：显示姿态/加速度行 + yaw 梯形积分（用户实测反馈后）**：
+      - 用户观察：加速度行平放 (0.38,-0.4,8.9)，滚转/俯仰时变化；角速度行静止 (0.16,-0.03,-0.01)。
+        这其实是正确的原始加速度/角速度（没有交换）；但 UI 原来没有“姿态”行，容易误解。
+      - 显示改为：第 9 行 **姿态**（roll/pitch/yaw）、第 10 行 **加速度**、第 11 行 **角速度**
+        （原“陀螺仪”改名），第 12 行电池、13 状态、14 运行时间；去掉原来的 IO 使能/按键行。
+      - `imu_porting.c` 增加 `imu_attitude_update()`：
+        `roll = atan2(-ax, az)`、`pitch = atan2(ay, sqrt(ax²+az²))`（按实测 x=横向、y=车头方向；
+        若轴名互换可对调两行）；`display_info.h` 增加 `roll_deg/pitch_deg`。
+      - yaw 积分改为**梯形积分**：`yaw += 0.5*(rate_prev+rate_now)*57.3*SCALE*dt`，
+        `rate = gyro_z - bias_z`，`rate_prev` 在校准完成/复位时清零。
+      - 重新生成字库（`tools/gen_display_font.py` 的 CJK_CHARS 增加“姿”“角”，cjk=52）。
+      - 待用户重编译验证：姿态行 roll/pitch 方向是否符合预期；yaw 是否更平滑/准确。
+  15. **2026-11-03：UART1 上位机通信（完成，待实测）**：
+      - `app.c` 新增 UART1 RX 中断 + 128B 环形缓冲 + ASCII 行解析；上电先静止校准 IMU（约2s），
+        完成后发 `READY`（IMU 异常 8s 后发 `READY NOYAW`）。
+      - 协议（115200 8N1，`\n` 或 `\r\n`）：`F`/`F,<mm>` 前进、`B`/`B,<mm>` 后退、
+        `L,<deg>` 左转、`R,<deg>` 右转、`S` 停、`?` 状态；回复 `READY/OK/DONE/ERR/STATUS`。
+      - 10ms 主循环解析，新指令立即 `chassis->stop()` 后执行；转向复用 yaw 闭环（第一次转向先做短探针判方向）。
+      - 自检已关闭（`CHASSIS_SELF_TEST_ENABLE=0`）；显示/IMU/电池调试日志已关，避免干扰串口协议。
+      - 上位机端口：板子 USB-TTL 在 Windows 上为 `USB-SERIAL CH340 (COMx)`，本机之前枚举为 **COM5**，
+        参数 115200 8N1；文档见 `HOST_UART.md`。
+      - 待实测：`READY`、`F/L/R/S`、实时打断、转向角度。
+      - **2026-11-03 实测问题（脚本）**：前进正常，`L/R` 收到 OK 后 `ERR YAW`；原因是 yaw 未就绪/探针 0.5rad/s
+        太小被履带静摩擦卡住，转向直接失败。已修：
+        - yaw 校准不再因检测到运动而清空重来；只累计静止样本，8s 后强制就绪；
+        - 探针改为 1.2rad/s/300ms；
+        - yaw 不可用或探针失败时自动回退**编码器差速转向**（回复 `WARN YAW fallback encoder` /
+          `DONE L 90 ENC`），不再 ERR YAW；
+        - 第一条命令前每 2s 补发 `READY`，解决上位机启动后才打开串口收不到 READY；
+        - `STATUS` 增加 `yawv/age/dirv`，便于判断 yaw 状态。
 - 构建状态：**成功**（`tools/build_fw.ps1`，armclang+armlink 直接构建；`UV4.exe -b` 在本会话里崩溃 0xc0000409）；
   Code≈146 KB、ZI≈104 KB。产物 `MDK-ARM/RosRobotControllerM4/RosRobotControllerM4.hex`
 - 未做：显示 NaN 根因待日志确认；yaw 转向/自检暂停；2.4G 手柄尚未实测（接收器插板子）
@@ -159,13 +189,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_fw.ps1
 | NaN 规则 | 电机对象为空/超范围、IMU 无效或 >2 s 未更新、电池不在 5~30 V → 该字段红色 `NaN` |
 | 状态行 | 电机未初始化「启动中」；全有效「正常」；否则「异常(n)」 |
 | 与 LVGL | `ENABLE_LVGL=1` 会与 `gui_handle.c` 的 `gui_task_entry` 符号冲突，启用前先移除 `display_info.c` |
-| 诊断开关 | `DISP_DEBUG_LOG=1`（USART1 打印，验证期保留）；`DISP_DIAG_TRY_CONFIGS=0`（已确认模式 3，诊断已关闭） |
+| 诊断开关 | `DISP_DEBUG_LOG=0`（UART1 上位机模式下关闭）；`DISP_DIAG_TRY_CONFIGS=0`（已确认模式 3，诊断已关闭） |
 | **SPI 模式** | **必须模式 3（CPOL=1/CPHA=1）**，模式 0 无显示（2026-10-24 实测） |
 | 构建 | `tools/build_fw.ps1`（armclang+armlink；UV4 CLI 本会话崩溃） |
 
 ## 8. 工作约定
 
-1. 所有 Markdown 与记忆文件放**工作区最外层**（`ARCHITECTURE.md`、`DISPLAY_240x240.md`、`MOTOR_DRIVE.md`、`AUTO_TEST.md`、本文件）。
+1. 所有 Markdown 与记忆文件放**工作区最外层**（`ARCHITECTURE.md`、`DISPLAY_240x240.md`、`MOTOR_DRIVE.md`、`AUTO_TEST.md`、`HOST_UART.md`、本文件）。
 2. 未经指令不要改厂家源码 / `.uvprojx` / `.ioc`；必须改时先复制 `.bak` 备份（沿用现有约定）。
 3. 修改 `main.c`/`stm32f4xx_it.c` 等 CubeMX 文件只动 `USER CODE BEGIN/END` 区，用 `edit` 保持字节。
 4. 每次改完源码：用 `tools/build_fw.ps1` 构建（UV4 CLI 会崩），记录 Code/RO/RW/ZI 变化。
@@ -173,17 +203,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools\build_fw.ps1
 
 ## 9. 下一步
 
-- **当前：yaw 180° 转向实测**（自检已重新打开，上电会跑：静止校准 2s → 前进 2m → yaw 180° → 前进 2m）。
-  重点看 COM5：
-  1) `[IMU] yaw calibrated, bias=...`（约上电 2s 后出现，yawv 变 1）；
-  2) `[TEST] yaw rotate: start=... target=... dir=...`；
-  3) `[TEST] rotate done (yaw): final=... target=... err=...`；
-  4) 实际用胶带/量角器量最终朝向，和 `err` 对比。
-  若 `err` 稳定在 1~2° 但实际角度有固定比例偏差 → 调 `imu_porting.c` 的 `IMU_YAW_SCALE`
-  （实际 182° 就把 1.0 改 180/182≈0.989）；若最后几度不动 → 加大 `TEST_YAW_MIN_WZ`；
-  若过冲 → 减小 `TEST_YAW_COARSE_LIMIT` 或加大 `TEST_YAW_KD`。
-- 显示 NaN 已修（`ui_render` 时间差回绕 + 电池 mV 单位），若还有问题再抓日志。
-- 仍待验证：2.4G 手柄（接收器插板子、先板后手柄、模拟模式）；ROS 上位机控车（`packet_handle_init`）；
+- **当前：UART1 上位机通信实测**（自检关闭；上电约 2s 后发 `READY`）。
+  上位机串口：**COM5 / 115200 8N1**（以设备管理器实际 `COMx` 为准）。
+  测试顺序：
+  1) 打开串口，等 `READY`；
+  2) `F,500` → 应收到 `OK F 500`，走约 0.5m 后 `DONE F`；
+  3) `L,90` / `R,90` → 收到 `OK L 90`，转向完成后 `DONE L 90`；
+  4) `F` 后 1s 内发 `R,90`，验证立即停止前进并转向（实时打断）；
+  5) `S` 立即停；`?` 返回 `STATUS ...`。
+  若转向方向与预期相反，检查 `imu_porting.c` 的 yaw 积分符号/`IMU_YAW_SCALE`；
+  若上位机收不到 `READY`，检查 USB-TTL 的 TX/RX 是否交叉、端口号、波特率。
+- 显示已改：姿态/加速度/角速度三行，yaw 梯形积分；若姿态轴名不对调 `imu_attitude_update()` 两行公式。
+- 仍待验证：2.4G 手柄（接收器插板子）；ROS 上位机控车（`packet_handle_init`）；
   修 `motor_porting.c:111` 的 `htim4→htim3`。
 
 ## 10. 2.4G 无线手柄（实际方案：接收器插小车板，2026-10-30 用户更正）

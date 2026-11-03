@@ -17,7 +17,11 @@ typedef struct {
     volatile float    accel[3];  /**< 加速度 m/s^2 */
     volatile float    gyro[3];   /**< 角速度 rad/s */
 
-    /* Fusion AHRS 姿态（仅陀螺仪+加速度计，无磁力计；yaw 为相对角，会缓慢漂移） */
+    /* 姿态：roll/pitch 由加速度计计算，yaw 由 Z 轴陀螺积分 */
+    volatile float    roll_deg;
+    volatile float    pitch_deg;
+
+    /* yaw（相对航向，无磁力计，会缓慢漂移） */
     volatile uint8_t  yaw_valid;    /**< 1 = yaw 已开始输出（陀螺零偏校准完成） */
     volatile float    yaw_deg;      /**< 航向角，单位度，范围约 ±180 */
     volatile uint32_t yaw_tick_ms;  /**< 最近一次 yaw 更新节拍 */

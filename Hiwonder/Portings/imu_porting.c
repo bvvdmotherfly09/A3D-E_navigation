@@ -101,8 +101,8 @@
 
 struct QMI8658 qmi8658;
 
-/* 诊断日志：调试期间保持 1，确认正常后可改为 0 */
-#define IMU_DEBUG_LOG   1
+/* 诊断日志：上位机 UART1 通信模式下关闭，避免干扰协议 */
+#define IMU_DEBUG_LOG   0
 
 /* yaw：先静止自校准陀螺零偏，再对 Z 轴角速度积分。
  * 不用 FusionOffset 的原因：QMI8658 静止时 X 轴零偏约 9.7°/s，超过 FusionOffset 的 5°/s
@@ -118,6 +118,7 @@ static float    s_yaw_bias[3];
 static uint32_t s_yaw_calib_tick;
 static uint32_t s_yaw_calib_count;
 static float    s_yaw_deg;
+static float    s_yaw_last_rate;   /* 上一次采样扣除零偏后的 Z 轴角速度，rad/s（梯形积分用） */
 static uint32_t s_yaw_last_tick;
 static uint8_t  s_yaw_ready;
 
@@ -130,10 +131,24 @@ static void imu_yaw_reset(uint32_t now)
     s_yaw_calib_tick = now;
     s_yaw_ready = 0u;
     s_yaw_deg = 0.0f;
+    s_yaw_last_rate = 0.0f;
     s_yaw_last_tick = now;
     g_imu_snapshot.yaw_valid = 0u;
     g_imu_snapshot.yaw_deg = 0.0f;
     g_imu_snapshot.yaw_tick_ms = now;
+}
+
+/* 姿态 roll/pitch：按实测安装方向（x=横向，y=车头方向）计算；
+ * 若以后发现 roll/pitch 轴名互换，只需交换这两行公式即可。 */
+static void imu_attitude_update(const float acc[3])
+{
+    float ax = acc[0];
+    float ay = acc[1];
+    float az = acc[2];
+    float horiz = sqrtf(ax * ax + az * az);
+
+    g_imu_snapshot.roll_deg  = atan2f(-ax, az) * IMU_YAW_RAD_TO_DEG;
+    g_imu_snapshot.pitch_deg = atan2f(ay, horiz) * IMU_YAW_RAD_TO_DEG;
 }
 
 static void imu_yaw_update(const float gyro[3], uint32_t now)
@@ -141,18 +156,16 @@ static void imu_yaw_update(const float gyro[3], uint32_t now)
     uint8_t i;
 
     if (s_yaw_ready == 0u) {
-        /* 校准阶段：车必须静止；一旦检测到明显转动就重新开始 */
-        if ((fabsf(gyro[0]) > IMU_YAW_MOVE_LIMIT) ||
-            (fabsf(gyro[1]) > IMU_YAW_MOVE_LIMIT) ||
-            (fabsf(gyro[2]) > IMU_YAW_MOVE_LIMIT)) {
-            imu_yaw_reset(now);
-            return;
+        /* 校准阶段：只累计“静止”样本，但不再因检测到运动而清空重来，
+         * 否则上位机/装车时一碰车，校准就会被无限推迟，yaw 一直不可用。 */
+        if ((fabsf(gyro[0]) <= IMU_YAW_MOVE_LIMIT) &&
+            (fabsf(gyro[1]) <= IMU_YAW_MOVE_LIMIT) &&
+            (fabsf(gyro[2]) <= IMU_YAW_MOVE_LIMIT)) {
+            for (i = 0u; i < 3u; i++) {
+                s_yaw_sum[i] += gyro[i];
+            }
+            s_yaw_calib_count++;
         }
-
-        for (i = 0u; i < 3u; i++) {
-            s_yaw_sum[i] += gyro[i];
-        }
-        s_yaw_calib_count++;
 
         if (((now - s_yaw_calib_tick) >= IMU_YAW_CALIB_MS) &&
             (s_yaw_calib_count >= IMU_YAW_CALIB_MIN_SAMPLES)) {
@@ -160,6 +173,7 @@ static void imu_yaw_update(const float gyro[3], uint32_t now)
                 s_yaw_bias[i] = s_yaw_sum[i] / (float)s_yaw_calib_count;
             }
             s_yaw_deg = 0.0f;
+            s_yaw_last_rate = 0.0f;
             s_yaw_last_tick = now;
             s_yaw_ready = 1u;
             g_imu_snapshot.yaw_valid = 1u;
@@ -167,6 +181,22 @@ static void imu_yaw_update(const float gyro[3], uint32_t now)
             g_imu_snapshot.yaw_tick_ms = now;
             printf("[IMU] yaw calibrated, bias=%+.4f,%+.4f,%+.4f rad/s\r\n",
                    (double)s_yaw_bias[0], (double)s_yaw_bias[1], (double)s_yaw_bias[2]);
+        } else if ((now - s_yaw_calib_tick) >= 8000u) {
+            /* 兜底：8s 后仍没有足够静止样本，也强制开始输出 yaw，
+             * 避免上位机转向永远 ERR YAW；此时零偏可能不完美。 */
+            for (i = 0u; i < 3u; i++) {
+                s_yaw_bias[i] = (s_yaw_calib_count > 0u)
+                              ? (s_yaw_sum[i] / (float)s_yaw_calib_count) : 0.0f;
+            }
+            s_yaw_deg = 0.0f;
+            s_yaw_last_rate = 0.0f;
+            s_yaw_last_tick = now;
+            s_yaw_ready = 1u;
+            g_imu_snapshot.yaw_valid = 1u;
+            g_imu_snapshot.yaw_deg = 0.0f;
+            g_imu_snapshot.yaw_tick_ms = now;
+            printf("[IMU] yaw forced ready (samples=%lu)\r\n",
+                   (unsigned long)s_yaw_calib_count);
         }
         return;
     }
@@ -178,8 +208,15 @@ static void imu_yaw_update(const float gyro[3], uint32_t now)
             dt = 0.01f;
         }
 
-        /* 只积分 Z 轴角速度；零偏已在上面的静止校准中扣除 */
-        s_yaw_deg += (gyro[2] - s_yaw_bias[2]) * IMU_YAW_RAD_TO_DEG * IMU_YAW_SCALE * dt;
+        /* 只积分 Z 轴角速度；零偏已在上面的静止校准中扣除。
+         * 使用梯形积分：yaw += (rate_prev + rate_now) / 2 * dt，
+         * 比矩形积分（直接用 rate_now * dt）在转速变化时误差更小。 */
+        {
+            float rate = gyro[2] - s_yaw_bias[2];
+            s_yaw_deg += 0.5f * (s_yaw_last_rate + rate) *
+                         IMU_YAW_RAD_TO_DEG * IMU_YAW_SCALE * dt;
+            s_yaw_last_rate = rate;
+        }
         while (s_yaw_deg > 180.0f)  { s_yaw_deg -= 360.0f; }
         while (s_yaw_deg < -180.0f) { s_yaw_deg += 360.0f; }
 
@@ -246,6 +283,7 @@ void imu_task_entry(void *argument)
         g_imu_snapshot.tick_ms = now;
 
         if (imu_ok != 0u) {
+            imu_attitude_update(report.array.accel_array);
             imu_yaw_update(report.array.gyro_array, now);
         }
 

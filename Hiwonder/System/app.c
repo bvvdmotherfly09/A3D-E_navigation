@@ -19,12 +19,13 @@
 #include "u8g2_porting.h"
 #include "display_info.h"
 #include <math.h>
+#include <stdlib.h>
 
 /* ========================================================================== */
 /* 底盘自检：前进 2 m -> 原地旋转 180° -> 再前进 2 m                          */
 /* 几何参数按实测：直驱轮半径 2.5 cm（直径 50 mm），两条履带中心距 15 cm       */
 /* ========================================================================== */
-#define CHASSIS_SELF_TEST_ENABLE  1     /* 上电自检：前进 2m → yaw 闭环 180° → 前进 2m */
+#define CHASSIS_SELF_TEST_ENABLE  0     /* 上位机 UART1 控制模式：关闭上电自检 */
 
 #define TEST_PI                   3.14159265f
 #define TEST_WHEEL_DIAMETER_MM    50.0f     /* 轮径 50 mm（半径 2.5 cm） */
@@ -117,6 +118,424 @@ static uint8_t test_yaw_ready(void)
     int32_t age = (int32_t)((int32_t)HAL_GetTick() - (int32_t)g_imu_snapshot.yaw_tick_ms);
 
     return ((g_imu_snapshot.yaw_valid != 0u) && (age >= -1000) && (age < 300)) ? 1u : 0u;
+}
+
+/* ========================================================================== */
+/* UART1 上位机通信（TTL Type-C，115200 8N1，ASCII 行协议，\r\n 结尾）         */
+/*                                                                            */
+/*   F            前进（一直走，直到新指令或 S）                               */
+/*   F,<mm>       前进 <mm> 毫米后停                                           */
+/*   B            后退（一直走，直到新指令或 S）                               */
+/*   B,<mm>       后退 <mm> 毫米后停                                           */
+/*   L,<deg>      原地左转 <deg> 度（相对本次指令开始时的 yaw）                */
+/*   R,<deg>      原地右转 <deg> 度                                            */
+/*   S            立即停车                                                     */
+/*   ?            查询状态                                                     */
+/* 新指令随时打断当前动作，执行最新指令。                                     */
+/* ========================================================================== */
+#define HOST_RX_RING_SIZE         128u
+#define HOST_LINE_MAX             48u
+#define HOST_LINEAR_SPEED         250.0f    /* mm/s */
+#define HOST_LINEAR_TIMEOUT_MS    60000u
+#define HOST_DISTANCE_MAX_MM      10000.0f
+#define HOST_TURN_KP              2.0f
+#define HOST_TURN_COARSE_ERR      8.0f
+#define HOST_TURN_COARSE_LIMIT    0.8f
+#define HOST_TURN_FINE_LIMIT      0.25f
+#define HOST_TURN_MIN_WZ          0.12f
+#define HOST_TURN_TOL_DEG         1.0f
+#define HOST_TURN_TIMEOUT_MS      15000u
+#define HOST_PROBE_WZ             1.2f      /* 方向探针角速度；太小会因履带静摩擦不动 */
+#define HOST_PROBE_MS             300u
+#define HOST_PROBE_SETTLE_MS      300u
+#define HOST_YAW_READY_TIMEOUT_MS 1000u     /* 转向时等 yaw 的最长时间，超时走编码器兜底 */
+
+typedef enum {
+    HOST_CMD_NONE = 0,
+    HOST_CMD_FORWARD,
+    HOST_CMD_BACKWARD,
+    HOST_CMD_LEFT,
+    HOST_CMD_RIGHT,
+    HOST_CMD_STOP,
+    HOST_CMD_STATUS
+} HostCmdType;
+
+typedef enum {
+    HOST_MOTION_IDLE = 0,
+    HOST_MOTION_LINEAR,
+    HOST_MOTION_TURN
+} HostMotionState;
+
+typedef struct {
+    HostCmdType type;
+    float value;
+} HostCommand;
+
+static volatile uint8_t s_host_rx_byte;
+static volatile uint8_t s_host_rx_ring[HOST_RX_RING_SIZE];
+static volatile uint8_t s_host_rx_head;
+static volatile uint8_t s_host_rx_tail;
+static char     s_host_line[HOST_LINE_MAX];
+static uint8_t  s_host_line_len;
+static HostCommand s_host_pending;
+static volatile uint8_t s_host_pending_new;
+static uint8_t  s_host_ready;
+static HostMotionState s_host_motion;
+static float    s_host_linear_speed;
+static float    s_host_distance_target;
+static uint32_t s_host_linear_tick;
+static int64_t  s_host_linear_l0;
+static int64_t  s_host_linear_r0;
+static float    s_host_turn_start_yaw;
+static float    s_host_turn_target;
+static float    s_host_turn_angle;
+static uint8_t  s_host_turn_phase;
+static uint32_t s_host_turn_tick;
+static uint8_t  s_host_yaw_dir_valid;
+static float    s_host_yaw_dir;
+static uint8_t  s_host_turn_is_left;
+static int64_t  s_host_turn_enc_l0;
+static int64_t  s_host_turn_enc_r0;
+static float    s_host_turn_enc_target;   /* rad，带符号：左转正、右转负 */
+static uint8_t  s_host_manual_active;
+static uint32_t s_host_manual_tick;
+static uint8_t  s_host_got_cmd;
+static uint32_t s_host_last_ready_tick;
+
+/* USART1 接收中断/回调：只做入环形缓冲，解析在任务里做 */
+void USART1_IRQHandler(void)
+{
+    HAL_UART_IRQHandler(&huart1);
+}
+
+void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        uint8_t next = (uint8_t)((s_host_rx_head + 1u) % HOST_RX_RING_SIZE);
+        if (next != s_host_rx_tail) {
+            s_host_rx_ring[s_host_rx_head] = s_host_rx_byte;
+            s_host_rx_head = next;
+        }
+        HAL_UART_Receive_IT(&huart1, (uint8_t *)&s_host_rx_byte, 1);
+    }
+}
+
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance == USART1) {
+        HAL_UART_Receive_IT(&huart1, (uint8_t *)&s_host_rx_byte, 1);
+    }
+}
+
+static void host_uart_init(void)
+{
+    s_host_rx_head = 0u;
+    s_host_rx_tail = 0u;
+    s_host_line_len = 0u;
+    s_host_pending_new = 0u;
+    s_host_ready = 0u;
+    s_host_motion = HOST_MOTION_IDLE;
+    s_host_yaw_dir_valid = 0u;
+    s_host_manual_active = 0u;
+    s_host_got_cmd = 0u;
+    s_host_last_ready_tick = 0u;
+
+    HAL_NVIC_SetPriority(USART1_IRQn, 5, 0);
+    HAL_NVIC_EnableIRQ(USART1_IRQn);
+    HAL_UART_Receive_IT(&huart1, (uint8_t *)&s_host_rx_byte, 1);
+}
+
+static void host_parse_line(char *line)
+{
+    char *p = line;
+    char c;
+    HostCommand cmd;
+
+    while ((*p == ' ') || (*p == '\t')) { p++; }
+    c = *p++;
+    if ((c >= 'a') && (c <= 'z')) { c = (char)(c - 'a' + 'A'); }
+    while ((*p == ' ') || (*p == ',') || (*p == '\t')) { p++; }
+
+    cmd.type = HOST_CMD_NONE;
+    cmd.value = 0.0f;
+
+    if ((c == 'F') || (c == 'B')) {
+        cmd.type = (c == 'F') ? HOST_CMD_FORWARD : HOST_CMD_BACKWARD;
+        if ((*p == '+') || (*p == '-') || ((*p >= '0') && (*p <= '9')) || (*p == '.')) {
+            cmd.value = strtof(p, NULL);
+        }
+        cmd.value = fabsf(cmd.value);
+        if (cmd.value > HOST_DISTANCE_MAX_MM) { cmd.value = HOST_DISTANCE_MAX_MM; }
+    } else if ((c == 'L') || (c == 'R')) {
+        cmd.type = (c == 'L') ? HOST_CMD_LEFT : HOST_CMD_RIGHT;
+        if ((*p == '+') || (*p == '-') || ((*p >= '0') && (*p <= '9')) || (*p == '.')) {
+            cmd.value = strtof(p, NULL);
+        }
+        cmd.value = fabsf(cmd.value);
+        if (cmd.value < 0.1f) { cmd.value = 90.0f; }
+        if (cmd.value > 360.0f) { cmd.value = 360.0f; }
+    } else if (c == 'S') {
+        cmd.type = HOST_CMD_STOP;
+    } else if (c == '?') {
+        cmd.type = HOST_CMD_STATUS;
+    } else {
+        printf("ERR\r\n");
+        return;
+    }
+
+    s_host_pending = cmd;
+    s_host_pending_new = 1u;
+}
+
+/* 把 UART1 环形缓冲里的完整行解析成“最新一条”命令 */
+static void host_uart_poll(void)
+{
+    while (s_host_rx_tail != s_host_rx_head) {
+        char c = (char)s_host_rx_ring[s_host_rx_tail];
+        s_host_rx_tail = (uint8_t)((s_host_rx_tail + 1u) % HOST_RX_RING_SIZE);
+
+        if ((c == '\r') || (c == '\n')) {
+            if (s_host_line_len > 0u) {
+                s_host_line[s_host_line_len] = '\0';
+                host_parse_line(s_host_line);
+                s_host_line_len = 0u;
+            }
+        } else if (s_host_line_len < (HOST_LINE_MAX - 1u)) {
+            s_host_line[s_host_line_len++] = c;
+        } else {
+            s_host_line_len = 0u;   /* 行太长，丢弃 */
+        }
+    }
+}
+
+static float host_forward_distance_mm(void)
+{
+    return (test_wheel_distance_mm(0, s_host_linear_l0, -1.0f) +
+            test_wheel_distance_mm(1, s_host_linear_r0, +1.0f)) * 0.5f;
+}
+
+static void host_apply_pending(void)
+{
+    HostCommand cmd;
+
+    if (s_host_pending_new == 0u) {
+        return;
+    }
+
+    cmd = s_host_pending;
+    s_host_pending_new = 0u;
+    s_host_got_cmd = 1u;
+
+    /* 查询状态不打断当前动作 */
+    if (cmd.type == HOST_CMD_STATUS) {
+        int32_t yaw_age = (int32_t)((int32_t)HAL_GetTick() -
+                                    (int32_t)g_imu_snapshot.yaw_tick_ms);
+        printf("STATUS state=%u yaw=%.1f ready=%u yawv=%u age=%ld dirv=%u\r\n",
+               (unsigned)s_host_motion,
+               (double)g_imu_snapshot.yaw_deg,
+               (unsigned)s_host_ready,
+               (unsigned)g_imu_snapshot.yaw_valid,
+               (long)yaw_age,
+               (unsigned)s_host_yaw_dir_valid);
+        return;
+    }
+
+    /* 任何新动作先立即停车，再按新指令开始 */
+    chassis->stop(chassis);
+    s_host_manual_active = 0u;
+
+    switch (cmd.type) {
+    case HOST_CMD_FORWARD:
+    case HOST_CMD_BACKWARD:
+        s_host_motion = HOST_MOTION_LINEAR;
+        s_host_linear_speed = (cmd.type == HOST_CMD_FORWARD) ? HOST_LINEAR_SPEED : -HOST_LINEAR_SPEED;
+        s_host_distance_target = (cmd.type == HOST_CMD_FORWARD) ? cmd.value : -cmd.value;
+        s_host_linear_l0 = motors[0]->counter;
+        s_host_linear_r0 = motors[1]->counter;
+        s_host_linear_tick = HAL_GetTick();
+        printf("OK %s %.0f\r\n",
+               (cmd.type == HOST_CMD_FORWARD) ? "F" : "B", (double)cmd.value);
+        break;
+
+    case HOST_CMD_LEFT:
+    case HOST_CMD_RIGHT:
+        s_host_motion = HOST_MOTION_TURN;
+        s_host_turn_is_left = (cmd.type == HOST_CMD_LEFT) ? 1u : 0u;
+        s_host_turn_angle = (cmd.type == HOST_CMD_LEFT) ? cmd.value : -cmd.value;
+        s_host_turn_phase = 0u;
+        s_host_turn_tick = HAL_GetTick();
+        printf("OK %s %.1f\r\n",
+               (cmd.type == HOST_CMD_LEFT) ? "L" : "R", (double)cmd.value);
+        break;
+
+    case HOST_CMD_STOP:
+        s_host_motion = HOST_MOTION_IDLE;
+        printf("OK STOP\r\n");
+        break;
+
+    default:
+        break;
+    }
+}
+
+static void host_start_encoder_turn(void)
+{
+    s_host_turn_enc_l0 = motors[0]->counter;
+    s_host_turn_enc_r0 = motors[1]->counter;
+    s_host_turn_enc_target = ((s_host_turn_is_left != 0u) ? 1.0f : -1.0f) *
+                             fabsf(s_host_turn_angle) * 3.14159265f / 180.0f;
+    s_host_turn_phase = 4u;
+    s_host_turn_tick = HAL_GetTick();
+    printf("WARN YAW fallback encoder\r\n");
+    chassis->set_velocity(chassis, 0.0f, 0.0f,
+                          (s_host_turn_is_left != 0u) ? 1.0f : -1.0f);
+}
+
+static void host_motion_update(void)
+{
+    uint32_t now = HAL_GetTick();
+
+    switch (s_host_motion) {
+    case HOST_MOTION_LINEAR: {
+        float dist = host_forward_distance_mm();
+        uint8_t done = 0u;
+
+        if ((s_host_distance_target > 0.0f) && (dist >= s_host_distance_target)) { done = 1u; }
+        if ((s_host_distance_target < 0.0f) && (dist <= s_host_distance_target)) { done = 1u; }
+        if ((now - s_host_linear_tick) > HOST_LINEAR_TIMEOUT_MS) { done = 1u; }
+
+        if (done != 0u) {
+            chassis->stop(chassis);
+            s_host_motion = HOST_MOTION_IDLE;
+            printf("DONE %s\r\n", (s_host_linear_speed >= 0.0f) ? "F" : "B");
+        } else {
+            chassis->set_velocity(chassis, s_host_linear_speed, 0.0f, 0.0f);
+        }
+        break;
+    }
+
+    case HOST_MOTION_TURN: {
+        float err;
+
+        if (s_host_turn_phase == 0u) {
+            /* 等 yaw 就绪，并捕获本次转向开始前的 yaw */
+            if ((now - s_host_turn_tick) > HOST_YAW_READY_TIMEOUT_MS) {
+                /* yaw 一直不可用：退回编码器差速转向，保证上位机转向仍能执行 */
+                host_start_encoder_turn();
+                break;
+            }
+            if (test_yaw_ready() == 0u) {
+                chassis->stop(chassis);
+                break;
+            }
+            s_host_turn_start_yaw = g_imu_snapshot.yaw_deg;
+            if (s_host_yaw_dir_valid != 0u) {
+                s_host_turn_target = s_host_turn_start_yaw + s_host_yaw_dir * s_host_turn_angle;
+                s_host_turn_phase = 3u;
+                s_host_turn_tick = now;
+            } else {
+                /* 第一次转向：先做一次短探针，确认 +wz 对应 yaw 增大还是减小 */
+                s_host_turn_phase = 1u;
+                s_host_turn_tick = now;
+                chassis->set_velocity(chassis, 0.0f, 0.0f, HOST_PROBE_WZ);
+            }
+            break;
+        }
+
+        if (s_host_turn_phase == 1u) {
+            if ((now - s_host_turn_tick) < HOST_PROBE_MS) {
+                chassis->set_velocity(chassis, 0.0f, 0.0f, HOST_PROBE_WZ);
+            } else {
+                chassis->stop(chassis);
+                s_host_turn_phase = 2u;
+                s_host_turn_tick = now;
+            }
+            break;
+        }
+
+        if (s_host_turn_phase == 2u) {
+            chassis->stop(chassis);
+            if ((now - s_host_turn_tick) < HOST_PROBE_SETTLE_MS) {
+                break;
+            }
+            {
+                float dyaw = test_wrap_deg(g_imu_snapshot.yaw_deg - s_host_turn_start_yaw);
+                if (fabsf(dyaw) < 2.0f) {
+                    /* 探针没转起来（履带静摩擦/IMU 未更新）：退回编码器差速转向 */
+                    host_start_encoder_turn();
+                    break;
+                }
+                s_host_yaw_dir = (dyaw >= 0.0f) ? 1.0f : -1.0f;
+                s_host_yaw_dir_valid = 1u;
+                s_host_turn_target = s_host_turn_start_yaw + s_host_yaw_dir * s_host_turn_angle;
+                s_host_turn_phase = 3u;
+                s_host_turn_tick = now;
+            }
+            break;
+        }
+
+        if (s_host_turn_phase == 4u) {
+            /* 编码器差速转向兜底（yaw 不可用或探针失败时） */
+            float left  = test_wheel_distance_mm(0, s_host_turn_enc_l0, -1.0f);
+            float right = test_wheel_distance_mm(1, s_host_turn_enc_r0, +1.0f);
+            float heading = (right - left) / TEST_TRACK_WIDTH_MM;
+            uint8_t done = 0u;
+
+            if ((s_host_turn_enc_target > 0.0f) && (heading >= s_host_turn_enc_target)) { done = 1u; }
+            if ((s_host_turn_enc_target < 0.0f) && (heading <= s_host_turn_enc_target)) { done = 1u; }
+            if ((now - s_host_turn_tick) > HOST_TURN_TIMEOUT_MS) { done = 1u; }
+
+            if (done != 0u) {
+                chassis->stop(chassis);
+                s_host_motion = HOST_MOTION_IDLE;
+                printf("DONE %s %.1f ENC\r\n",
+                       (s_host_turn_is_left != 0u) ? "L" : "R",
+                       (double)fabsf(s_host_turn_angle));
+            } else {
+                chassis->set_velocity(chassis, 0.0f, 0.0f,
+                                      (s_host_turn_is_left != 0u) ? 1.0f : -1.0f);
+            }
+            break;
+        }
+
+        /* phase 3：yaw 闭环 */
+        if (test_yaw_ready() == 0u) {
+            chassis->stop(chassis);
+            break;
+        }
+        err = test_wrap_deg(s_host_turn_target - g_imu_snapshot.yaw_deg);
+        if (fabsf(err) <= HOST_TURN_TOL_DEG) {
+            chassis->stop(chassis);
+            s_host_motion = HOST_MOTION_IDLE;
+            printf("DONE %s %.1f\r\n",
+                   (s_host_turn_is_left != 0u) ? "L" : "R",
+                   (double)fabsf(s_host_turn_angle));
+            break;
+        }
+        if ((now - s_host_turn_tick) > HOST_TURN_TIMEOUT_MS) {
+            chassis->stop(chassis);
+            s_host_motion = HOST_MOTION_IDLE;
+            printf("DONE %s TIMEOUT\r\n", (s_host_turn_is_left != 0u) ? "L" : "R");
+            break;
+        }
+        {
+            float limit = (fabsf(err) > HOST_TURN_COARSE_ERR)
+                          ? HOST_TURN_COARSE_LIMIT : HOST_TURN_FINE_LIMIT;
+            float wz = s_host_yaw_dir * HOST_TURN_KP * (err * 3.14159265f / 180.0f);
+
+            if (fabsf(wz) < HOST_TURN_MIN_WZ) {
+                wz = ((s_host_yaw_dir * err) >= 0.0f) ? HOST_TURN_MIN_WZ : -HOST_TURN_MIN_WZ;
+            }
+            if (wz > limit)  { wz = limit; }
+            if (wz < -limit) { wz = -limit; }
+            chassis->set_velocity(chassis, 0.0f, 0.0f, wz);
+        }
+        break;
+    }
+
+    default:
+        break;
+    }
 }
 
 /* 原地旋转（编码器差速法，IMU 不可用时回退） */
@@ -358,24 +777,63 @@ void app_task_entry(void *argument)
     osMessageQueueReset(moving_ctrl_queueHandle);   /* 清掉自检期间可能收到的手柄/蓝牙指令 */
 #endif
 
-	// 循环  : RTOS任务中的循环，必须要有osDelay或者其他系统阻塞函数，否则会导致系统异常
-    for(;;) {
-        
-        //接收 运动控制队列 中的信息，若获取超100ms，则视为不成功，并使电机停止，跳过 这次循环
-        //osMessageQueueGet() 取出队列中的消息
-        // 参数1 : 消息队列句柄
-        // 参数2 : 待放入对象的地址 （这里为char类型地址）
-        // 参数3 : 消息优先级
-        // 参数4 : 超时设定（可设置等待获取时间）
-        if(osMessageQueueGet(moving_ctrl_queueHandle, &msg, &msg_prio, 100) != osOK) {
-            chassis->stop(chassis);
-            continue;
+    /* UART1 上位机通信初始化（115200 8N1） */
+    host_uart_init();
+
+    // 循环：10ms 周期解析上位机指令、更新动作，实现“新指令实时打断”
+    {
+        uint32_t host_boot_tick = HAL_GetTick();
+
+        for(;;) {
+            uint32_t now = HAL_GetTick();
+
+            host_uart_poll();
+
+            if (s_host_ready == 0u) {
+                /* 上电后先让 IMU 静止校准（约 2s）；校准期间收到的最后一条指令保留，READY 后执行 */
+                chassis->stop(chassis);
+
+                if (test_yaw_ready() != 0u) {
+                    s_host_ready = 1u;
+                    s_host_last_ready_tick = now;
+                    printf("READY\r\n");
+                } else if ((now - host_boot_tick) > 8000u) {
+                    s_host_ready = 1u;
+                    s_host_last_ready_tick = now;
+                    printf("READY NOYAW\r\n");   /* IMU 异常时仍允许前进/后退，转向自动回退编码器 */
+                }
+                osDelay(10);
+                continue;
+            }
+
+            /* 上位机可能在板子启动后才打开串口：第一条命令之前每 2s 补发一次 READY */
+            if ((s_host_got_cmd == 0u) &&
+                ((uint32_t)(now - s_host_last_ready_tick) >= 2000u)) {
+                s_host_last_ready_tick = now;
+                printf("READY\r\n");
+            }
+
+            /* 新指令优先：立即停车并切换到最新动作 */
+            host_apply_pending();
+
+            /* 执行当前动作（前进/后退/闭环转向） */
+            host_motion_update();
+
+            /* 上位机无动作时，保留手柄/蓝牙字符控制 */
+            if (s_host_motion == HOST_MOTION_IDLE) {
+                if (osMessageQueueGet(moving_ctrl_queueHandle, &msg, &msg_prio, 0) == osOK) {
+                    tankblack_control(msg);
+                    s_host_manual_active = 1u;
+                    s_host_manual_tick = now;
+                } else if ((s_host_manual_active != 0u) &&
+                           ((uint32_t)(now - s_host_manual_tick) > 150u)) {
+                    chassis->stop(chassis);
+                    s_host_manual_active = 0u;
+                }
+            }
+
+            osDelay(10);
         }
-
-        printf("msg: %c\r\n", msg); //debug打印
-
-		tankblack_control(msg);     //底盘控制函数
-
     }
 }
 
