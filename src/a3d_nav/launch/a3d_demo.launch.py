@@ -59,6 +59,10 @@ def generate_launch_description() -> LaunchDescription:
                 'goal_y': ParameterValue(LaunchConfiguration('goal_y'), value_type=float),
                 'v_max': ParameterValue(LaunchConfiguration('v_max'), value_type=float),
                 'drive_mode': LaunchConfiguration('drive_mode'),
+                'startup_spin': ParameterValue(LaunchConfiguration('startup_spin'),
+                                               value_type=bool),
+                'startup_spin_timeout': ParameterValue(
+                    LaunchConfiguration('startup_spin_timeout'), value_type=float),
                 'log_csv': LaunchConfiguration('log_csv'),
                 'dump_npy': LaunchConfiguration('dump_npy'),
                 'debug_dir': LaunchConfiguration('debug_dir'),
@@ -113,6 +117,10 @@ def generate_launch_description() -> LaunchDescription:
                                               value_type=float),
             'wait_for_done': ParameterValue(LaunchConfiguration('wait_for_done'),
                                             value_type=bool),
+            'startup_spin_deg': ParameterValue(
+                LaunchConfiguration('startup_spin_deg'), value_type=float),
+            'startup_spin_chunk_deg': ParameterValue(
+                LaunchConfiguration('startup_spin_chunk_deg'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                            value_type=bool),
         }],
@@ -160,6 +168,10 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('forward_max_mm', default_value='50.0'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('wait_for_done', default_value='true'),
+        DeclareLaunchArgument('startup_spin', default_value='true'),
+        DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
+        DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
+        DeclareLaunchArgument('startup_spin_timeout', default_value='60.0'),
         sim,
         a3d,
         lower_emulator,

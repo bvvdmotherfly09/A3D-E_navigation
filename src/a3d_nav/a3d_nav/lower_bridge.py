@@ -28,7 +28,8 @@ from collections import deque
 import rclpy
 from geometry_msgs.msg import Twist
 from rclpy.node import Node
-from std_msgs.msg import String
+from rclpy.qos import QoSProfile, DurabilityPolicy
+from std_msgs.msg import Bool, String
 
 
 def clamp(value: float, low: float, high: float) -> float:
@@ -129,6 +130,12 @@ class LowerBridge(Node):
             self.declare_parameter('command_timeout', 6.0).value)
         self.wait_for_done = bool(
             self.declare_parameter('wait_for_done', True).value)
+        self.startup_spin_deg = float(
+            self.declare_parameter('startup_spin_deg', 360.0).value)
+        self.startup_spin_chunk_deg = float(
+            self.declare_parameter('startup_spin_chunk_deg', 180.0).value)
+        self.startup_spin_timeout = float(
+            self.declare_parameter('startup_spin_timeout', 20.0).value)
 
         self.transport = None
         if self.transport_name == 'sim':
@@ -154,10 +161,16 @@ class LowerBridge(Node):
         self.stopped = True
         self.last_log = 0.0
         self.cmd_count = 0
+        self.spin_remaining = 0.0
+        self.spin_started = False
+        self.spin_active = False
         self.n_forward = 0
         self.n_turn = 0
         self.n_stop = 0
 
+        spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.spin_done_pub = self.create_publisher(
+            Bool, '/a3d/startup_spin_done', spin_qos)
         self.create_subscription(Twist, self.setpoint_topic, self.on_setpoint, 10)
         self.create_timer(1.0 / max(self.rate_hz, 1.0), self.tick)
 
@@ -211,6 +224,17 @@ class LowerBridge(Node):
             if not self.ready:
                 self.get_logger().info(f'lower ready: {line}')
             self.ready = True
+            if not self.spin_started:
+                self.spin_started = True
+                if self.startup_spin_deg > 0.0:
+                    self.spin_active = True
+                    self.spin_remaining = abs(self.startup_spin_deg)
+                    self.get_logger().info(
+                        f'startup spin: {self.spin_remaining:.0f} deg in '
+                        f'{self.startup_spin_chunk_deg:.0f} deg chunks')
+                    self._send_spin_chunk()
+                else:
+                    self._finish_spin()
         elif upper.startswith('OK'):
             # OK STOP is a terminal reply, not an action waiting for DONE.
             self.busy = not upper.startswith('OK STOP')
@@ -221,16 +245,55 @@ class LowerBridge(Node):
         elif upper.startswith('ERR') or upper.startswith('WARN'):
             self.get_logger().warning(f'lower reply: {line}')
             self.busy = False
+            if self.spin_active:
+                self.spin_active = False
+                self._finish_spin()
         elif upper.startswith('STATUS'):
             self.get_logger().debug(f'<- {line}')
         else:
             self.get_logger().debug(f'<- {line}')
+
+    def _send_spin_chunk(self) -> None:
+        if self.spin_remaining <= 1e-3:
+            self._finish_spin()
+            return
+        chunk = min(self.spin_remaining, self.startup_spin_chunk_deg)
+        self.spin_remaining -= chunk
+        self._send(f'L,{chunk:.1f}')
+        self.get_logger().info(
+            f'spin: L,{chunk:.1f} (remaining {self.spin_remaining:.1f} deg)')
+
+    def _finish_spin(self) -> None:
+        self.spin_active = False
+        self.spin_remaining = 0.0
+        self.pending_turn = 0.0
+        self.pending_dist = 0.0
+        self.zero_since = None
+        self.stopped = True
+        self.spin_done_pub.publish(Bool(data=True))
+        self.get_logger().info('startup spin done; A3D navigation may start')
 
     def tick(self) -> None:
         now = self.now_s()
         for line in self.transport.poll():
             self._handle_reply(line)
         if not self.ready:
+            return
+
+        # The startup spin is a single long action per chunk; do not let the
+        # normal setpoint timeout or small-step scheduler interfere with it.
+        if self.spin_active:
+            if self.busy:
+                if now - self.action_start > self.startup_spin_timeout:
+                    self.get_logger().warning('startup spin chunk timeout -> abort')
+                    self.busy = False
+                    self._send('S', expect_done=False)
+                    self._finish_spin()
+                return
+            if self.spin_remaining > 1e-3:
+                self._send_spin_chunk()
+            else:
+                self._finish_spin()
             return
 
         # The planner died / arrived: stop the current action promptly.

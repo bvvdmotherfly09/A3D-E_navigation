@@ -24,7 +24,7 @@ from rclpy.node import Node
 from rclpy.time import Time
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import Imu, PointCloud2
-from std_msgs.msg import Float32, String
+from std_msgs.msg import Bool, Float32, String
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
@@ -68,6 +68,11 @@ class A3DNode(Node):
         self.cloud_topic = self.declare_parameter('cloud_topic', '/livox/lidar/points').value
         self.imu_topic = self.declare_parameter('imu_topic', '/livox/imu').value
         self.odom_topic = self.declare_parameter('odom_topic', '/odom').value
+        # Integrate the body-frame twist with the IMU heading instead of using
+        # the odometry pose directly.  The Gazebo track odometry yaw can drift
+        # after a long in-place spin; the twist is still the body velocity.
+        self.use_odom_twist = bool(
+            self.declare_parameter('use_odom_twist', True).value)
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
 
         # ---- task -----------------------------------------------------------
@@ -88,6 +93,12 @@ class A3DNode(Node):
         # 'velocity' = direct /cmd_vel (simulation track controller)
         # 'angle'    = stream small F/L/R actions to the real lower controller
         self.drive_mode = str(self.declare_parameter('drive_mode', 'angle').value).lower()
+        # In angle mode the bridge spins the robot 360 deg after READY while
+        # this node keeps mapping; navigation starts when the bridge reports
+        # completion.  In velocity mode the spin is skipped.
+        self.startup_spin = bool(self.declare_parameter('startup_spin', True).value)
+        self.startup_spin_timeout = float(
+            self.declare_parameter('startup_spin_timeout', 60.0).value)
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
@@ -138,6 +149,8 @@ class A3DNode(Node):
         self.imu_q = None          # (x, y, z, w)
         self.imu_acc = None        # (3,) in imu frame
         self.odom = None           # latest nav_msgs/Odometry
+        self.odom_xy = np.zeros(2)  # integrated body twist in the map frame
+        self.last_odom_stamp = None
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.frames = 0
@@ -150,6 +163,8 @@ class A3DNode(Node):
         self.proc_ms = 0.0
         self.state = 'NAVIGATE'
         self.low_v_count = 0
+        self.spin_done = not (self.drive_mode == 'angle' and self.startup_spin)
+        self.spin_start = None
         self.csv_file = None
         self.csv_writer = None
 
@@ -161,6 +176,9 @@ class A3DNode(Node):
         self.create_subscription(Imu, self.imu_topic, self.on_imu, 100)
         self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
+        spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(Bool, '/a3d/startup_spin_done',
+                                 self.on_spin_done, spin_qos)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.motion_pub = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
@@ -198,11 +216,37 @@ class A3DNode(Node):
 
     def on_odom(self, msg: Odometry) -> None:
         self.odom = msg
+        if not self.use_odom_twist:
+            return
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self.last_odom_stamp is None:
+            self.last_odom_stamp = stamp
+            return
+        dt = stamp - self.last_odom_stamp
+        self.last_odom_stamp = stamp
+        if dt <= 0.0 or dt > 0.2:
+            return
+        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
+            yaw = quat_yaw(*self.imu_q)
+        else:
+            q = msg.pose.pose.orientation
+            yaw = quat_yaw(q.x, q.y, q.z, q.w)
+        vx = msg.twist.twist.linear.x
+        vy = msg.twist.twist.linear.y
+        c, s = math.cos(yaw), math.sin(yaw)
+        self.odom_xy[0] += (c * vx - s * vy) * dt
+        self.odom_xy[1] += (s * vx + c * vy) * dt
 
     def on_goal(self, msg: PoseStamped) -> None:
         self.goal_x = msg.pose.position.x
         self.goal_y = msg.pose.position.y
         self.get_logger().info(f'new goal ({self.goal_x:.2f}, {self.goal_y:.2f})')
+
+    def on_spin_done(self, msg: Bool) -> None:
+        if msg.data and not self.spin_done:
+            self.spin_done = True
+            self.theta_filt = None
+            self.get_logger().info('startup spin finished; map seeded, starting A3D navigation')
 
     # ------------------------------------------------------------------ cloud
     def on_cloud(self, msg: PointCloud2) -> None:
@@ -234,7 +278,10 @@ class A3DNode(Node):
 
         # ---- pose: odometry/IMU prediction + local-map ICP ---------------
         pose_msg = self.odom.pose.pose
-        odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
+        if self.use_odom_twist:
+            odom_xy = self.odom_xy.copy()
+        else:
+            odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
         if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
             imu_yaw = quat_yaw(*self.imu_q)
         else:
@@ -297,6 +344,26 @@ class A3DNode(Node):
             self._log_csv(result, dist, yaw, z)
             self.frames += 1
             return
+
+        if not self.spin_done:
+            if self.spin_start is None:
+                self.spin_start = time.monotonic()
+                self.get_logger().info(
+                    f'startup spin: waiting for lower bridge ({self.startup_spin_timeout:.0f}s timeout)')
+            if time.monotonic() - self.spin_start > self.startup_spin_timeout:
+                self.get_logger().warning(
+                    'startup spin timeout; proceeding without a full 360 map seed')
+                self.spin_done = True
+                self.theta_filt = None
+            else:
+                self.state = 'SPINUP'
+                self._publish_motion(Twist())
+                self._publish_status(result, dist, yaw)
+                self._publish_markers(result, x, y, yaw)
+                self._log_csv(result, dist, yaw, z)
+                self.frames += 1
+                self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+                return
 
         self._drive(result, dist)
         self._publish_status(result, dist, yaw)
@@ -504,6 +571,9 @@ class A3DNode(Node):
                 'deadlock_v_ratio': self.deadlock_v,
                 'max_yaw_rate': self.max_yaw_rate,
                 'turn_in_place_angle': self.turn_in_place,
+                'drive_mode': self.drive_mode,
+                'startup_spin': self.startup_spin,
+                'use_odom_twist': self.use_odom_twist,
             },
             'map': {
                 'enabled': self.map_enabled,

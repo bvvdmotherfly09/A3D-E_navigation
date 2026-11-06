@@ -160,7 +160,69 @@ ros2 run a3d_nav lower_bridge --ros-args \
 
 ---
 
-## 7. 已知差异与风险
+
+---
+
+## 7. 启动 360° 建图（startup spin）
+
+最初部署时局部图只有前向扇区，直接开始导航会让 A3D 在后向/侧向缺少历史点。当前
+实现了一个启动初始化：
+
+```
+lower_bridge 收到 READY
+  → 依次发 L,90 × 4（共 360°，分块避免下位机 15 s 转向超时）
+  → 每块等 DONE，再发下一块
+A3D 同时：
+  → state=SPINUP，暂停 _drive
+  → 继续把每帧点云插入局部图（IMU yaw 变化，位置用 twist 积分保持≈0）
+  → 收到 /a3d/startup_spin_done 后，reset theta_filt，进入 NAVIGATE
+```
+
+### 参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `startup_spin` | `true` | A3D 是否等待启动旋转完成 |
+| `startup_spin_deg` | `360` | bridge 执行的总角度；设 0 可关闭 |
+| `startup_spin_chunk_deg` | `90` | 每块角度；4 块，避免单条 `L,360` 触发下位机 15 s 超时 |
+| `startup_spin_timeout` | `60 s` | A3D 等待 bridge 完成的上限；bridge 单块内部 20 s 超时 |
+| `use_odom_twist` | `true` | 用 IMU yaw + `/odom` 的 body twist 积分 x/y，不直接用 odom pose |
+
+### 为什么用 twist 积分
+
+实测发现 Gazebo `TrackedVehicle` 的 `/odom` 在长时间原地旋转后 **yaw 会漂**：
+360° 旋转结束后，odom 的 yaw 约 −140°，而 Gazebo ground truth 和 Livox IMU 的 yaw
+约 −8.7°。A3D 原来直接用 `odom.pose.position`，旋转后会把“前进”积分成 x 负方向，
+越走越远。
+
+改为：
+
+```
+x += (cos(yaw_imu)*vx_body - sin(yaw_imu)*vy_body) * dt
+y += (sin(yaw_imu)*vx_body + cos(yaw_imu)*vy_body) * dt
+```
+
+其中 `vx_body/vy_body` 来自 `/odom.twist`，`yaw` 来自 Livox IMU。这样启动旋转期间
+x/y 基本保持 0，旋转结束后前进方向正确。
+
+### 安全与边界
+
+- 原地 360° 需要车体半径约 **0.45 m** 的净空；附近有墙/桌腿时，先把
+  `startup_spin_deg:=0`、`startup_spin:=false` 关掉。
+- 下位机 `L/R` 的 1° 容差和 0.8 rad/s 上限决定 360° 约 **8 s**（4×90°）。
+  若实车只能 0.12 rad/s，总时间会超过 26 s；局部图 `map_window=20 s` 会丢掉
+  最早的点。此时应提高下位机转向速度或临时增大 `map_window`。
+- `READY NOYAW` 时下位机会回退编码器转向，仍可旋转，但角度精度下降。
+
+### 实测
+
+- Gazebo `a3d_course.sdf`，目标 `(6, 0)`，启动旋转 **360° 约 8 s**；
+- 旋转后 A3D 有效 cell 从约 60–100 提升到 **120/140**；
+- 之后正常导航，约 65 s 到达 1.5 m 容差（含旋转 8 s）；
+- `drive_mode=velocity` 回归不启动旋转，仍正常到达。
+
+
+## 8. 已知差异与风险
 
 1. **两套 yaw**：A3D 用 Livox IMU，转向动作由下位机 QMI8658 闭环；两者零偏/尺度
    不一致时，`L,3°` 的实际转角和上位机期望有偏差。小步 + 频繁 A3D 纠偏可以压住，
@@ -173,10 +235,13 @@ ros2 run a3d_nav lower_bridge --ros-args \
    往返约几十 ms；bridge 以 DONE 为节拍，控制周期会随动作长度变化。
 5. **USART3 包协议未启用**：如果以后打开 `packet_handle_init()`，可走 1 Mbps 的
    连续电机速度包；届时需要重新设计“谁闭 yaw 环”，避免和 QMI 环冲突。
+6. **真实系统还缺 `/odom` 源**：当前 bridge 只发动作、不生成里程计；A3D 需要
+   `/odom` 的 x/y（或 body twist）才能定位。实车可用轮速编码器 + IMU 积分，
+   或 GNSS/RTK；如果没有 `/odom`，A3D 只能建图、无法可靠导航。
 
 ---
 
-## 8. 文件
+## 9. 文件
 
 | 文件 | 作用 |
 | --- | --- |

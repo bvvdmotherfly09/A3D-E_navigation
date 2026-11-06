@@ -556,7 +556,12 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
   `DONE` 再发下一条（`wait_for_done: true`），也可 30 Hz 连续打断；
 - `lower_emulator`：Gazebo 侧复现同一动作协议（30 Hz yaw、1° 容差、
   0.12–0.8 rad/s、15 s 超时、新指令打断），用于在没有实车时验证上位机；
-- `drive_mode: velocity` 保留原 `/cmd_vel` 直连 Gazebo 的路径，作对照。
+- `drive_mode: velocity` 保留原 `/cmd_vel` 直连 Gazebo 的路径，作对照；
+- 启动时 bridge 先 `L,90`×4 原地转 360°，A3D 在 `SPINUP` 状态继续建图，收到
+  `/a3d/startup_spin_done` 后再导航；实测旋转后有效 cell 从约 60–100 提升到
+  120/140，6 m 目标约 65 s 到达（含 8 s 旋转）。
+- 注意：Gazebo 履带 `/odom` 在长时间原地旋转后 yaw 会漂，A3D 已改为
+  `use_odom_twist`（IMU yaw + body twist 积分位置），不直接使用 odom pose。
 
 关键参数：`v_max=0.30`（下位机 3 rps×π×50 mm≈0.471 m/s 上限内）、
 `lower_rate=30`、`turn_min/max=1/6°`、`forward_min/max=15/50 mm`。

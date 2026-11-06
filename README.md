@@ -524,5 +524,7 @@ ros2 run a3d_nav lower_bridge --ros-args \
 
 关键参数：`drive_mode`、`lower_transport`、`lower_port`、`lower_rate`、
 `turn_min_deg/turn_max_deg`（2°/6°）、`forward_min_mm/forward_max_mm`、`wait_for_done`。
+默认启动时 `lower_bridge` 会先让车原地转 **360°**（`L,90`×4），A3D 同时建图，
+转完后进入导航；紧空间可设 `startup_spin_deg:=0`、`startup_spin:=false` 关闭。
 真实下位机的 UART1 是 115200 ASCII `F/B/L/R/S`，不是连续 `v,ω`；适配细节、两套
 yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRATION.md)**。

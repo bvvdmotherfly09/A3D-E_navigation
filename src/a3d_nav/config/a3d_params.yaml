@@ -42,6 +42,16 @@ a3d_node:
     # 'velocity' keeps the old direct /cmd_vel Gazebo path.
     drive_mode: angle
 
+    # Startup 360 deg spin (angle mode): the lower bridge turns in place while
+    # A3D builds the local map, then navigation starts.  Set startup_spin_deg=0
+    # on the bridge (and startup_spin=false here) in a tight space.
+    startup_spin: true
+    startup_spin_timeout: 60.0
+
+    # Gazebo track odometry yaw drifts after a long in-place spin; integrating
+    # the body twist with the IMU heading keeps x/y consistent.
+    use_odom_twist: true
+
     # output
     log_csv: ~/.ros/a3d_run.csv
     marker_z: -0.35
