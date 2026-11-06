@@ -224,7 +224,7 @@ CSV 列：`t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h19`。
 | `lookahead` | 1.0 m | 小 190 mm 底盘 |
 | `theta_lpf` | 0.6 | 力方向一阶低通（旧值权重） |
 | `goal_tolerance` | 0.5 m | 当前小模型到达判定 |
-| `deadlock_v_ratio` | 0.02 | 合力塌缩判定；小模型近目标不再过早停 |
+| `deadlock_v_ratio` | 0.005 | 合力塌缩判定；长距离实验用低阈值避免过早停 |
 
 ---
 
@@ -597,6 +597,29 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 A3D 单帧 80–100 ms（N=40）；动作级串行
 导致平均速度约 0.08–0.1 m/s，这是协议限制，不是 A3D 失效。
 详见 `docs/LOWER_INTEGRATION.md`。
+
+
+---
+
+## 14. 多地形长距离实验（2026-11）
+
+在三张 160 m × 160 m 高度图上跑了 27–32 m 的 A3D 导航，完整数据与图像见
+`docs/thesis/README.md`。运行使用 Gazebo 连续速度模式，以隔离规划器与下位机动作量化。
+
+| 地形 | 路径 | 时间 | 终点误差 | 到达(0.5 m) | 说明 |
+| --- | ---: | ---: | ---: | :---: | --- |
+| Rolling hills | 27.03 m | 181.4 s | 1.558 m | 否 | 目标前侧向丘体导致 A3D 合力塌缩局部极小 |
+| Valley corridor | 31.68 m | 180.4 s | 0.422 m | 是 | 两侧长脊形成走廊，A3D 沿中间通过 |
+| Slalom hills | 31.04 m | 181.5 s | 0.459 m | 是 | 交替丘体，路径绕行 31 m |
+
+三组平均速度 0.149–0.176 m/s；`v_R` 均值 0.21–0.60。Rolling 的失败是 A3D 基线
+局部极小（θ≈+141°、v_R≈0.03），可作为 A3D-E 的对照，不是跟踪/仿真失败。
+
+地形高度图与 world：
+`src/ugv_gazebo/worlds/{heightmap_rolling,heightmap_valley,heightmap_slalom}.png`、
+`{a3d_rolling,a3d_valley,a3d_slalom}.sdf`。
+每张图在 (70,70) 加了一个远峰，用于规避 Gazebo/DART heightmap 在低最大高度下
+无法生成碰撞面的问题；远峰不在 35 m 内的导航区域。
 
 ## 附录 A：文件地图
 

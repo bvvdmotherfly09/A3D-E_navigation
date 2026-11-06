@@ -139,7 +139,7 @@ def _setup(context):
         bridge,
         livox_clean,
         odom_tf,
-        TimerAction(period=3.0, actions=[spawn]),
+        TimerAction(period=10.0, actions=[spawn]),
         rviz,
     ]
 

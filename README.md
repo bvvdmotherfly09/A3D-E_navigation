@@ -45,6 +45,7 @@ ugv_tracked_sim/
 ├── docs/a3d_params_snapshot.json
 ├── docs/ARM_DEPLOY.md           # Ubuntu arm64 迁移/部署说明
 ├── docs/LOWER_INTEGRATION.md    # STM32 下位机动作协议适配与仿真
+├── docs/thesis/                 # 三地形长距离实验：CSV/参数/图像/说明
 └── src/
     ├── ugv_description/          # 机器人模型（唯一数据源）
     │   ├── urdf/ugv.urdf.xacro   # 车体、履带、雷达/IMU/GNSS、Gazebo 插件
@@ -552,3 +553,26 @@ yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRA
 **仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，角度动作模式；启动旋转后最大有效
 cell **280/280**，约 100 s 到达，终点误差 **0.46 m**；A3D 单帧 **80–100 ms**（N=40，
 x86 本机）。N=80 时单帧约 250 ms，实时性不足，因此选择 2× path 数（N=40）。
+
+
+---
+
+## 19. 多地形长距离实验（论文留档）
+
+新增 3 个 160 m × 160 m 地形与 28–32 m 长距离实验，完整数据、参数、轨迹/TFSH/地形图在
+**[docs/thesis/README.md](docs/thesis/README.md)**。
+
+| 地形 | 路径 | 时间 | 终点误差 | 到达(≤0.5 m) |
+| --- | ---: | ---: | ---: | :---: |
+| Rolling hills | 27.03 m | 181.4 s | 1.558 m | ❌（A3D 局部极小） |
+| Valley corridor | 31.68 m | 180.4 s | **0.422 m** | ✅ |
+| Slalom hills | 31.04 m | 181.5 s | **0.459 m** | ✅ |
+
+```bash
+ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
+  world:=a3d_valley.sdf goal_x:=32 goal_y:=0 v_max:=0.30 spawn_z:=0.65 \
+  drive_mode:=velocity \
+  log_csv:=$PWD/docs/thesis/data/valley/valley.csv
+```
+
+![三地形轨迹对比](docs/thesis/figures/comparison.png)
