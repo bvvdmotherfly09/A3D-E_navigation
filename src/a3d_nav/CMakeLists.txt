@@ -27,6 +27,8 @@ install(PROGRAMS
   scripts/a3d_node
   scripts/plot_a3d_run
   scripts/plot_a3d_debug
+  scripts/lower_bridge
+  scripts/lower_emulator
   DESTINATION lib/${PROJECT_NAME}
 )
 

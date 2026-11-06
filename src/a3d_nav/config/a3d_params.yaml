@@ -27,7 +27,9 @@ a3d_node:
     h_mode: valid_mean      # average only over observed cells (lidar blind zones)
 
     # controller
-    v_max: 0.6
+    # The real TANKBLACK lower controller is limited to 3.0 rps x pi x 50 mm
+    # = 0.471 m/s; 0.30 m/s matches its default cruise speed.
+    v_max: 0.30
     v_min: 0.22            # cruise floor; 0 = pure V = v_R * V_max
     yaw_gain: 1.6
     max_yaw_rate: 1.0
@@ -36,6 +38,9 @@ a3d_node:
     theta_lpf: 0.6
     goal_envelope: 0.6     # max heading deviation from the goal [rad]
     deadlock_v_ratio: 0.05
+    # 'angle' streams small F/L/R actions to the lower controller;
+    # 'velocity' keeps the old direct /cmd_vel Gazebo path.
+    drive_mode: angle
 
     # output
     log_csv: ~/.ros/a3d_run.csv

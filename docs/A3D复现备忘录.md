@@ -542,6 +542,29 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 | `docs/a3d_course_map_result.png` | 融合地图版主场景轨迹 |
 | `docs/a3d_params_snapshot.json` | 参数落盘 |
 
+
+---
+
+## 13. 下位机动作接口适配（2026-11-06）
+
+真实下位机是 STM32F407 + Hiwonder RRC，UART1 115200 8N1 只接受动作级 ASCII：
+`F/B/L/R/S`，`L/R` 为相对本次动作起点的 yaw，转向由板载 QMI8658（约 30 Hz）闭环。
+它不是连续 `v,ω` 执行器，因此新增：
+
+- `drive_mode: angle`（默认）：A3D 发布 `/a3d/motion_setpoint`（v, ω）；
+- `lower_bridge`：把 setpoint 累积成小步 `F,<mm>` / `L/R,<deg>`；默认等
+  `DONE` 再发下一条（`wait_for_done: true`），也可 30 Hz 连续打断；
+- `lower_emulator`：Gazebo 侧复现同一动作协议（30 Hz yaw、1° 容差、
+  0.12–0.8 rad/s、15 s 超时、新指令打断），用于在没有实车时验证上位机；
+- `drive_mode: velocity` 保留原 `/cmd_vel` 直连 Gazebo 的路径，作对照。
+
+关键参数：`v_max=0.30`（下位机 3 rps×π×50 mm≈0.471 m/s 上限内）、
+`lower_rate=30`、`turn_min/max=1/6°`、`forward_min/max=15/50 mm`。
+实测 6 m 目标约 60 s 接近/到达 1.5 m 容差（1.5–1.6 m），约 140–195 条 F/B +
+38–95 条 L/R；动作级串行
+导致平均速度约 0.08–0.1 m/s，这是协议限制，不是 A3D 失效。
+详见 `docs/LOWER_INTEGRATION.md`。
+
 ## 附录 A：文件地图
 
 | 文件 | 作用 |

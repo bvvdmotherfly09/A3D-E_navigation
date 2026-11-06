@@ -85,6 +85,9 @@ class A3DNode(Node):
         self.lookahead = float(self.declare_parameter('lookahead', 1.6).value)
         self.theta_lpf = float(self.declare_parameter('theta_lpf', 0.6).value)
         self.goal_envelope = float(self.declare_parameter('goal_envelope', 0.6).value)
+        # 'velocity' = direct /cmd_vel (simulation track controller)
+        # 'angle'    = stream small F/L/R actions to the real lower controller
+        self.drive_mode = str(self.declare_parameter('drive_mode', 'angle').value).lower()
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
@@ -160,6 +163,7 @@ class A3DNode(Node):
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
+        self.motion_pub = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
         self.marker_pub = self.create_publisher(MarkerArray, '/a3d/markers', 10)
         self.status_pub = self.create_publisher(String, '/a3d/status', 10)
         self.theta_pub = self.create_publisher(Float32, '/a3d/theta', 10)
@@ -287,7 +291,7 @@ class A3DNode(Node):
 
         if self.frames < self.warmup_frames:
             self.state = 'WARMUP'
-            self.cmd_pub.publish(Twist())
+            self._publish_motion(Twist())
             self._publish_status(result, dist, yaw)
             self._publish_markers(result, x, y, yaw)
             self._log_csv(result, dist, yaw, z)
@@ -334,11 +338,19 @@ class A3DNode(Node):
         return None
 
     # ------------------------------------------------------------------ control
+    def _publish_motion(self, cmd: Twist) -> None:
+        """Angle mode sends a continuous setpoint to the lower bridge; the bridge
+        discretises it into small F/L/R actions.  Velocity mode keeps the old
+        direct /cmd_vel path for Gazebo."""
+        self.motion_pub.publish(cmd)
+        if self.drive_mode != 'angle':
+            self.cmd_pub.publish(cmd)
+
     def _drive(self, result, dist: float) -> None:
         cmd = Twist()
         if dist <= self.goal_tol:
             self.state = 'ARRIVED'
-            self.cmd_pub.publish(cmd)
+            self._publish_motion(cmd)
             return
 
         if result.v_ratio < self.deadlock_v:
@@ -346,7 +358,7 @@ class A3DNode(Node):
             # stop instead of spinning in place (A3D-E would escape here).
             self.low_v_count += 1
             self.state = 'STALLED' if self.low_v_count > 15 else 'LOW_FORCE'
-            self.cmd_pub.publish(cmd)
+            self._publish_motion(cmd)
             return
         self.low_v_count = 0
         self.state = 'NAVIGATE'
@@ -382,7 +394,7 @@ class A3DNode(Node):
             # pure-pursuit style steering towards the force direction
             w = 2.0 * v * math.sin(err) / max(self.lookahead, 0.2)
             cmd.angular.z = float(np.clip(w, -self.max_yaw_rate, self.max_yaw_rate))
-        self.cmd_pub.publish(cmd)
+        self._publish_motion(cmd)
 
     # ------------------------------------------------------------------ output
     def _publish_status(self, result, dist: float, yaw: float) -> None:

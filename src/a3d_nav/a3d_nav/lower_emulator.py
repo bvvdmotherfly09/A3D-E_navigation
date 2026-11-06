@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Gazebo-side emulation of the STM32 lower controller's action protocol.
+
+This node is the simulation counterpart of the real RRC firmware described in
+``HOST_UART.md``.  It accepts the same ASCII actions on ROS topics::
+
+    F,<mm>  B,<mm>  L,<deg>  R,<deg>  S  ?
+
+and drives the Gazebo tracked vehicle through ``/cmd_vel``.  It deliberately
+mimics the non-ideal parts of the real controller that matter for the upper
+computer design:
+
+  * yaw feedback is sampled at ~30 Hz (QMI8658 loop), not at IMU rate;
+  * the in-place turn uses a P controller with a 0.12 rad/s friction floor,
+    a 0.8 rad/s limit and a 1 deg tolerance;
+  * a new action immediately interrupts the previous one (no stale DONE);
+  * ``F/B`` are closed-loop distance actions with a timeout;
+  * ``READY`` is repeated every 2 s until the first action.
+
+It is not a physics model of the motors: the STM32 speed loop is abstracted by
+the Gazebo track controller, exactly as the real 100 Hz speed loop tracks the
+requested track speed.
+"""
+
+import math
+
+import rclpy
+from geometry_msgs.msg import Twist, Vector3
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from sensor_msgs.msg import Imu
+from std_msgs.msg import String
+
+
+def wrap_angle(a: float) -> float:
+    return (a + math.pi) % (2.0 * math.pi) - math.pi
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
+
+
+def quat_yaw(x: float, y: float, z: float, w: float) -> float:
+    return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
+
+
+class LowerEmulator(Node):
+    def __init__(self) -> None:
+        super().__init__('lower_emulator')
+
+        self.cmd_topic = str(self.declare_parameter('cmd_topic', '/lower/cmd').value)
+        self.reply_topic = str(self.declare_parameter('reply_topic', '/lower/reply').value)
+        self.cmd_vel_topic = str(self.declare_parameter('cmd_vel_topic', '/cmd_vel').value)
+        self.imu_topic = str(self.declare_parameter('imu_topic', '/livox/imu').value)
+        self.odom_topic = str(self.declare_parameter('odom_topic', '/odom').value)
+
+        self.rate_hz = float(self.declare_parameter('rate_hz', 50.0).value)
+        self.forward_speed = float(self.declare_parameter('forward_speed', 0.30).value)
+        self.turn_kp = float(self.declare_parameter('turn_kp', 2.0).value)
+        self.turn_max_rate = float(self.declare_parameter('turn_max_rate', 0.8).value)
+        self.turn_min_rate = float(self.declare_parameter('turn_min_rate', 0.12).value)
+        self.turn_tol_deg = float(self.declare_parameter('turn_tol_deg', 1.0).value)
+        self.turn_timeout = float(self.declare_parameter('turn_timeout', 15.0).value)
+        self.yaw_rate_hz = float(self.declare_parameter('yaw_rate_hz', 30.0).value)
+        self.ready_delay = float(self.declare_parameter('ready_delay', 1.0).value)
+
+        self.ready = False
+        self.ready_at = None
+        self.last_ready = 0.0
+        self.first_cmd = False
+
+        self.state = 'idle'
+        self.target_distance = None
+        self.direction = 1
+        self.travel = 0.0
+        self.target_yaw = None
+        self.turn_deg = 0.0
+        self.turn_start = 0.0
+        self.last_tick = None
+
+        self.yaw = 0.0
+        self.yaw_raw = 0.0
+        self.yaw_valid = False
+        self.odom_yaw = 0.0
+        self.last_yaw_sample = 0.0
+
+        self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_vel_topic, 10)
+        self.reply_pub = self.create_publisher(String, self.reply_topic, 10)
+        self.create_subscription(String, self.cmd_topic, self.on_cmd, 20)
+        self.create_subscription(Imu, self.imu_topic, self.on_imu, 50)
+        self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
+        self.create_timer(1.0 / max(self.rate_hz, 1.0), self.tick)
+
+        self.get_logger().info(
+            f'lower emulator: v={self.forward_speed:.2f}m/s '
+            f'turn={self.turn_min_rate:.2f}-{self.turn_max_rate:.2f}rad/s '
+            f'tol={self.turn_tol_deg:.1f}deg yaw@{self.yaw_rate_hz:.0f}Hz '
+            f'cmd={self.cmd_topic}')
+
+    # ------------------------------------------------------------------ helpers
+    def now_s(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def reply(self, text: str) -> None:
+        self.reply_pub.publish(String(data=text))
+        self.get_logger().debug(f'<- {text}')
+
+    def stop_motion(self) -> None:
+        self.state = 'idle'
+        self.target_distance = None
+        self.target_yaw = None
+        self.cmd_vel_pub.publish(Twist())
+
+    def on_imu(self, msg: Imu) -> None:
+        q = msg.orientation
+        if (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 0.25:
+            self.yaw_raw = quat_yaw(q.x, q.y, q.z, q.w)
+            self.yaw_valid = True
+
+    def on_odom(self, msg: Odometry) -> None:
+        q = msg.pose.pose.orientation
+        self.odom_yaw = quat_yaw(q.x, q.y, q.z, q.w)
+
+    def _status(self) -> str:
+        age = max(0.0, self.now_s() - self.last_yaw_sample)
+        return (f'STATUS state={self.state} yaw={math.degrees(self.yaw):.1f} '
+                f'ready={int(self.ready)} yawv={int(self.yaw_valid)} '
+                f'age={age:.2f} dirv=1')
+
+    # ------------------------------------------------------------------ command
+    def on_cmd(self, msg: String) -> None:
+        raw = msg.data.strip()
+        if not raw:
+            return
+        parts = raw.replace(',', ' ').split()
+        cmd = parts[0].upper()
+
+        if cmd == '?':
+            self.reply(self._status())
+            return
+
+        # A new action always interrupts the previous one immediately.
+        self.stop_motion()
+        self.first_cmd = True
+
+        if cmd == 'S':
+            self.reply('OK STOP')
+            return
+
+        try:
+            if cmd in ('F', 'B'):
+                mm = float(parts[1]) if len(parts) > 1 else None
+                if mm is not None:
+                    mm = clamp(mm, 0.0, 10000.0)
+                self.direction = 1 if cmd == 'F' else -1
+                self.travel = 0.0
+                self.target_distance = None if mm is None else mm / 1000.0
+                self.state = 'forward'
+                self.reply(f'OK {cmd}' + (f' {mm:.0f}' if mm is not None else ''))
+            elif cmd in ('L', 'R'):
+                deg = float(parts[1]) if len(parts) > 1 else 90.0
+                deg = clamp(abs(deg), 0.0, 360.0)
+                sign = 1.0 if cmd == 'L' else -1.0
+                self.turn_deg = deg
+                self.target_yaw = wrap_angle(self.yaw + sign * math.radians(deg))
+                self.turn_start = self.now_s()
+                self.state = 'turn'
+                self.reply(f'OK {cmd} {deg:.1f}')
+            else:
+                self.reply('ERR')
+        except (ValueError, IndexError):
+            self.stop_motion()
+            self.reply('ERR')
+
+    # ------------------------------------------------------------------ loop
+    def tick(self) -> None:
+        now = self.now_s()
+
+        if not self.ready:
+            if self.ready_at is None:
+                self.ready_at = now + self.ready_delay
+            if now >= self.ready_at:
+                self.ready = True
+                self.last_ready = now
+                self.reply('READY' if self.yaw_valid else 'READY NOYAW')
+            return
+
+        if not self.first_cmd and now - self.last_ready >= 2.0:
+            self.last_ready = now
+            self.reply('READY' if self.yaw_valid else 'READY NOYAW')
+
+        # QMI8658-class yaw loop: update at ~30 Hz, not at the IMU's 200 Hz.
+        if self.yaw_valid:
+            if now - self.last_yaw_sample >= 1.0 / max(self.yaw_rate_hz, 1.0):
+                self.yaw = self.yaw_raw
+                self.last_yaw_sample = now
+        else:
+            self.yaw = self.odom_yaw
+
+        dt = 1.0 / max(self.rate_hz, 1.0)
+        if self.state == 'forward':
+            v = self.direction * self.forward_speed
+            self.cmd_vel_pub.publish(Twist(linear=Vector3(x=v)))
+            self.travel += self.forward_speed * dt
+            if (self.target_distance is not None
+                    and self.travel >= self.target_distance - 0.002):
+                done = 'F' if self.direction > 0 else 'B'
+                self.stop_motion()
+                self.reply(f'DONE {done}')
+        elif self.state == 'turn':
+            err = wrap_angle(self.target_yaw - self.yaw)
+            w = clamp(self.turn_kp * err, -self.turn_max_rate, self.turn_max_rate)
+            if abs(w) < self.turn_min_rate and abs(err) > math.radians(self.turn_tol_deg):
+                w = math.copysign(self.turn_min_rate, err)
+            self.cmd_vel_pub.publish(Twist(angular=Vector3(z=w)))
+            if abs(err) <= math.radians(self.turn_tol_deg):
+                letter = 'L' if self.turn_deg > 0 else 'R'
+                deg = self.turn_deg
+                self.stop_motion()
+                self.reply(f'DONE {letter} {deg:.1f}')
+            elif now - self.turn_start > self.turn_timeout:
+                letter = 'L' if self.turn_deg > 0 else 'R'
+                deg = self.turn_deg
+                self.stop_motion()
+                self.reply(f'DONE {letter} {deg:.1f} TIMEOUT')
+        else:
+            self.cmd_vel_pub.publish(Twist())
+
+
+def main() -> None:
+    rclpy.init()
+    node = LowerEmulator()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()

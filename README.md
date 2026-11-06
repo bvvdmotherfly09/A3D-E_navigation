@@ -44,6 +44,7 @@ ugv_tracked_sim/
 ├── docs/a3d_course_map_result.png
 ├── docs/a3d_params_snapshot.json
 ├── docs/ARM_DEPLOY.md           # Ubuntu arm64 迁移/部署说明
+├── docs/LOWER_INTEGRATION.md    # STM32 下位机动作协议适配与仿真
 └── src/
     ├── ugv_description/          # 机器人模型（唯一数据源）
     │   ├── urdf/ugv.urdf.xacro   # 车体、履带、雷达/IMU/GNSS、Gazebo 插件
@@ -498,3 +499,30 @@ ros2 launch ugv_gazebo sim.launch.py headless:=true
 ```
 
 CMake 的可移植处理：默认 Release、`cxx_std_17`、无 `-march=native`、`sensor_msgs` 链接三层回退、Python 包用 `ament_python_install_package()` 安装、脚本入口用薄封装。完整环境矩阵、依赖安装、性能调优与常见问题见 **[docs/ARM_DEPLOY.md](docs/ARM_DEPLOY.md)**。
+
+
+---
+
+## 17. 下位机动作接口（`drive_mode:=angle`）
+
+默认启动方式已改为**下位机动作模式**：A3D 不再直接发 `/cmd_vel`，而是发布
+`/a3d/motion_setpoint`，由 `lower_bridge` 拆成小步 `F/L/R`，再交给真实 UART1 或
+Gazebo 里的 `lower_emulator` 执行。
+
+```bash
+# 仿真（默认 angle，6 m 目标约 60 s 到达 1.5 m 容差）
+ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
+  world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.30
+
+# 旧连续速度模式（对照）
+ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=velocity
+
+# 真实 UART1
+ros2 run a3d_nav lower_bridge --ros-args \
+  -p transport:=serial -p port:=/dev/ttyUSB0 -p use_sim_time:=false
+```
+
+关键参数：`drive_mode`、`lower_transport`、`lower_port`、`lower_rate`、
+`turn_min_deg/turn_max_deg`（2°/6°）、`forward_min_mm/forward_max_mm`、`wait_for_done`。
+真实下位机的 UART1 是 115200 ASCII `F/B/L/R/S`，不是连续 `v,ω`；适配细节、两套
+yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRATION.md)**。

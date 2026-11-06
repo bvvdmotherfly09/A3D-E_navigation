@@ -20,3 +20,16 @@ the SVD cells can all run on the fused cloud (`use_map_for_a3d`).
 
 Design, parameters, experiments and limitations:
 `docs/A3D复现备忘录.md` (repository root docs). Core algorithm: `a3d_nav/a3d_core.py`.
+
+
+## Lower-controller action mode
+
+The default `drive_mode:=angle` streams small `F/L/R` actions to the STM32 lower
+controller (UART1, 115200) instead of sending `/cmd_vel` directly.  See
+`docs/LOWER_INTEGRATION.md` at the repository root.
+
+```bash
+ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
+  world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.30
+ros2 run a3d_nav lower_bridge --ros-args -p transport:=serial -p port:=/dev/ttyUSB0
+```

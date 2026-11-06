@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+"""Bridge A3D's continuous motion setpoint to the STM32 action protocol.
+
+The lower controller (Hiwonder RRC / STM32F407) does not accept a continuous
+``v, omega`` stream on its tested UART1 interface.  It accepts small relative
+actions::
+
+    F,<mm>   B,<mm>   L,<deg>   R,<deg>   S   ?
+
+This node integrates A3D's ``/a3d/motion_setpoint`` (linear.x [m/s],
+angular.z [rad/s]) and emits a sequence of small actions.  It waits for the
+lower controller's ``DONE`` before sending the next action, so a distance/angle
+action is completed rather than constantly interrupted.  The action sizes are
+parameters; keeping them small approximates a continuous path while remaining
+inside the lower controller's angle controller.
+
+Transports:
+  * ``sim``    : ROS topics /lower/cmd and /lower/reply, consumed by
+                 ``lower_emulator`` in Gazebo.
+  * ``serial`` : the real UART1 TTL link, 115200 8N1, ASCII lines.
+"""
+
+import math
+import queue
+import threading
+from collections import deque
+
+import rclpy
+from geometry_msgs.msg import Twist
+from rclpy.node import Node
+from std_msgs.msg import String
+
+
+def clamp(value: float, low: float, high: float) -> float:
+    return max(low, min(high, value))
+
+
+class SimTransport:
+    """Transport used when validating the protocol in Gazebo."""
+
+    def __init__(self, node: Node) -> None:
+        self.node = node
+        self.replies = deque()
+        self.pub = node.create_publisher(String, node.cmd_topic, 10)
+        node.create_subscription(String, node.reply_topic, self._on_reply, 50)
+
+    def _on_reply(self, msg: String) -> None:
+        self.replies.append(msg.data.strip())
+
+    def send(self, line: str) -> None:
+        self.pub.publish(String(data=line))
+
+    def poll(self):
+        out = []
+        while self.replies:
+            out.append(self.replies.popleft())
+        return out
+
+    def close(self) -> None:
+        pass
+
+
+class SerialTransport:
+    """UART1 TTL transport (pyserial)."""
+
+    def __init__(self, port: str, baud: int) -> None:
+        import serial  # imported lazily so the sim path has no pyserial dep
+
+        self.ser = serial.Serial(port, baud, timeout=0.05)
+        self.ser.reset_input_buffer()
+        self.replies = queue.Queue()
+        self.stop_event = threading.Event()
+        self.thread = threading.Thread(target=self._reader, daemon=True)
+        self.thread.start()
+
+    def _reader(self) -> None:
+        while not self.stop_event.is_set():
+            try:
+                line = self.ser.readline()
+            except Exception:  # noqa: BLE001 - serial unplug / driver error
+                break
+            if line:
+                self.replies.put(line.decode(errors='ignore').strip())
+
+    def send(self, line: str) -> None:
+        self.ser.write((line + '\n').encode('ascii'))
+        self.ser.flush()
+
+    def poll(self):
+        out = []
+        while True:
+            try:
+                out.append(self.replies.get_nowait())
+            except queue.Empty:
+                break
+        return out
+
+    def close(self) -> None:
+        self.stop_event.set()
+        self.thread.join(timeout=0.5)
+        try:
+            self.ser.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+class LowerBridge(Node):
+    def __init__(self) -> None:
+        super().__init__('lower_bridge')
+        self.transport_name = str(self.declare_parameter('transport', 'sim').value)
+        self.cmd_topic = str(self.declare_parameter('cmd_topic', '/lower/cmd').value)
+        self.reply_topic = str(self.declare_parameter('reply_topic', '/lower/reply').value)
+        self.setpoint_topic = str(
+            self.declare_parameter('setpoint_topic', '/a3d/motion_setpoint').value)
+        self.port = str(self.declare_parameter('port', '/dev/ttyUSB0').value)
+        self.baud = int(self.declare_parameter('baud', 115200).value)
+        self.rate_hz = float(self.declare_parameter('rate_hz', 20.0).value)
+
+        self.turn_min_deg = float(self.declare_parameter('turn_min_deg', 2.0).value)
+        self.turn_max_deg = float(self.declare_parameter('turn_max_deg', 5.0).value)
+        self.turn_hold_deg = float(
+            self.declare_parameter('turn_hold_deg', 0.5).value)
+        self.forward_min_mm = float(self.declare_parameter('forward_min_mm', 15.0).value)
+        self.forward_max_mm = float(self.declare_parameter('forward_max_mm', 50.0).value)
+
+        self.setpoint_timeout = float(
+            self.declare_parameter('setpoint_timeout', 0.5).value)
+        self.command_timeout = float(
+            self.declare_parameter('command_timeout', 6.0).value)
+        self.wait_for_done = bool(
+            self.declare_parameter('wait_for_done', True).value)
+
+        self.transport = None
+        if self.transport_name == 'sim':
+            self.transport = SimTransport(self)
+        else:
+            try:
+                self.transport = SerialTransport(self.port, self.baud)
+            except Exception as exc:  # noqa: BLE001
+                self.get_logger().fatal(
+                    f'cannot open serial {self.port}@{self.baud}: {exc}')
+                raise
+
+        self.setpoint = Twist()
+        self.setpoint_time = 0.0
+        self.ready = False
+        self.busy = False
+        self.current_action = None
+        self.last_action = '-'
+        self.action_start = 0.0
+        self.pending_turn = 0.0
+        self.pending_dist = 0.0
+        self.zero_since = None
+        self.stopped = True
+        self.last_log = 0.0
+        self.cmd_count = 0
+        self.n_forward = 0
+        self.n_turn = 0
+        self.n_stop = 0
+
+        self.create_subscription(Twist, self.setpoint_topic, self.on_setpoint, 10)
+        self.create_timer(1.0 / max(self.rate_hz, 1.0), self.tick)
+
+        self.get_logger().info(
+            f'lower bridge: transport={self.transport_name} '
+            f'setpoint={self.setpoint_topic} rate={self.rate_hz:.0f}Hz '
+            f'actions: F/B {self.forward_min_mm:.0f}-{self.forward_max_mm:.0f}mm, '
+            f'L/R {self.turn_min_deg:.1f}-{self.turn_max_deg:.1f}deg')
+
+    # ------------------------------------------------------------------ helpers
+    def now_s(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def on_setpoint(self, msg: Twist) -> None:
+        self.setpoint = msg
+        self.setpoint_time = self.now_s()
+        if abs(msg.linear.x) > 1e-4 or abs(msg.angular.z) > 1e-4:
+            self.zero_since = None
+            self.stopped = False
+
+    def _send(self, line: str, expect_done: bool = True) -> None:
+        try:
+            self.transport.send(line)
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().error(f'send failed: {exc}')
+            self.ready = False
+            return
+        self.busy = bool(expect_done)
+        self.action_start = self.now_s()
+        self.current_action = line
+        self.last_action = line
+        self.cmd_count += 1
+        if line.startswith('S'):
+            self.n_stop += 1
+        elif line[0] in 'FB':
+            self.n_forward += 1
+        else:
+            self.n_turn += 1
+        self.get_logger().debug(f'-> {line}')
+
+    def _stop(self) -> None:
+        self._send('S', expect_done=False)
+        self.pending_turn = 0.0
+        self.pending_dist = 0.0
+        self.zero_since = None
+        self.stopped = True
+
+    def _handle_reply(self, line: str) -> None:
+        upper = line.upper()
+        if upper.startswith('READY'):
+            if not self.ready:
+                self.get_logger().info(f'lower ready: {line}')
+            self.ready = True
+        elif upper.startswith('OK'):
+            # OK STOP is a terminal reply, not an action waiting for DONE.
+            self.busy = not upper.startswith('OK STOP')
+        elif upper.startswith('DONE'):
+            self.busy = False
+            self.current_action = None
+            self.get_logger().debug(f'<- {line}')
+        elif upper.startswith('ERR') or upper.startswith('WARN'):
+            self.get_logger().warning(f'lower reply: {line}')
+            self.busy = False
+        elif upper.startswith('STATUS'):
+            self.get_logger().debug(f'<- {line}')
+        else:
+            self.get_logger().debug(f'<- {line}')
+
+    def tick(self) -> None:
+        now = self.now_s()
+        for line in self.transport.poll():
+            self._handle_reply(line)
+        if not self.ready:
+            return
+
+        # The planner died / arrived: stop the current action promptly.
+        if now - self.setpoint_time > self.setpoint_timeout:
+            if not self.stopped:
+                self.get_logger().warning('setpoint timeout -> S')
+                self._stop()
+            return
+
+        v = float(self.setpoint.linear.x)
+        w = float(self.setpoint.angular.z)
+
+        if abs(v) < 1e-3 and abs(w) < 1e-3:
+            if self.zero_since is None:
+                self.zero_since = now
+            if now - self.zero_since > 0.2 and not self.stopped:
+                self._stop()
+            return
+        self.zero_since = None
+        self.stopped = False
+
+        if self.busy and self.wait_for_done:
+            if now - self.action_start > self.command_timeout:
+                self.get_logger().warning(
+                    f'action timeout ({self.current_action}) -> S')
+                self.busy = False
+                self._stop()
+            return
+
+        dt = 1.0 / max(self.rate_hz, 1.0)
+        self.pending_turn += w * dt
+        self.pending_dist += v * dt
+
+        # Turn first: heading errors are the stability-critical part.
+        if abs(self.pending_turn) >= math.radians(self.turn_min_deg):
+            step = clamp(self.pending_turn,
+                         -math.radians(self.turn_max_deg),
+                         math.radians(self.turn_max_deg))
+            letter = 'L' if step > 0.0 else 'R'
+            line = f'{letter},{abs(math.degrees(step)):.2f}'
+            self.pending_turn -= step
+            self._send(line)
+        elif (abs(self.pending_turn) < math.radians(self.turn_hold_deg)
+              and abs(self.pending_dist) >= self.forward_min_mm / 1000.0):
+            # Do not keep driving forward while a heading correction is
+            # accumulating: the robot would drift away from the force
+            # direction between two turn actions.
+
+            step = clamp(self.pending_dist,
+                         -self.forward_max_mm / 1000.0,
+                         self.forward_max_mm / 1000.0)
+            letter = 'F' if step > 0.0 else 'B'
+            line = f'{letter},{abs(step * 1000.0):.0f}'
+            self.pending_dist -= step
+            self._send(line)
+
+        if now - self.last_log > 2.0:
+            self.last_log = now
+            self.get_logger().info(
+                f'bridge: {self.cmd_count} cmds '
+                f'(F/B={self.n_forward} L/R={self.n_turn} S={self.n_stop}), '
+                f'last={self.last_action}, '
+                f'pending turn={math.degrees(self.pending_turn):+.1f}deg '
+                f'dist={self.pending_dist * 1000:+.0f}mm')
+
+    def destroy_node(self) -> bool:
+        if self.transport is not None:
+            try:
+                self._stop()
+            except Exception:  # noqa: BLE001
+                pass
+            self.transport.close()
+        return super().destroy_node()
+
+
+def main() -> None:
+    rclpy.init()
+    node = LowerBridge()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
