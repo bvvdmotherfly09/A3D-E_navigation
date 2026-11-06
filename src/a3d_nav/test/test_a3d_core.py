@@ -6,8 +6,8 @@ from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix
                               steering_weights)
 
 
-def plane_points(slope_deg: float, r0: float = 5.9, r1: float = 11.4,
-                 width: float = 0.6) -> np.ndarray:
+def plane_points(slope_deg: float, r0: float = 1.1, r1: float = 7.9,
+                 width: float = 0.4) -> np.ndarray:
     """Points on z = tan(slope) * x inside the forward sector corridor."""
     xs = np.linspace(r0, r1, 40)
     ys = np.linspace(-width / 2, width / 2, 8)
@@ -16,7 +16,7 @@ def plane_points(slope_deg: float, r0: float = 5.9, r1: float = 11.4,
     return np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
 
 
-def flat_disk(n: int = 720, r0: float = 5.9, r1: float = 11.4) -> np.ndarray:
+def flat_disk(n: int = 720, r0: float = 1.1, r1: float = 7.9) -> np.ndarray:
     ang = np.linspace(0, 2 * np.pi, n, endpoint=False)
     rr = np.linspace(r0, r1, 20)
     A, R = np.meshgrid(ang, rr)
@@ -88,8 +88,8 @@ def test_literal_slope_mode_marks_flat_as_blocked():
 
 def test_vertical_wall_cell_is_blocked():
     p = A3DParams()
-    x = np.full(50, 8.0)
-    y = np.linspace(-0.3, 0.3, 50)
+    x = np.full(50, 3.5)
+    y = np.linspace(-0.2, 0.2, 50)
     z = np.linspace(0.0, 1.0, 50)
     pts = np.stack([x, y, z], axis=1)
     res = evaluate(pts, p, 0.0)
@@ -100,7 +100,7 @@ def test_vertical_wall_cell_is_blocked():
 def test_side_goal_turns_force():
     p = A3DParams()
     res = evaluate(flat_disk(), p, math.pi / 2)
-    assert res.i_goal == 5
+    assert res.i_goal == p.n_sectors // 4
     assert abs(math.degrees(res.theta) - 90.0) < 2.0
 
 

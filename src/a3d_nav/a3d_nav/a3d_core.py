@@ -28,11 +28,11 @@ import numpy as np
 # --------------------------------------------------------------------------- #
 @dataclass
 class A3DParams:
-    n_sectors: int = 20
-    robot_width: float = 0.70          # R_w [m]
-    robot_length: float = 1.00         # R_l [m]
-    r_min: float = 5.8                 # first cell centre radius [m]
-    r_max: float = 11.5                # sensing / planning radius r_s [m]
+    n_sectors: int = 40
+    robot_width: float = 0.57          # path width R_w = 3 x 190 mm chassis [m]
+    robot_length: float = 0.28         # measured chassis length [m]
+    r_min: float = 1.0                 # lidar 195 mm high / 5 deg tilt [m]
+    r_max: float = 8.0                 # sensing / planning radius r_s [m]
     cell_size: float = 1.0             # radial cell length [m]
 
     r_pitch_deg: float = 20.0          # stability limit R_pitch

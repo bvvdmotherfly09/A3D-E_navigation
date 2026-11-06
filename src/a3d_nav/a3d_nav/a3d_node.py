@@ -14,6 +14,7 @@ import math
 import os
 import pickle
 import time
+from collections import deque
 from dataclasses import asdict
 
 import numpy as np
@@ -78,16 +79,16 @@ class A3DNode(Node):
         # ---- task -----------------------------------------------------------
         self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
         self.goal_y = float(self.declare_parameter('goal_y', 0.0).value)
-        self.goal_tol = float(self.declare_parameter('goal_tolerance', 1.5).value)
+        self.goal_tol = float(self.declare_parameter('goal_tolerance', 0.5).value)
 
         # ---- controller -----------------------------------------------------
-        self.v_max = float(self.declare_parameter('v_max', 0.7).value)
-        self.v_min = float(self.declare_parameter('v_min', 0.0).value)
+        self.v_max = float(self.declare_parameter('v_max', 0.30).value)
+        self.v_min = float(self.declare_parameter('v_min', 0.18).value)
         self.yaw_gain = float(self.declare_parameter('yaw_gain', 1.6).value)
-        self.max_yaw_rate = float(self.declare_parameter('max_yaw_rate', 1.0).value)
+        self.max_yaw_rate = float(self.declare_parameter('max_yaw_rate', 0.8).value)
         self.turn_in_place = float(self.declare_parameter('turn_in_place_angle', 1.1).value)
-        self.deadlock_v = float(self.declare_parameter('deadlock_v_ratio', 0.05).value)
-        self.lookahead = float(self.declare_parameter('lookahead', 1.6).value)
+        self.deadlock_v = float(self.declare_parameter('deadlock_v_ratio', 0.02).value)
+        self.lookahead = float(self.declare_parameter('lookahead', 1.0).value)
         self.theta_lpf = float(self.declare_parameter('theta_lpf', 0.6).value)
         self.goal_envelope = float(self.declare_parameter('goal_envelope', 0.6).value)
         # 'velocity' = direct /cmd_vel (simulation track controller)
@@ -102,11 +103,11 @@ class A3DNode(Node):
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
-            n_sectors=int(self.declare_parameter('n_sectors', 20).value),
-            robot_width=float(self.declare_parameter('robot_width', 0.70).value),
-            robot_length=float(self.declare_parameter('robot_length', 1.00).value),
-            r_min=float(self.declare_parameter('r_min', 5.8).value),
-            r_max=float(self.declare_parameter('r_max', 11.5).value),
+            n_sectors=int(self.declare_parameter('n_sectors', 40).value),
+            robot_width=float(self.declare_parameter('robot_width', 0.57).value),
+            robot_length=float(self.declare_parameter('robot_length', 0.28).value),
+            r_min=float(self.declare_parameter('r_min', 1.0).value),
+            r_max=float(self.declare_parameter('r_max', 8.0).value),
             cell_size=float(self.declare_parameter('cell_size', 1.0).value),
             r_pitch_deg=float(self.declare_parameter('r_pitch_deg', 20.0).value),
             r_roll_deg=float(self.declare_parameter('r_roll_deg', 20.0).value),
@@ -121,7 +122,7 @@ class A3DNode(Node):
         # ---- local map (lightweight robot-centric SLAM) ---------------------
         self.map_enabled = bool(self.declare_parameter('map_enabled', True).value)
         self.use_map_for_a3d = bool(self.declare_parameter('use_map_for_a3d', True).value)
-        self.map_res = float(self.declare_parameter('map_res', 0.20).value)
+        self.map_res = float(self.declare_parameter('map_res', 0.15).value)
         self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
         self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
         self.map_window = float(self.declare_parameter('map_window', 10.0).value)
@@ -142,12 +143,15 @@ class A3DNode(Node):
         self.debug_period = int(self.declare_parameter('debug_period', 20).value)
         self.dump_npy = self.declare_parameter('dump_npy', '').value
         self.max_point_range = float(self.declare_parameter('max_point_range', 13.0).value)
-        self.min_point_range = float(self.declare_parameter('min_point_range', 0.9).value)
+        self.min_point_range = float(self.declare_parameter('min_point_range', 0.5).value)
         self.warmup_frames = int(self.declare_parameter('warmup_frames', 10).value)
 
         # ---- state ----------------------------------------------------------
-        self.imu_q = None          # (x, y, z, w)
-        self.imu_acc = None        # (3,) in imu frame
+        self.imu_q = None          # latest (x, y, z, w)
+        self.imu_acc = None        # latest (3,) in imu frame
+        self.imu_hist = deque(maxlen=600)  # (stamp, q, acc) at 200 Hz
+        self.cloud_imu_q = None    # IMU interpolated to the cloud stamp
+        self.cloud_imu_acc = None
         self.odom = None           # latest nav_msgs/Odometry
         self.odom_xy = np.zeros(2)  # integrated body twist in the map frame
         self.last_odom_stamp = None
@@ -213,6 +217,16 @@ class A3DNode(Node):
         self.imu_q = (q.x, q.y, q.z, q.w)
         a = msg.linear_acceleration
         self.imu_acc = np.array([a.x, a.y, a.z])
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if stamp > 0.0:
+            self.imu_hist.append((stamp, self.imu_q, self.imu_acc))
+
+    def _imu_at(self, stamp: float):
+        """Nearest IMU sample to the cloud stamp (avoids yaw smear in a spin)."""
+        if not self.imu_hist or stamp <= 0.0:
+            return self.imu_q, self.imu_acc
+        best = min(self.imu_hist, key=lambda item: abs(item[0] - stamp))
+        return best[1], best[2]
 
     def on_odom(self, msg: Odometry) -> None:
         self.odom = msg
@@ -257,6 +271,9 @@ class A3DNode(Node):
         if pts.shape[0] < 50:
             return
 
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.cloud_imu_q, self.cloud_imu_acc = self._imu_at(stamp)
+
         # sensor -> base_link
         frame = msg.header.frame_id or 'livox_frame'
         if frame != self.base_frame:
@@ -282,12 +299,11 @@ class A3DNode(Node):
             odom_xy = self.odom_xy.copy()
         else:
             odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
-        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
-            imu_yaw = quat_yaw(*self.imu_q)
+        if self.cloud_imu_q is not None and np.linalg.norm(self.cloud_imu_q) > 0.5:
+            imu_yaw = quat_yaw(*self.cloud_imu_q)
         else:
             imu_yaw = quat_yaw(pose_msg.orientation.x, pose_msg.orientation.y,
                                pose_msg.orientation.z, pose_msg.orientation.w)
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         rr = np.hypot(pts[:, 0], pts[:, 1])
         scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
 
@@ -390,13 +406,14 @@ class A3DNode(Node):
 
     def _gravity_up(self):
         """Up vector in base frame from IMU orientation, accelerometer fallback."""
-        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
+        q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
+        if q is not None and np.linalg.norm(q) > 0.5:
             try:
-                return up_from_imu_quaternion(*self.imu_q)
+                return up_from_imu_quaternion(*q)
             except Exception:  # noqa: BLE001
                 pass
-        if self.imu_acc is not None:
-            acc = self.imu_acc
+        acc = self.cloud_imu_acc if self.cloud_imu_acc is not None else self.imu_acc
+        if acc is not None:
             if acc[2] < 0:      # gz reports specific force, +z when level
                 acc = -acc
             n = np.linalg.norm(acc)

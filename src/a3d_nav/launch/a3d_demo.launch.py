@@ -145,7 +145,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('v_max', default_value='0.30'),
         DeclareLaunchArgument('spawn_x', default_value='0.0'),
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
-        DeclareLaunchArgument('spawn_z', default_value='2.6'),
+        DeclareLaunchArgument('spawn_z', default_value='0.65'),
         DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser('~/.ros/a3d_run.csv')),
         DeclareLaunchArgument('dump_npy', default_value=''),

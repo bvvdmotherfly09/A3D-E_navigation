@@ -7,7 +7,7 @@ odometry TF relay (-> optional RViz).
 Examples:
     ros2 launch ugv_gazebo sim.launch.py
     ros2 launch ugv_gazebo sim.launch.py headless:=true
-    ros2 launch ugv_gazebo sim.launch.py world:=terrain.sdf spawn_z:=2.6 rviz:=true
+    ros2 launch ugv_gazebo sim.launch.py world:=terrain.sdf spawn_z:=0.65 rviz:=true
 """
 
 import os
@@ -156,12 +156,12 @@ def generate_launch_description() -> LaunchDescription:
                               description='Gazebo console verbosity (0-4).'),
         DeclareLaunchArgument('spawn_x', default_value='0.0'),
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
-        DeclareLaunchArgument('spawn_z', default_value='2.6',
+        DeclareLaunchArgument('spawn_z', default_value='0.65',
                               description='Spawn height; terrain near the origin is ~1.96 m.'),
         DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
-        DeclareLaunchArgument('lidar_z', default_value='0.30',
+        DeclareLaunchArgument('lidar_z', default_value='0.105',
                               description='Lidar height above base_link [m].'),
-        DeclareLaunchArgument('lidar_pitch', default_value='0.35',
+        DeclareLaunchArgument('lidar_pitch', default_value='0.0872665',
                               description='Lidar pitch [rad]; negative = tilted down.'),
         OpaqueFunction(function=_setup),
     ])

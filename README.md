@@ -12,7 +12,7 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 
 | 项目 | 实现 |
 | --- | --- |
-| 底盘 | 双履带差速（`gz-sim-tracked-vehicle-system` + `gz-sim-track-controller-system`），约 40 kg |
+| 底盘 | 双履带差速（`gz-sim-tracked-vehicle-system` + `gz-sim-track-controller-system`），**190 × 280 mm，约 1.8 kg** |
 | 激光雷达 | Livox Mid-360 近似：360° × (-7°~+52°)，0.1–40 m，10 Hz，640×32 射线（≈20.5 万点/秒） |
 | IMU | 雷达内置 IMU，200 Hz，加速度计 / 陀螺仪带高斯噪声 |
 | GNSS | 10 Hz，WGS84，ENU，水平噪声约 0.9 m、高程噪声 1.5 m |
@@ -150,7 +150,7 @@ ros2 launch ugv_gazebo sim.launch.py world:=flat.sdf rviz:=true spawn_z:=0.6
 | `world` | `terrain.sdf` | 世界文件名（在 `ugv_gazebo/worlds` 下）或绝对路径 |
 | `headless` | `false` | 只启动 gz server，使用 `--headless-rendering` |
 | `rviz` | `false` | 同时启动 RViz2（`ugv.rviz`） |
-| `spawn_x/y/z/yaw` | `0/0/2.6/0` | 机器人初始位姿；地形原点附近地面高度约 **1.92 m** |
+| `spawn_x/y/z/yaw` | `0/0/0.65/0` | 机器人初始位姿；`a3d_course` 地面约 0.5 m，0.65 m 对应 base_link 离地约 0.06 m 的释放高度 |
 | `verbose` | `3` | Gazebo 日志等级 |
 
 启动后 Gazebo 里应看到履带车落在起伏地形上；ROS 侧：
@@ -228,9 +228,9 @@ Gazebo 的 GPU 雷达对“没打中任何东西”的射线发布 `+inf`，真�
 ## 8. 控制
 
 ```bash
-# 前进 0.6 m/s
+# 前进 0.3 m/s（当前小底盘；旧大模型可用 0.6）
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist \
-  '{linear: {x: 0.6}, angular: {z: 0.0}}'
+  '{linear: {x: 0.3}, angular: {z: 0.0}}'
 
 # 原地左转 0.8 rad/s
 ros2 topic pub -r 10 /cmd_vel geometry_msgs/msg/Twist \
@@ -253,8 +253,8 @@ v_right = v + ω · B / (2 · η)
 v_left  = v − ω · B / (2 · η)
 ```
 
-`B = tracks_separation = 0.64 m`，`η = steering_efficiency = 0.5`（越小转向越“急”，
-模拟履带滑移），左右履带速度限幅 ±1.5 m/s。相关参数在
+`B = tracks_separation = 0.15 m`，`η = steering_efficiency = 0.5`（越小转向越“急”，
+模拟履带滑移），左右履带速度限幅 **±0.5 m/s**（对应实车 3 rps × π × 50 mm ≈ 0.47 m/s）。相关参数在
 `src/ugv_description/urdf/ugv.urdf.xacro` 末尾的 `<plugin>` 中修改。
 
 > 没有设置 `max_command_age`：单条 `--once` 命令会一直生效。需要“失联停车”时，
@@ -272,15 +272,15 @@ v_left  = v − ω · B / (2 · η)
 | 垂直视场 | −7° ~ +52°（32 线，约 1.9°/线） |
 | 测距 | 0.10–40 m，分辨率 1 cm |
 | 频率 | 10 Hz（约 20.5 万射线/秒，接近真机 20 万点/秒） |
-| 安装 | 车体前上方，离地约 0.70 m，**前倾 20°**（A3D 近场地面可见性需要，见 §15） |
+| 安装 | 车体上方，光学中心离地 **195 mm**，**前倾 5°**（`lidar_pitch=0.0873`） |
 
 **与真机的差异**：Mid-360 是非重复扫描（花瓣形），这里用均匀栅格近似；同时
 Gazebo 一次扫描是“瞬时”的，不做运动畸变。对低速履带车（≤1 m/s）影响很小；
 做高速 LIO 研究时可把 `<update_rate>` 提高到 20–30 Hz 来减小误差。
 
-前倾 20° 后最低光束约 −27°，近场地面从约 1.4 m 起可见；代价是后半圈朝上，
-**后向约 120° 没有地面回波**。水平安装（`lidar_pitch:=0.0`）可恢复全 360°，
-但近场地面要到 5.7 m 才可见。
+195 mm 高度下，水平安装的最低光束 −7° 对应地面 **1.59 m**；5° 前倾后最低光束 −12°，
+近场地面约 **0.92 m**，覆盖 A3D 的 `r_min=1.0 m`，同时上方 FOV 仍有 +47°。小倾角不会像
+旧 0.70 m/20° 方案那样产生明显的后向盲区。
 
 ### 9.2 IMU（`imu_link`，雷达内置）
 
@@ -408,7 +408,9 @@ ros2 run tf2_ros tf2_echo odom base_link
 
 ---
 
-## 14. 已验证结果
+## 14. 已验证结果（旧 0.82 m 大模型）
+
+> 以下是 2026-10 大模型的结果，保留作历史对照；当前 0.19 m 实车尺度见 §18。
 
 在本机（Ubuntu 26.04 + ROS 2 Lyrical + gz-sim 10.5，headless）实测：
 
@@ -425,7 +427,7 @@ A3D 复现（`a3d_nav`，详见第 15 节与备忘录）：
 
 - 主场景 `a3d_course.sdf`：绕开偏置陡丘，**26.1 m / 118 s 到达，终点误差 1.48 m**；
 - 陷阱场景 `a3d_trap.sdf`：正对陡丘时前进 2.4 m 后 **v_R→0.034 原地停住**（A3D 固有局部极小，A3D-E 的基线）；
-- 单帧处理 **40–70 ms**（融合地图 + DBSCAN + SVD；Python/NumPy）。
+- 单帧处理 **80–100 ms**（N=40、280 cell；融合地图 + DBSCAN + SVD）。
 - **V1.1 多帧局部地图**：有效 cell 从 ~40/140 提升到 70–100/140，遮挡场景 DBSCAN 截断 1.8 m 阴影；见 §15 与备忘录 §11。
 
 
@@ -433,7 +435,7 @@ A3D 复现（`a3d_nav`，详见第 15 节与备忘录）：
 
 ## 15. A3D 吸引力势场寻路复现（`a3d_nav`）
 
-在履带车 + Mid-360 上复现了 A3D 的地形自由空间吸引力与转向因子：SS-Map（N=20 条矩形扇区走廊）→ 每 cell 的 SVD 坡度 → TFSI/TFSH → TFSF（`h_i²·u_i`）→ 转向因子 λ → 合力 `F_R`、`θ_R`、`v_R`，再经运动学适配层输出 `/cmd_vel`。
+在履带车 + Mid-360 上复现了 A3D 的地形自由空间吸引力与转向因子：SS-Map（**N=40** 条矩形扇区走廊，path 宽 **0.57 m = 3×车宽**）→ 每 cell 的 SVD 坡度 → TFSI/TFSH → TFSF（`h_i²·u_i`）→ 转向因子 λ → 合力 `F_R`、`θ_R`、`v_R`，再经运动学适配层输出 `/cmd_vel`。
 
 ```bash
 # 主场景：偏置陡丘绕行（默认）
@@ -441,7 +443,7 @@ ros2 launch a3d_nav a3d_demo.launch.py
 
 # 无界面 + 记录 CSV
 ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
-  world:=a3d_course.sdf goal_x:=22 goal_y:=0 \
+  world:=a3d_course.sdf goal_x:=22 goal_y:=0 spawn_z:=0.65 \
   log_csv:=$HOME/.ros/a3d_course.csv
 
 # 陷阱对照（正对陡丘）
@@ -528,3 +530,25 @@ ros2 run a3d_nav lower_bridge --ros-args \
 转完后进入导航；紧空间可设 `startup_spin_deg:=0`、`startup_spin:=false` 关闭。
 真实下位机的 UART1 是 115200 ASCII `F/B/L/R/S`，不是连续 `v,ω`；适配细节、两套
 yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRATION.md)**。
+
+
+---
+
+## 18. 当前实车尺度与 A3D 参数（2026-11）
+
+| 项 | 值 |
+| --- | --- |
+| 车体 | **190 mm（宽）× 280 mm（长）× 100 mm（高，假设）** |
+| 履带 | 中心距 **150 mm**，带宽 40 mm，轮径 50 mm；控制器限幅 ±0.5 m/s |
+| 质量 | 车体 1.2 kg + 两条履带 0.25×2 + 传感器 0.14 ≈ **1.84 kg**（质量/惯量为估算，实测后可改 URDF） |
+| 雷达 | Livox Mid-360，光学中心离地 **195 mm**，前倾 **5°** |
+| path 宽 | **0.57 m = 3× 车宽**（A3D `robot_width`） |
+| path 数 | **N=40 = 2× 旧值 20**；40 条走廊，9°/条 |
+| A3D 半径 | `r_min=1.0 m`，`r_max=8.0 m`，`cell_size=1.0 m`，M=7 |
+| 控制 | `v_max=0.30`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5` |
+| 地图 | `map_res=0.15 m`，`map_radius=15 m`，`map_window=20 s`，`min_point_range=0.5 m` |
+| 启动 | 360° 自转建图（`L,90`×4），8 s 左右 |
+
+**仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，角度动作模式；启动旋转后最大有效
+cell **280/280**，约 100 s 到达，终点误差 **0.46 m**；A3D 单帧 **80–100 ms**（N=40，
+x86 本机）。N=80 时单帧约 250 ms，实时性不足，因此选择 2× path 数（N=40）。

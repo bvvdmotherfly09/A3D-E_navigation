@@ -170,13 +170,13 @@ x86 开发机实测：A3D 单帧 40–70 ms（含局部地图 + DBSCAN + SVD）�
 
 | 参数 | 默认 | ARM 建议 |
 | --- | --- | --- |
-| `n_sectors` | 20 | 16 或 12 |
+| `n_sectors` | **40**（当前） | ARM 上先降到 24 或 20 |
 | `cell_size` | 1.0 m | 1.5 m（M 从 7 降到 5） |
 | `r_max` | 8.0 m | 6.0 m |
 | `min_points` | 10 | 8 |
 | `dbscan_enabled` | true | false（先保实时） |
-| `map_res` | 0.20 m | 0.25 m |
-| `map_window` | 20 s | 10 s |
+| `map_res` | **0.15 m**（当前） | 0.20 m |
+| `map_window` | 20 s | 10–15 s |
 | `debug_dir` | '' | 保持空（关闭快照） |
 | `rviz` | true | false |
 

@@ -9,18 +9,18 @@ a3d_node:
     # task
     goal_x: 22.0
     goal_y: 0.0
-    goal_tolerance: 1.5
+    goal_tolerance: 0.5     # small 190 mm chassis; 1.5 m was the old large model
 
     # SS-Map / TFSH
-    n_sectors: 20
-    robot_width: 0.70
-    robot_length: 1.00
-    r_min: 1.6            # first cell after the lidar's near blind zone (20 deg down-tilt)
+    n_sectors: 40            # 2x the old 20 paths; 9 deg angular resolution
+    robot_width: 0.57        # path width = 3x the 190 mm chassis width
+    robot_length: 0.28       # measured chassis length
+    r_min: 1.0             # lidar 195 mm high / 5 deg down-tilt -> ground from ~0.92 m
     r_max: 8.0             # ground returns beyond ~8 m get too sparse radially
     cell_size: 1.0
     r_pitch_deg: 20.0
     r_roll_deg: 20.0
-    min_points: 10
+    min_points: 6           # 80 narrow paths split the point cloud
     max_cell_height_range: 0.45
     slope_mode: directional
     steering_mode: squared
@@ -30,14 +30,14 @@ a3d_node:
     # The real TANKBLACK lower controller is limited to 3.0 rps x pi x 50 mm
     # = 0.471 m/s; 0.30 m/s matches its default cruise speed.
     v_max: 0.30
-    v_min: 0.22            # cruise floor; 0 = pure V = v_R * V_max
+    v_min: 0.18            # cruise floor; 0 = pure V = v_R * V_max
     yaw_gain: 1.6
-    max_yaw_rate: 1.0
+    max_yaw_rate: 0.8       # matches the lower controller's turn limit
     turn_in_place_angle: 1.1
-    lookahead: 1.6
+    lookahead: 1.0         # small 190 mm chassis
     theta_lpf: 0.6
     goal_envelope: 0.6     # max heading deviation from the goal [rad]
-    deadlock_v_ratio: 0.05
+    deadlock_v_ratio: 0.02
     # 'angle' streams small F/L/R actions to the lower controller;
     # 'velocity' keeps the old direct /cmd_vel Gazebo path.
     drive_mode: angle
@@ -57,13 +57,13 @@ a3d_node:
     marker_z: -0.35
     debug_period: 20
     max_point_range: 12.0
-    min_point_range: 0.9
+    min_point_range: 0.5
     warmup_frames: 10
 
     # local map / lightweight SLAM
     map_enabled: true
     use_map_for_a3d: true
-    map_res: 0.20
+    map_res: 0.15
     map_half_extent: 60.0
     map_radius: 15.0
     map_window: 20.0       # seconds; older cells are dropped (bounds map size)

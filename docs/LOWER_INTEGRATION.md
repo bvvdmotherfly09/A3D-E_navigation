@@ -5,6 +5,18 @@
 
 ---
 
+## 0. 当前实车尺度
+
+| 项 | 值 |
+| --- | --- |
+| 车体 | 190 mm × 280 mm |
+| 履带 | 中心距 150 mm，带宽 40 mm，轮径 50 mm |
+| 雷达 | Mid-360，光学中心离地 195 mm，前倾 5° |
+| 下位机限速 | 3.0 rps × π × 50 mm ≈ 0.47 m/s；仿真/控制限幅 0.5 m/s |
+| A3D path | 宽 0.57 m（3× 车宽），N=40（2× 旧 20） |
+
+---
+
 ## 1. 下位机接口（来自 `HOST_UART.md` / `MOTOR_DRIVE.md`）
 
 | 项 | 值 |
@@ -95,7 +107,7 @@ Gazebo 里逐一复现；这些要在实车上标定。
 | `wait_for_done` | `true` | 等 DONE 再发下一条 |
 
 A3D 的 `v_max` 默认已改为 **0.30 m/s**，低于下位机 0.471 m/s 的上限；`v_min`
-仍为 0.22 m/s。仿真里旧的 `tracks_separation=0.64 m`、`steering_efficiency=0.5`
+改为 0.18 m/s。仿真里 `tracks_separation=0.15 m`、`steering_efficiency=0.5`
 只影响 Gazebo 的履带物理，不参与 `angle` 模式的动作生成。
 
 ---
@@ -141,9 +153,8 @@ ros2 run a3d_nav lower_bridge --ros-args \
 ## 6. 已完成验证
 
 - Gazebo `a3d_course.sdf`，目标 `(6, 0)`，`drive_mode=angle`，默认参数：
-  **约 60 s 接近 1.5 m 容差（实测 1.5–1.6 m）**；期间 bridge 发出约
-  140–195 条 F/B、38–95 条 L/R（随 `turn_min_deg` 调参变化），
-  无 action timeout、无节点崩溃；
+  **约 100 s 到达 0.5 m 容差（实测 0.46 m，含 8 s 启动自转）**；期间 bridge
+  发出数百条 F/B、L/R（随 `turn_min_deg` 调参变化），无 action timeout、无节点崩溃；
 - `drive_mode=velocity` 旧模式回归通过：目标 `(3,0)` 正常到达，且不启动
   `lower_bridge` / `lower_emulator`；
 - 真实 UART1 尚未接车验证；Livox/GNSS 实车数据后续打包后再调。
@@ -207,7 +218,7 @@ x/y 基本保持 0，旋转结束后前进方向正确。
 
 ### 安全与边界
 
-- 原地 360° 需要车体半径约 **0.45 m** 的净空；附近有墙/桌腿时，先把
+- 原地 360° 需要车体半径约 **0.20 m** 的净空（190×280 mm 车体半对角线约 0.17 m）；附近有墙/桌腿时，先把
   `startup_spin_deg:=0`、`startup_spin:=false` 关掉。
 - 下位机 `L/R` 的 1° 容差和 0.8 rad/s 上限决定 360° 约 **8 s**（4×90°）。
   若实车只能 0.12 rad/s，总时间会超过 26 s；局部图 `map_window=20 s` 会丢掉
@@ -217,8 +228,8 @@ x/y 基本保持 0，旋转结束后前进方向正确。
 ### 实测
 
 - Gazebo `a3d_course.sdf`，目标 `(6, 0)`，启动旋转 **360° 约 8 s**；
-- 旋转后 A3D 有效 cell 从约 60–100 提升到 **120/140**；
-- 之后正常导航，约 65 s 到达 1.5 m 容差（含旋转 8 s）；
+- 旋转后 A3D 有效 cell 达到 **280/280**（N=40×7）；
+- 之后正常导航，约 100 s 到达 0.5 m 容差（含旋转 8 s）；
 - `drive_mode=velocity` 回归不启动旋转，仍正常到达。
 
 
