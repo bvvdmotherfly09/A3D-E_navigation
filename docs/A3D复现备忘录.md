@@ -22,12 +22,12 @@
 | 雷达 | 光学中心离地 **195 mm**，前倾 **5°**（`lidar_pitch=0.0873`） |
 | 近场地面 | 水平 1.59 m；5° 前倾 **0.92 m**；上半 FOV 仍有 +47° |
 | path 宽 | **0.57 m = 3× 车宽**（`robot_width`） |
-| path 数 | **N=24**（用户要求降算力）；15°/条，24×5=120 cell |
+| path 数 | **N=24**；15°/条，第0条沿车头0°；24×5=120 cell |
 | A3D 半径 | `r_min=1.0 m`，`r_max=6.0 m`（局部 SLAM 仍 R=15 m），`cell_size=1.0 m`，M=5 |
-| 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；下位机 `V` 直控可用 |
+| 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；**默认 direct V** |
 | 地图 | `map_res=0.15 m`，R=15 m，**40 s 窗口**，`min_point_range=0.5 m` |
 | 启动 | 360° 自转建图（`L,90`×4；接地 130 mm 后约 30–33 s），转完再导航 |
-| 实测（6 m 目标） | 无自转：actions 81 s/0.80 m，direct 42 s/0.44 m；单帧 50–75 ms（N=24，x86） |
+| 实测（6 m 目标） | 门控+目标对齐后 direct 约 54.2 s/0.46 m；单帧 42–56 ms |
 | path 数取舍 | 用户要求 N=24 降算力；单帧 50–75 ms。需要更细角分辨率时可增至 40/60，代价是耗时 |
 
 **5° 前倾的由来**：195 mm 高度、−7° 下视边缘，水平安装近地 1.59 m；A3D 的 `r_min=1.0 m`
@@ -52,7 +52,7 @@
 | DBSCAN | 在融合地图的扇区投影上实现；遮挡场景实测截断 1.8 m 阴影，丢弃 12 点 |
 | 过程可视化 | 局部地图/单帧对比、DBSCAN 前后、TFSF 辐射热力图、cell SVD 点+平面（见 §11） |
 | 单帧耗时 | 当前 N=24 / 120 cell：**50–75 ms/帧**（x86） |
-| 单元测试 | 14 项（含 sigmoid λ；坡度、水平化、平地、30° 坡、垂直墙、DBSCAN、ICP）全部通过 |
+| 单元测试 | 17 项（含 sigmoid λ；坡度、水平化、平地、30° 坡、垂直墙、DBSCAN、ICP）全部通过 |
 
 图 1：主场景轨迹与 TFSH（左：轨迹叠加地形；右上：A3D 速度/速度系数；下：TFSH 直方图与极坐标视图）。
 
@@ -222,7 +222,11 @@ CSV 列：`t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h19`。
 | `sigmoid_k` / `center_frac` | 1.2 / 0.06 | 越靠近终点越集中 |
 | `h_mode` | valid_mean | 只在可见 cell 上平均 |
 | `v_max` / `v_min` | **0.28** / 0.18 m/s | 右履带 1.9 rps ≈0.298 m/s，留少量余量 |
-| `goal_envelope` | 0.6 rad | 控制器相对目标的最大偏航包络 |
+| `goal_envelope` | 0.0 rad | 关闭；由候选 path 选择代替 |
+| `flatness_threshold` | 0.93 | cos(pitch)cos(roll)，绝对重力系 |
+| `dbscan_enabled` | true | 6 m path 遮挡/高台截断 |
+| `min_path_cells` | 2 | 至少两个有效 cell |
+| `require_near_cell` | true | 最近 cell 必须可通行 |
 | `lookahead` | 1.0 m | 小 190 mm 底盘 |
 | `theta_lpf` | 0.6 | 力方向一阶低通（旧值权重） |
 | `goal_tolerance` | 0.5 m | 当前小模型到达判定 |
@@ -632,6 +636,10 @@ A3D 单帧 50–75 ms（N=24）；动作级串行
 
 ## 15. 行走策略对比：actions vs 直接履带速度（2026-11-08）
 
+> 用户随后指定 Gazebo 仿真**优先 direct V**；下面的平顺性结论保留作对照，
+> `control_mode` 默认已改为 `direct`。
+
+
 最新下位机新增 `V,<l>,<r>` 直控后，做了同一 6 m 场景的对比（N=24、r_max=6 m、
 sigmoid λ、v_max=0.28，均不启动自转）：
 
@@ -647,6 +655,27 @@ sigmoid λ、v_max=0.28，均不启动自转）：
 
 按平顺性优先，默认采用 **actions**；`control_mode:=direct` 保留为高速/高终点精度选项。
 数据与图：`docs/thesis/smoothness/README.md`。
+
+
+---
+
+## 16. 路径可通行硬门控（2026-11-08）
+
+针对第四场景“机器人强行爬上陡山”的问题，在 A3D 势场之前增加硬门控：
+
+1. 从 15 m / 100 ms 的局部 SSLAM 图提取机器人周围 6 m 点云（每周期一次）；
+2. N=24 条 path，宽 0.57 m = 3×190 mm；第 0 条严格沿当前车头 0°，每 15° 一条；
+3. 每条 path 分 M=5 个径向 cell；cell 的 SVD pitch/roll 在重力水平化点云上计算，
+   是**相对重力的绝对坡度**（不是相对车体姿态）；
+4. `flatness = cos(pitch)·cos(roll)`；path 的平整度 = 所有有效 cell 的平均值；
+5. 候选条件：最近 cell 可通行、至少 2 个有效 cell、`flatness ≥ 0.93`（≈21.5°）；
+   陡坡/高台边缘/被遮挡的 path 直接剔除；
+6. 只对候选 path 计算 `λ_i·h_i²·cos²(Δψ_goal)`（目标对齐项），选最大者；无候选则 `v_ratio=0` 停车；
+7. `goal_envelope=0`（不再把选中的 path 再裁剪到目标包络，否则会指向非候选路径）。
+
+验证：25° 合成坡的 `flatness≈0.906 < 0.93`，候选为 0；平地/15° 坡可通过；
+门控+目标对齐后 6 m course 直控约 54.2 s、终点 0.46 m。该门控会牺牲少量通过性，但能阻止
+“强行爬陡坡”。
 
 ## 附录 A：文件地图
 

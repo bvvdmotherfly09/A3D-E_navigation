@@ -50,6 +50,13 @@ class A3DParams:
     lambda_max: float = 2.00
     sigmoid_k: float = 1.2             # logistic steepness per sector
     sigmoid_center_frac: float = 0.06  # 0.5 point at ~1.4 sectors for N=24
+    # Hard traversability gate.  A path is selectable only if the nearest cell
+    # is observed and flat, at least min_path_cells cells are observed, and
+    # every observed cell has flatness=cos(pitch)*cos(roll) >= threshold.
+    # pitches/rolls are absolute gravity-frame slopes (the cloud is levelled).
+    flatness_threshold: float = 0.93
+    min_path_cells: int = 2
+    require_near_cell: bool = True
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
 
     # DBSCAN occlusion filtering (paper module 2).  Works on the fused local
@@ -77,7 +84,11 @@ class A3DResult:
     ra: np.ndarray                     # (N,M) roll slopes [rad]
     counts: np.ndarray                 # (N,M) points per cell
     lam: np.ndarray                    # (N,) steering factor
-    force: np.ndarray                  # (2,) resultant attractive force
+    attraction: np.ndarray             # (N,) lambda_i * h_i^2
+    flatness: np.ndarray               # (N,) min cell flatness on the path
+    candidates: np.ndarray             # (N,) traversability hard gate
+    best_path: int                     # selected max-attraction path (-1 none)
+    force: np.ndarray                  # (2,) resultant attractive force (candidates)
     sf_total: float                    # normalising force magnitude
     v_ratio: float                     # ||F_R|| / SF_total  in [0,1]
     theta: float                       # heading of the resultant force [rad]
@@ -425,16 +436,59 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                            params.lambda_min, params.lambda_max,
                            params.sigmoid_k, params.sigmoid_center_frac)
     unit = np.stack([np.cos(angles), np.sin(angles)], axis=1)
-    weighted = (lam * h ** 2)[:, None] * unit
-    force = weighted.sum(axis=0)
-    sf_vec = (lam[:, None] * unit).sum(axis=0)
-    sf_total = float(np.linalg.norm(sf_vec))
-    v_ratio = float(min(1.0, np.linalg.norm(force) / sf_total)) if sf_total > 1e-9 else 0.0
-    theta = float(np.arctan2(force[1], force[0])) if np.linalg.norm(force) > 1e-9 else 0.0
+
+    # Absolute gravity-frame flatness per observed cell.  pa/ra are fitted
+    # from the levelled cloud; a blocked cell has pa=pi/2 -> flatness 0.
+    valid = counts >= params.min_points
+    cell_flat = np.zeros((n, m))
+    finite = valid & np.isfinite(pa) & np.isfinite(ra)
+    cell_flat[finite] = np.clip(
+        np.cos(pa[finite]) * np.cos(ra[finite]), 0.0, 1.0)
+
+    flatness = np.zeros(n)
+    for i in range(n):
+        vv = valid[i]
+        if np.any(vv):
+            flatness[i] = float(cell_flat[i, vv].mean())
+    near_ok = valid[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
+    candidates = ((flatness >= params.flatness_threshold)
+                  & (valid.sum(axis=1) >= params.min_path_cells))
+    if params.require_near_cell:
+        candidates &= near_ok
+
+    # Goal attraction: the sigmoid lambda alone is not enough when a
+    # high-free-space path points away from the goal.  Multiply by a positive
+    # heading-alignment factor so the selected candidate actually reduces the
+    # goal bearing (opposite paths get zero).
+    alignment = np.maximum(0.0, np.cos(angles - goal_bearing))
+    attraction = lam * h ** 2 * alignment ** 2
+    if np.any(candidates):
+        masked = np.where(candidates, attraction, -np.inf)
+        best_path = int(np.argmax(masked))
+        theta = float(angles[best_path])
+        v_ratio = float(np.clip(h[best_path], 0.0, 1.0))
+        weighted = (attraction * candidates)[:, None] * unit
+        force = weighted.sum(axis=0)
+        sf_vec = (lam[candidates, None] * unit[candidates]).sum(axis=0)
+        sf_total = float(np.linalg.norm(sf_vec))
+    else:
+        best_path = -1
+        theta = 0.0
+        v_ratio = 0.0
+        force = np.zeros(2)
+        sf_total = 0.0
+
+    for i, d in sector_debug_by_index.items():
+        d['flatness'] = float(flatness[i])
+        d['candidate'] = bool(candidates[i])
+    for (i, k), d in cell_debug.items():
+        d['flatness'] = float(cell_flat[i, k])
 
     return A3DResult(
         angles=angles, h=h, ti=ti, pa=pa, ra=ra, counts=counts, lam=lam,
-        force=force, sf_total=sf_total, v_ratio=v_ratio, theta=theta,
+        attraction=attraction, flatness=flatness, candidates=candidates,
+        best_path=best_path, force=force, sf_total=sf_total,
+        v_ratio=v_ratio, theta=theta,
         i_goal=i_goal, goal_bearing=goal_bearing,
         n_valid_cells=int((counts >= params.min_points).sum()),
         sector_debug=sector_debug,

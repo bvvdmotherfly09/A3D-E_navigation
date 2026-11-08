@@ -28,6 +28,10 @@ a3d_node:
     lambda_max: 2.00
     sigmoid_k: 1.2
     sigmoid_center_frac: 0.06
+    # hard traversability gate for path selection
+    flatness_threshold: 0.93   # cos(pitch)*cos(roll), absolute gravity frame
+    min_path_cells: 2
+    require_near_cell: true
     h_mode: valid_mean      # average only over observed cells (lidar blind zones)
 
     # controller
@@ -40,7 +44,7 @@ a3d_node:
     turn_in_place_angle: 1.1
     lookahead: 1.0         # small 190 mm chassis
     theta_lpf: 0.6
-    goal_envelope: 0.6     # max heading deviation from the goal [rad]
+    goal_envelope: 0.0     # disabled: path selection already gates candidates
     deadlock_v_ratio: 0.005
     # 'angle' streams small F/L/R actions to the lower controller;
     # 'velocity' keeps the old direct /cmd_vel Gazebo path.

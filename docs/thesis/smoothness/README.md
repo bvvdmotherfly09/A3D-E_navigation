@@ -20,9 +20,8 @@
 | 偏航角速度 RMS | **2.8 °/s** | 8.6 °/s |
 | 偏航角加速度 RMS | **14.6 °/s²** | 17.7 °/s² |
 
-**结论（按平顺性优先）**：采用 **actions 小步动作**作为默认行走策略。它的
-偏航角速度/Jerk 明显更低，速度更平稳；代价是完成时间约为 direct 的 2 倍。
-`direct` 保留为 `control_mode:=direct` 的高速/高终点精度选项。
+**结论**：按平顺性 actions 更优；但用户指定 Gazebo 仿真**优先 direct V**，
+`control_mode` 默认已改 direct。actions 保留为平顺性备选。
 
 > 说明：actions 的低 yaw rate 有一部分来自平均速度较低（0.085 m/s），但按
 > “单位时间角速度/Jerk”比较仍更平滑；direct 的速度标准差略低，但纵向冲击和

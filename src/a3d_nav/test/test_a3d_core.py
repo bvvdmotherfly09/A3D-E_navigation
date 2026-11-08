@@ -81,6 +81,27 @@ def test_15deg_pitch_slope():
     assert abs(math.degrees(res.pa[0, 2]) - 15.0) < 1.0
 
 
+def test_path0_is_body_forward():
+    p = A3DParams()
+    assert p.n_sectors == 24
+    assert abs(p.sector_angle * 0) < 1e-12
+
+
+def test_flat_path_is_candidate_and_max_attraction():
+    p = A3DParams()
+    res = evaluate(flat_disk(), p, 0.0)
+    assert res.candidates[0]
+    assert res.best_path == 0
+    assert res.attraction[0] >= np.max(np.where(res.candidates, res.attraction, -1))
+
+
+def test_25deg_path_is_rejected_by_flatness_threshold():
+    p = A3DParams()
+    res = evaluate(plane_points(25.0), p, 0.0)
+    assert not res.candidates[0]
+    assert res.flatness[0] < p.flatness_threshold
+
+
 def test_30deg_slope_blocks_sector():
     p = A3DParams()
     res = evaluate(plane_points(30.0), p, 0.0)

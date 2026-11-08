@@ -214,7 +214,7 @@ CMake 本身是 cross-friendly 的，但本工程依赖：
 ./build.sh
 source install/setup.bash
 colcon test --packages-select a3d_nav
-colcon test-result --verbose          # 14 项 pytest 全过
+colcon test-result --verbose          # 17 项 pytest 全过
 
 # 3. 基础仿真
 ros2 launch ugv_gazebo sim.launch.py headless:=true

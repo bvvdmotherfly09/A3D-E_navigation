@@ -460,7 +460,7 @@ ros2 run a3d_nav plot_a3d_run --csv ~/.ros/a3d_course.csv \
 
 ### 15.1 多帧局部地图与过程可视化（V1.1）
 
-`a3d_nav` 现在带一个机器人中心的 2.5D 局部地图（`0.2 m` 网格、`R=15 m`、`20 s` 时间窗）：IMU 水平化 + 轮式里程计预测 + 高度 ICP，只保留 R 内格子；A3D、DBSCAN、SVD 都在融合点云上运行。这样填补了单帧 Livox 的环间空隙与后向盲区，也避免了“移动后点云偏移”。
+`a3d_nav` 现在带一个机器人中心的 2.5D 局部地图（`0.15 m` 网格、`R=15 m`、`40 s` 时间窗）：IMU 水平化 + 轮式里程计预测 + 高度 ICP，只保留 R 内格子；A3D、DBSCAN、SVD 都在融合点云上运行。这样填补了单帧 Livox 的环间空隙与后向盲区，也避免了“移动后点云偏移”。
 
 ```bash
 # 融合地图版主场景（默认即开启）
@@ -506,19 +506,20 @@ CMake 的可移植处理：默认 Release、`cxx_std_17`、无 `-march=native`�
 
 ---
 
-## 17. 下位机动作接口（`drive_mode:=angle`）
+## 17. 下位机接口（默认 direct V，兼容 F/L/R）
 
-默认启动方式已改为**下位机动作模式**：A3D 不再直接发 `/cmd_vel`，而是发布
-`/a3d/motion_setpoint`，由 `lower_bridge` 拆成小步 `F/L/R`，再交给真实 UART1 或
-Gazebo 里的 `lower_emulator` 执行。
+A3D 发布 `/a3d/motion_setpoint`，`lower_bridge` 默认转成 `V,<l>,<r>` 直控，
+30 Hz 下发；`control_mode:=actions` 可退回小步 `F/L/R`。真实 UART1 两种都支持，
+当前仿真按用户要求**优先 direct V**。
 
 ```bash
-# 仿真（默认 angle，6 m 目标约 60 s 到达 1.5 m 容差）
+# 仿真（默认 direct V）
 ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
   world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.28
 
-# 旧连续速度模式（对照）
-ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=velocity
+# 平顺性备选：小步动作
+ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
+  world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.28 control_mode:=actions
 
 # 真实 UART1
 ros2 run a3d_nav lower_bridge --ros-args \
@@ -526,11 +527,11 @@ ros2 run a3d_nav lower_bridge --ros-args \
 ```
 
 关键参数：`drive_mode`、`lower_transport`、`lower_port`、`lower_rate`、
-`turn_min_deg/turn_max_deg`（2°/6°）、`forward_min_mm/forward_max_mm`、`wait_for_done`。
+`control_mode`、`turn_min_deg/turn_max_deg`、`forward_min_mm/forward_max_mm`。
 默认启动时 `lower_bridge` 会先让车原地转 **360°**（`L,90`×4），A3D 同时建图，
 转完后进入导航；紧空间可设 `startup_spin_deg:=0`、`startup_spin:=false` 关闭。
-真实下位机的 UART1 是 115200 ASCII `F/B/L/R/S`，不是连续 `v,ω`；适配细节、两套
-yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRATION.md)**。
+真实 UART1 为 115200 ASCII；`V` 为左右履带 rps，`F/B/L/R/S` 仍兼容；细节见
+**[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRATION.md)**。
 
 
 ---
@@ -546,15 +547,45 @@ yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRA
 | path 宽 | **0.57 m = 3× 车宽**（A3D `robot_width`） |
 | path 数 | **N=24**（用户要求降算力）；15°/条 |
 | A3D 半径 | `r_min=1.0 m`，`r_max=6.0 m`（局部 SLAM 仍 R=15 m），`cell_size=1.0 m`，M=5 |
-| 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；下位机支持 `V,<l>,<r>` 直控 |
+| 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；**默认 `control_mode=direct`（V 直控）** |
 | 地图 | `map_res=0.15 m`，`map_radius=15 m`（不变），`map_window=40 s`，`min_point_range=0.5 m` |
 | 转向分布 | **sigmoid**，`lambda_min=0.20`、`lambda_max=2.00`、`sigmoid_k=1.2` |
-| 行走策略 | 默认 **actions**（平顺性优先）；`control_mode:=direct` 可用 `V` 直控 |
+| 行走策略 | **默认 direct**（`V` 直控，30 Hz）；`control_mode:=actions` 为平顺性备选 |
 | 启动 | 360° 自转建图（`L,90`×4），约 30 s（接地 130 mm） |
 
-**仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，角度动作模式；启动旋转后最大有效
-cell **120/120**；无启动自转 6 m：动作模式约 81 s、终点 0.80 m，`V` 直控约 42 s、终点 0.44 m；A3D 单帧 **50–75 ms**（N=24，x86）。
+**仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，V 直控；门控 + 目标对齐后 6 m 测试约
+54.2 s、终点 **0.46 m**；A3D 单帧 **42–56 ms**（N=24，x86）。
 
+
+---
+
+### 18.1 路径硬门控（2026-11-08）
+
+- 每条 path 从 6 m 势场圆计算；局部 SSLAM 仍 15 m / 100 ms 更新；
+- 6 m 点云每个 SSLAM 帧只提取一次；DBSCAN 对 path 做遮挡/断崖截断（`dbscan_enabled=true`）；
+- N=24、path 宽 0.57 m；第 0 条 path 严格沿当前车头 +x（0°），其余每 15°；
+- 每个 cell 的 SVD pitch/roll 在 **重力水平化后的点云**上计算，是重力学绝对坡度；
+- `flatness = cos(pitch)·cos(roll)`；路径平整度取所有有效 cell 的平均值；
+- 候选条件：最近 cell 有足够点且平整、至少 2 个有效 cell、`flatness ≥ 0.93`
+  （约 21.5°）；不满足的 path 直接不参与吸引力比较；
+- 在候选中选 `λ_i·h_i²·cos²(Δψ_goal)` 最大的 path（含目标方向对齐项）；若没有候选，`v_ratio=0`（停车），
+  不允许“强行爬陡坡”；
+- 该门控是第四场景“爬上陡山”的修正；阈值可在 `a3d_params.yaml` 调整。
+
+### 18.2 行走策略对比（6 m，N=24/r_max=6）
+
+| 指标 | actions | direct |
+| --- | ---: | ---: |
+| 完成时间 | 81.2 s | **42.1 s** |
+| 终点误差 | 0.80 m | **0.44 m** |
+| 速度标准差 | 0.079 | **0.068** |
+| 加速度 RMS | **0.052** | 0.077 |
+| Jerk RMS | **0.39** | 0.82 |
+| 偏航角速度 RMS | **2.8 °/s** | 8.6 °/s |
+
+平顺性上 actions 更优，但按用户指定，Gazebo 仿真**优先 direct V**；actions 作为备选。
+详见
+[docs/thesis/smoothness/README.md](docs/thesis/smoothness/README.md)。
 
 ---
 
@@ -563,10 +594,6 @@ cell **120/120**；无启动自转 6 m：动作模式约 81 s、终点 0.80 m，
 最新四场景（N=24、r_max=6、sigmoid λ、V 直控、含中途极坐标/SLAM/CELL/3D 路径）
 见 **[docs/thesis/latest/README.md](docs/thesis/latest/README.md)**。
 
-
-> 数据采集于 2026-11-06（N=40、r_max=8 m、三角波/平方 λ、v_max=0.30）；
-> 当前已改为 N=24、r_max=6 m、sigmoid λ、v_max=0.28。长距离趋势可用于论文，
-> 定量结果需按当前配置重跑。行走策略对比见 `docs/thesis/smoothness/README.md`。
 
 
 
@@ -590,20 +617,6 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 
 ![最新四场景](docs/thesis/latest/figures/comparison_latest.png)
 
-> 2026-11-06 的 27–32 m 旧配置数据保留在 [docs/thesis/README.md](docs/thesis/README.md)
-> 作为历史对照。
-
-
-### 18.1 行走策略对比（6 m，N=24/r_max=6）
-
-| 指标 | actions | direct |
-| --- | ---: | ---: |
-| 完成时间 | 81.2 s | **42.1 s** |
-| 终点误差 | 0.80 m | **0.44 m** |
-| 速度标准差 | 0.079 | **0.068** |
-| 加速度 RMS | **0.052** | 0.077 |
-| Jerk RMS | **0.39** | 0.82 |
-| 偏航角速度 RMS | **2.8 °/s** | 8.6 °/s |
-
-按平顺性优先选择 **actions** 作为默认；`direct` 作为高速/高终点精度选项。详见
-[docs/thesis/smoothness/README.md](docs/thesis/smoothness/README.md)。
+> `docs/thesis/latest/` 的四场景数据采集于**路径硬门控之前**（N24/r6/sigmoid/V 直控但
+> 未启用 flatness 门控）；当前代码已加入门控，需重跑才能得到门控后的定量结果。
+> 2026-11-06 的旧配置数据保留在 [docs/thesis/README.md](docs/thesis/README.md)。

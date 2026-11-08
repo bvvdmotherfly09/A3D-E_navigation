@@ -20,14 +20,17 @@
     "lambda_min": 0.2,
     "lambda_max": 2.0,
     "sigmoid_k": 1.2,
-    "sigmoid_center_frac": 0.06
+    "sigmoid_center_frac": 0.06,
+    "flatness_threshold": 0.93,
+    "min_path_cells": 2,
+    "require_near_cell": true
   },
   "controller": {
     "v_max": 0.28,
     "v_min": 0.18,
     "lookahead": 1.0,
     "theta_lpf": 0.6,
-    "goal_envelope": 0.6,
+    "goal_envelope": 0.0,
     "goal_tolerance": 0.5,
     "deadlock_v_ratio": 0.005,
     "max_yaw_rate": 0.8,

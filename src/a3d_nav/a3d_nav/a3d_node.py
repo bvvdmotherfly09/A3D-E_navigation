@@ -90,7 +90,7 @@ class A3DNode(Node):
         self.deadlock_v = float(self.declare_parameter('deadlock_v_ratio', 0.02).value)
         self.lookahead = float(self.declare_parameter('lookahead', 1.0).value)
         self.theta_lpf = float(self.declare_parameter('theta_lpf', 0.6).value)
-        self.goal_envelope = float(self.declare_parameter('goal_envelope', 0.6).value)
+        self.goal_envelope = float(self.declare_parameter('goal_envelope', 0.0).value)
         # 'velocity' = direct /cmd_vel (simulation track controller)
         # 'angle'    = stream small F/L/R actions to the real lower controller
         self.drive_mode = str(self.declare_parameter('drive_mode', 'angle').value).lower()
@@ -120,6 +120,11 @@ class A3DNode(Node):
             lambda_max=float(self.declare_parameter('lambda_max', 2.00).value),
             sigmoid_k=float(self.declare_parameter('sigmoid_k', 1.2).value),
             sigmoid_center_frac=float(self.declare_parameter('sigmoid_center_frac', 0.06).value),
+            flatness_threshold=float(
+                self.declare_parameter('flatness_threshold', 0.93).value),
+            min_path_cells=int(self.declare_parameter('min_path_cells', 2).value),
+            require_near_cell=bool(
+                self.declare_parameter('require_near_cell', True).value),
             h_mode=str(self.declare_parameter('h_mode', 'valid_mean').value),
         )
 
@@ -493,6 +498,9 @@ class A3DNode(Node):
             'v_ratio': round(float(result.v_ratio), 4),
             'i_goal': int(result.i_goal),
             'goal_bearing': round(float(result.goal_bearing), 4),
+            'best_path': int(result.best_path),
+            'flatness': [round(float(v), 4) for v in result.flatness],
+            'candidates': [int(v) for v in result.candidates],
             'h': [round(float(v), 4) for v in result.h],
             'valid_cells': int(result.n_valid_cells),
         }
@@ -633,6 +641,10 @@ class A3DNode(Node):
             'force': result.force, 'theta': result.theta,
             'v_ratio': result.v_ratio, 'i_goal': result.i_goal,
             'goal_bearing': result.goal_bearing,
+            'attraction': result.attraction,
+            'flatness': result.flatness,
+            'candidates': result.candidates,
+            'best_path': result.best_path,
             'sector_debug': result.sector_debug,
             'cell_debug': result.cell_debug,
             'map_stats': asdict(self.map.stats) if self.map else {},
