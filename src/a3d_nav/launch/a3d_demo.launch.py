@@ -169,7 +169,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('forward_max_mm', default_value='50.0'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('wait_for_done', default_value='true'),
-        DeclareLaunchArgument('control_mode', default_value='direct'),
+        DeclareLaunchArgument('control_mode', default_value='actions'),
         DeclareLaunchArgument('startup_spin', default_value='true'),
         DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),

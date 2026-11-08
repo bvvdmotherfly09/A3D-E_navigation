@@ -170,7 +170,7 @@ x86 开发机实测：A3D 单帧 40–70 ms（含局部地图 + DBSCAN + SVD）�
 
 | 参数 | 默认 | ARM 建议 |
 | --- | --- | --- |
-| `n_sectors` | **40**（当前） | ARM 上先降到 24 或 20 |
+| `n_sectors` | **24**（当前） | ARM 上先降到 20 或 16 |
 | `cell_size` | 1.0 m | 1.5 m（M 从 7 降到 5） |
 | `r_max` | 8.0 m | 6.0 m |
 | `min_points` | 10 | 8 |
@@ -214,7 +214,7 @@ CMake 本身是 cross-friendly 的，但本工程依赖：
 ./build.sh
 source install/setup.bash
 colcon test --packages-select a3d_nav
-colcon test-result --verbose          # 12 项 pytest 全过
+colcon test-result --verbose          # 14 项 pytest 全过
 
 # 3. 基础仿真
 ros2 launch ugv_gazebo sim.launch.py headless:=true

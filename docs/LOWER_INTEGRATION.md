@@ -13,7 +13,7 @@
 | 履带 | 中心距 150 mm，带宽 40 mm，轮径 50 mm，**接地长 130 mm** |
 | 雷达 | Mid-360，光学中心离地 195 mm，前倾 5° |
 | 下位机限速 | 软件 ±3.0 rps；空载实测/建议 **左 2.0 / 右 1.9 rps ≈ 0.314/0.298 m/s** |
-| A3D path | 宽 0.57 m（3× 车宽），N=40（2× 旧 20） |
+| A3D path | 宽 0.57 m（3× 车宽），N=24；A3D 场半径 6 m，局部 SLAM R=15 m |
 
 ---
 
@@ -105,7 +105,7 @@ Gazebo 里逐一复现；这些要在实车上标定。
 | `forward_min_mm` | `15.0` | 小于此距离先累积 |
 | `forward_max_mm` | `50.0` | 单次 F/B 最大距离 |
 | `wait_for_done` | `true` | 等 DONE 再发下一条（actions 模式） |
-| `control_mode` | `direct` | `direct` = `V,<l>,<r>` 直控（最新固件）；`actions` = 兼容旧固件 |
+| `control_mode` | `actions` | `actions` = F/L/R（平顺性优先）；`direct` = `V,<l>,<r>` 高速选项 |
 | `max_rps_left/right` | 2.0 / 1.9 | direct 模式限幅，对应实测空载建议上限 |
 | `wheel_radius` / `track_gauge` | 0.025 / 0.15 | V 模式 rps ↔ m/s、差速换算 |
 
@@ -232,13 +232,18 @@ x/y 基本保持 0，旋转结束后前进方向正确。
 ### 实测
 
 - Gazebo `a3d_course.sdf`，目标 `(6, 0)`；
-- actions 模式约 100 s 到达 0.46 m；
-- **direct V 模式**：启动自转（约 33 s，接地 130 mm/限速 0.3 m/s 下较慢）后，
-  约 69 s 到达 **0.39 m**；`V` 命令由 bridge 以 30 Hz 发送，带 0.2 s 心跳；
-- `V` 模式 60 s 无新指令会被下位机自动停车；bridge 的 setpoint 超时仍为 0.5 s，
-  会先发 `S`；
+- 同一 6 m、无启动自转：actions 81.2 s / 0.80 m，direct 42.1 s / 0.44 m；
+- 平顺性（Jerk、yaw rate）actions 更优，因此默认 actions；direct 作为高速选项；
+- `V` 命令由 bridge 以 30 Hz 发送，带 0.2 s 心跳；60 s 无新指令下位机会自动停；
+  bridge 的 setpoint 超时仍为 0.5 s，会先发 `S`；
 - `drive_mode=velocity` 回归不启动旋转，仍正常到达。
 
+
+### 行走策略对比
+
+见 **[docs/thesis/smoothness/README.md](../thesis/smoothness/README.md)**：
+actions 的 Jerk/yaw rate 更低，direct 的速度标准差略低、完成时间约为一半。
+按平顺性优先选 **actions**；需要更快通过时用 `control_mode:=direct`。
 
 ## 8. 已知差异与风险
 

@@ -35,6 +35,14 @@ def test_steering_triangle():
     assert abs(lam[1] - lam[9]) < 1e-12
 
 
+def test_sigmoid_goal_peak_and_floor():
+    lam = steering_weights(24, 0, 'sigmoid', 0.2, 2.0, 1.2, 0.06)
+    assert abs(lam[0] - 2.0) < 1e-12
+    assert lam[0] > lam[1] > lam[2] > lam[3]
+    assert abs(lam[12] - 0.2) < 0.02
+    assert abs(lam[1] - lam[23]) < 1e-12
+
+
 def test_paper_steering_can_be_negative():
     lam = steering_weights(20, 0, 'paper')
     assert lam[0] == 1.0

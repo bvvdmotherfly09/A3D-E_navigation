@@ -28,11 +28,11 @@ import numpy as np
 # --------------------------------------------------------------------------- #
 @dataclass
 class A3DParams:
-    n_sectors: int = 40
+    n_sectors: int = 24
     robot_width: float = 0.57          # path width R_w = 3 x 190 mm chassis [m]
     robot_length: float = 0.28         # measured chassis length [m]
     r_min: float = 1.0                 # lidar 195 mm high / 5 deg tilt [m]
-    r_max: float = 8.0                 # sensing / planning radius r_s [m]
+    r_max: float = 6.0                 # A3D potential-field radius; local SLAM stays R=15 m
     cell_size: float = 1.0             # radial cell length [m]
 
     r_pitch_deg: float = 20.0          # stability limit R_pitch
@@ -42,7 +42,14 @@ class A3DParams:
     max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle
 
     slope_mode: str = 'directional'    # 'directional' (thesis) | 'literal' (paper)
-    steering_mode: str = 'triangle'    # 'triangle' (thesis) | 'paper'
+    steering_mode: str = 'sigmoid'     # 'sigmoid' | 'triangle' | 'squared' | 'paper'
+    # Goal-attraction landscape.  Both the floor and the peak are raised:
+    # the goal sector is strongly weighted, off-goal sectors retain a
+    # nonzero attraction so a local terrain dip cannot make F_R collapse.
+    lambda_min: float = 0.20
+    lambda_max: float = 2.00
+    sigmoid_k: float = 1.2             # logistic steepness per sector
+    sigmoid_center_frac: float = 0.06  # 0.5 point at ~1.4 sectors for N=24
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
 
     # DBSCAN occlusion filtering (paper module 2).  Works on the fused local
@@ -173,22 +180,31 @@ def sector_index(bearing: float, n_sectors: int) -> int:
     return int(np.round(bearing / step)) % n_sectors
 
 
-def steering_weights(n_sectors: int, i_goal: int, mode: str = 'triangle') -> np.ndarray:
-    """Steering factor lambda_i (Eq. 24).
+def steering_weights(n_sectors: int, i_goal: int, mode: str = 'sigmoid',
+                     lambda_min: float = 0.20, lambda_max: float = 2.00,
+                     sigmoid_k: float = 1.2,
+                     sigmoid_center_frac: float = 0.06) -> np.ndarray:
+    """Steering factor lambda_i (Eq. 24 variant).
 
-    'triangle' : max(0, 1 - 2/N * d_cyc)  -- thesis form, wraps around
-    'paper'    : piecewise-linear without clamping (can be negative)
+    'sigmoid' : concentrated logistic peak at the goal, with raised floor and
+                ceiling [lambda_min, lambda_max]; this is the current mode.
+    'triangle': max(0, 1 - 2/N * d_cyc)
+    'squared' : triangle squared
+    'paper'   : literal piecewise-linear, not wrapped (may be negative)
     """
     i = np.arange(n_sectors)
     d_raw = np.abs(i - (i_goal % n_sectors))
     if mode == 'paper':
-        # literal Eq. (24): piecewise linear, not wrapped, may be negative
         return 1.0 - 2.0 * d_raw / n_sectors
-    # thesis form: cyclic triangular wave, clamped at zero
     d = np.minimum(d_raw, n_sectors - d_raw)
+    if mode == 'sigmoid':
+        d0 = max(1.0, sigmoid_center_frac * n_sectors)
+        raw = 1.0 / (1.0 + np.exp(sigmoid_k * (d - d0)))
+        raw0 = 1.0 / (1.0 + np.exp(-sigmoid_k * d0))
+        w = np.clip(raw / max(raw0, 1e-9), 0.0, 1.0)
+        return lambda_min + (lambda_max - lambda_min) * w
     tri = np.maximum(0.0, 1.0 - 2.0 * d / n_sectors)
     if mode == 'squared':
-        # optional stronger goal bias (Eq. 24 as written with a square)
         return tri ** 2
     return tri
 
@@ -405,7 +421,9 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
 
     # Steering factor, TFSF and driving parameters
     i_goal = sector_index(goal_bearing, n)
-    lam = steering_weights(n, i_goal, params.steering_mode)
+    lam = steering_weights(n, i_goal, params.steering_mode,
+                           params.lambda_min, params.lambda_max,
+                           params.sigmoid_k, params.sigmoid_center_frac)
     unit = np.stack([np.cos(angles), np.sin(angles)], axis=1)
     weighted = (lam * h ** 2)[:, None] * unit
     force = weighted.sum(axis=0)

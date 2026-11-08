@@ -12,18 +12,22 @@ a3d_node:
     goal_tolerance: 0.5     # small 190 mm chassis; 1.5 m was the old large model
 
     # SS-Map / TFSH
-    n_sectors: 40            # 2x the old 20 paths; 9 deg angular resolution
+    n_sectors: 24            # user-requested reduction for compute; 15 deg/path
     robot_width: 0.57        # path width = 3x the 190 mm chassis width
     robot_length: 0.28       # measured chassis length
     r_min: 1.0             # lidar 195 mm high / 5 deg down-tilt -> ground from ~0.92 m
-    r_max: 8.0             # ground returns beyond ~8 m get too sparse radially
+    r_max: 6.0             # A3D field radius; local SLAM stays R=15 m
     cell_size: 1.0
     r_pitch_deg: 20.0
     r_roll_deg: 20.0
-    min_points: 6           # 80 narrow paths split the point cloud
+    min_points: 6           # 24 paths at N=24 split the cloud
     max_cell_height_range: 0.45
     slope_mode: directional
-    steering_mode: squared
+    steering_mode: sigmoid
+    lambda_min: 0.20
+    lambda_max: 2.00
+    sigmoid_k: 1.2
+    sigmoid_center_frac: 0.06
     h_mode: valid_mean      # average only over observed cells (lidar blind zones)
 
     # controller

@@ -133,7 +133,7 @@ class LowerBridge(Node):
         # 'actions' = F/L/R small actions (old safe path)
         # 'direct'  = latest firmware V,<l>,<r> direct track rps at 30 Hz
         self.control_mode = str(
-            self.declare_parameter('control_mode', 'direct').value).lower()
+            self.declare_parameter('control_mode', 'actions').value).lower()
         self.wheel_radius = float(self.declare_parameter('wheel_radius', 0.025).value)
         self.track_gauge = float(self.declare_parameter('track_gauge', 0.15).value)
         self.max_rps_left = float(self.declare_parameter('max_rps_left', 2.0).value)

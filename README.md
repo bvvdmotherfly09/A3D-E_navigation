@@ -428,7 +428,7 @@ A3D 复现（`a3d_nav`，详见第 15 节与备忘录）：
 
 - 主场景 `a3d_course.sdf`：绕开偏置陡丘，**26.1 m / 118 s 到达，终点误差 1.48 m**；
 - 陷阱场景 `a3d_trap.sdf`：正对陡丘时前进 2.4 m 后 **v_R→0.034 原地停住**（A3D 固有局部极小，A3D-E 的基线）；
-- 单帧处理 **80–100 ms**（N=40、280 cell；融合地图 + DBSCAN + SVD）。
+- 单帧处理 **50–75 ms**（N=24、120 cell；融合地图 + DBSCAN + SVD）。
 - **V1.1 多帧局部地图**：有效 cell 从 ~40/140 提升到 70–100/140，遮挡场景 DBSCAN 截断 1.8 m 阴影；见 §15 与备忘录 §11。
 
 
@@ -436,7 +436,7 @@ A3D 复现（`a3d_nav`，详见第 15 节与备忘录）：
 
 ## 15. A3D 吸引力势场寻路复现（`a3d_nav`）
 
-在履带车 + Mid-360 上复现了 A3D 的地形自由空间吸引力与转向因子：SS-Map（**N=40** 条矩形扇区走廊，path 宽 **0.57 m = 3×车宽**）→ 每 cell 的 SVD 坡度 → TFSI/TFSH → TFSF（`h_i²·u_i`）→ 转向因子 λ → 合力 `F_R`、`θ_R`、`v_R`，再经运动学适配层输出 `/cmd_vel`。
+在履带车 + Mid-360 上复现了 A3D 的地形自由空间吸引力与转向因子：SS-Map（**N=24** 条矩形扇区走廊，path 宽 **0.57 m = 3×车宽**）→ 每 cell 的 SVD 坡度 → TFSI/TFSH → TFSF（`h_i²·u_i`）→ 转向因子 λ → 合力 `F_R`、`θ_R`、`v_R`，再经运动学适配层输出 `/cmd_vel`。
 
 ```bash
 # 主场景：偏置陡丘绕行（默认）
@@ -544,25 +544,27 @@ yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRA
 | 质量 | 车体 1.2 kg + 两条履带 0.25×2 + 传感器 0.14 ≈ **1.84 kg**（质量/惯量为估算，实测后可改 URDF） |
 | 雷达 | Livox Mid-360，光学中心离地 **195 mm**，前倾 **5°** |
 | path 宽 | **0.57 m = 3× 车宽**（A3D `robot_width`） |
-| path 数 | **N=40 = 2× 旧值 20**；40 条走廊，9°/条 |
-| A3D 半径 | `r_min=1.0 m`，`r_max=8.0 m`，`cell_size=1.0 m`，M=7 |
+| path 数 | **N=24**（用户要求降算力）；15°/条 |
+| A3D 半径 | `r_min=1.0 m`，`r_max=6.0 m`（局部 SLAM 仍 R=15 m），`cell_size=1.0 m`，M=5 |
 | 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；下位机支持 `V,<l>,<r>` 直控 |
-| 地图 | `map_res=0.15 m`，`map_radius=15 m`，`map_window=40 s`，`min_point_range=0.5 m` |
+| 地图 | `map_res=0.15 m`，`map_radius=15 m`（不变），`map_window=40 s`，`min_point_range=0.5 m` |
+| 转向分布 | **sigmoid**，`lambda_min=0.20`、`lambda_max=2.00`、`sigmoid_k=1.2` |
+| 行走策略 | 默认 **actions**（平顺性优先）；`control_mode:=direct` 可用 `V` 直控 |
 | 启动 | 360° 自转建图（`L,90`×4），约 30 s（接地 130 mm） |
 
 **仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，角度动作模式；启动旋转后最大有效
-cell **280/280**，约 100 s 到达，终点误差 **0.46 m**；A3D 单帧 **80–100 ms**（N=40，
-x86 本机）。N=80 时单帧约 250 ms，实时性不足，因此选择 2× path 数（N=40）。
+cell **120/120**；无启动自转 6 m：动作模式约 81 s、终点 0.80 m，`V` 直控约 42 s、终点 0.44 m；A3D 单帧 **50–75 ms**（N=24，x86）。
 
 
 ---
 
 ## 19. 多地形长距离实验（论文留档）
 
-> 下表中的长距离数据采集于 2026-11-06（v_max=0.30、履带接地按 0.28 m 近似）；
-> 2026-11-08 已按最新下位机配置改为 v_max=0.28、接地 0.13 m、左/右 2.0/1.9 rps，
-> 并新增 `V` 直控模式。长距离趋势用于论文展示；若需完全对齐最新配置，应按
-> `docs/LOWER_INTEGRATION.md` 的命令重跑。
+> 数据采集于 2026-11-06（N=40、r_max=8 m、三角波/平方 λ、v_max=0.30）；
+> 当前已改为 N=24、r_max=6 m、sigmoid λ、v_max=0.28。长距离趋势可用于论文，
+> 定量结果需按当前配置重跑。行走策略对比见 `docs/thesis/smoothness/README.md`。
+
+
 
 新增 3 个 160 m × 160 m 地形与 28–32 m 长距离实验，完整数据、参数、轨迹/TFSH/地形图在
 **[docs/thesis/README.md](docs/thesis/README.md)**。
@@ -581,3 +583,18 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 ```
 
 ![三地形轨迹对比](docs/thesis/figures/comparison.png)
+
+
+### 18.1 行走策略对比（6 m，N=24/r_max=6）
+
+| 指标 | actions | direct |
+| --- | ---: | ---: |
+| 完成时间 | 81.2 s | **42.1 s** |
+| 终点误差 | 0.80 m | **0.44 m** |
+| 速度标准差 | 0.079 | **0.068** |
+| 加速度 RMS | **0.052** | 0.077 |
+| Jerk RMS | **0.39** | 0.82 |
+| 偏航角速度 RMS | **2.8 °/s** | 8.6 °/s |
+
+按平顺性优先选择 **actions** 作为默认；`direct` 作为高速/高终点精度选项。详见
+[docs/thesis/smoothness/README.md](docs/thesis/smoothness/README.md)。

@@ -5,14 +5,15 @@
 > 地形图，便于论文直接引用。
 >
 > 数据采集时间：2026-11-06（v_max=0.30、履带接地 0.28 m 近似、连续速度模式）。
-> 2026-11-08 最新下位机配置已改为：接地 130 mm、左 2.0/右 1.9 rps、v_max=0.28，
-> 并新增 `V,<l>,<r>` 直控；长距离趋势仍可用，定量结果需按新配置重跑。
+> 2026-11-08 最新配置：接地 130 mm、左 2.0/右 1.9 rps、v_max=0.28；
+> A3D 改为 N=24、r_max=6 m、sigmoid λ（λ∈[0.20,2.00]）；新增 `V,<l>,<r>` 直控。
+> 长距离趋势仍可用，定量结果需按新配置重跑；行走策略对比见 `smoothness/README.md`。
 
 ## 1. 实验设置
 
 - 车体：190 mm × 280 mm，约 1.84 kg（估算），履带中心距 150 mm；
 - 雷达：Mid-360 近似，640×32，10 Hz，光学中心 195 mm，前倾 5°；
-- A3D：`N=40` 条 path，path 宽 `0.57 m = 3× 车宽`；`r_min=1.0 m`，`r_max=8.0 m`，
+- A3D（数据采集时）：`N=40` 条 path，path 宽 `0.57 m = 3× 车宽`；`r_min=1.0 m`，`r_max=8.0 m`，
   `cell_size=1.0 m`；`v_max=0.30 m/s`，`goal_tolerance=0.5 m`；
 - 局部图：0.15 m 栅格、R=15 m、20 s 窗口；
 - 运行模式：**Gazebo 连续速度模式（`drive_mode=velocity`）**，用于隔离路径规划器与
@@ -98,6 +99,12 @@ ros2 run a3d_nav plot_a3d_run --csv docs/thesis/data/valley/valley.csv \
   --out docs/thesis/figures/valley_result.png
 python3 docs/thesis/make_figures.py
 ```
+
+## 5.1 行走策略对比
+
+同一 6 m 场景的 actions vs `V` 直控平顺性对比见
+[smoothness/README.md](smoothness/README.md)：actions 的 Jerk/偏航抖动更低，direct
+完成时间约一半、终点更准。当前默认 actions。
 
 ## 6. 写论文时的注意
 

@@ -103,11 +103,11 @@ class A3DNode(Node):
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
-            n_sectors=int(self.declare_parameter('n_sectors', 40).value),
+            n_sectors=int(self.declare_parameter('n_sectors', 24).value),
             robot_width=float(self.declare_parameter('robot_width', 0.57).value),
             robot_length=float(self.declare_parameter('robot_length', 0.28).value),
             r_min=float(self.declare_parameter('r_min', 1.0).value),
-            r_max=float(self.declare_parameter('r_max', 8.0).value),
+            r_max=float(self.declare_parameter('r_max', 6.0).value),
             cell_size=float(self.declare_parameter('cell_size', 1.0).value),
             r_pitch_deg=float(self.declare_parameter('r_pitch_deg', 20.0).value),
             r_roll_deg=float(self.declare_parameter('r_roll_deg', 20.0).value),
@@ -115,7 +115,11 @@ class A3DNode(Node):
             max_cell_height_range=float(
                 self.declare_parameter('max_cell_height_range', 0.45).value),
             slope_mode=str(self.declare_parameter('slope_mode', 'directional').value),
-            steering_mode=str(self.declare_parameter('steering_mode', 'triangle').value),
+            steering_mode=str(self.declare_parameter('steering_mode', 'sigmoid').value),
+            lambda_min=float(self.declare_parameter('lambda_min', 0.20).value),
+            lambda_max=float(self.declare_parameter('lambda_max', 2.00).value),
+            sigmoid_k=float(self.declare_parameter('sigmoid_k', 1.2).value),
+            sigmoid_center_frac=float(self.declare_parameter('sigmoid_center_frac', 0.06).value),
             h_mode=str(self.declare_parameter('h_mode', 'valid_mean').value),
         )
 
