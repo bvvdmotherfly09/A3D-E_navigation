@@ -560,29 +560,38 @@ cell **120/120**；无启动自转 6 m：动作模式约 81 s、终点 0.80 m，
 
 ## 19. 多地形长距离实验（论文留档）
 
+最新四场景（N=24、r_max=6、sigmoid λ、V 直控、含中途极坐标/SLAM/CELL/3D 路径）
+见 **[docs/thesis/latest/README.md](docs/thesis/latest/README.md)**。
+
+
 > 数据采集于 2026-11-06（N=40、r_max=8 m、三角波/平方 λ、v_max=0.30）；
 > 当前已改为 N=24、r_max=6 m、sigmoid λ、v_max=0.28。长距离趋势可用于论文，
 > 定量结果需按当前配置重跑。行走策略对比见 `docs/thesis/smoothness/README.md`。
 
 
 
-新增 3 个 160 m × 160 m 地形与 28–32 m 长距离实验，完整数据、参数、轨迹/TFSH/地形图在
-**[docs/thesis/README.md](docs/thesis/README.md)**。
+四个场景（主场景 22 m + rolling 26 m + valley 32 m + slalom 28 m）在最新配置下重跑，
+中途极坐标、局部 SLAM、CELL 吸引力、路径 3D 都在
+**[docs/thesis/latest/README.md](docs/thesis/latest/README.md)**。
 
-| 地形 | 路径 | 时间 | 终点误差 | 到达(≤0.5 m) |
+| 场景 | 路径 | 时间 | 终点误差 | 到达(≤0.5 m) |
 | --- | ---: | ---: | ---: | :---: |
-| Rolling hills | 27.03 m | 181.4 s | 1.558 m | ❌（A3D 局部极小） |
-| Valley corridor | 31.68 m | 180.4 s | **0.422 m** | ✅ |
-| Slalom hills | 31.04 m | 181.5 s | **0.459 m** | ✅ |
+| Main course | 22.69 m | 219.3 s | **0.362 m** | ✅ |
+| Rolling hills | 25.59 m | 196.1 s | **0.434 m** | ✅ |
+| Valley corridor | 31.64 m | 230.8 s | 0.601 m | ❌（终点振荡） |
+| Slalom hills | 32.35 m | 209.4 s | **0.470 m** | ✅ |
 
 ```bash
 ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
-  world:=a3d_valley.sdf goal_x:=32 goal_y:=0 v_max:=0.30 spawn_z:=0.65 \
-  drive_mode:=velocity \
-  log_csv:=$PWD/docs/thesis/data/valley/valley.csv
+  world:=a3d_valley.sdf goal_x:=32 goal_y:=0 v_max:=0.28 spawn_z:=0.65 \
+  drive_mode:=angle control_mode:=direct startup_spin:=false startup_spin_deg:=0.0 \
+  log_csv:=$PWD/docs/thesis/latest/valley/valley.csv
 ```
 
-![三地形轨迹对比](docs/thesis/figures/comparison.png)
+![最新四场景](docs/thesis/latest/figures/comparison_latest.png)
+
+> 2026-11-06 的 27–32 m 旧配置数据保留在 [docs/thesis/README.md](docs/thesis/README.md)
+> 作为历史对照。
 
 
 ### 18.1 行走策略对比（6 m，N=24/r_max=6）

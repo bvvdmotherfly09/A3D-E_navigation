@@ -71,7 +71,7 @@ def plot_dbscan(d: dict, out: str) -> None:
         ax.set_theta_zero_location('E')
         ax.set_theta_direction(1)
         ax.set_rlim(0, d['params']['a3d']['r_max'] + 0.5)
-        ax.set_rticks([2, 4, 6, 8])
+        ax.set_rticks([2, 4, 6])
         ax.set_title(f'{title}\n{cnt} points', fontsize=10)
         ax.grid(alpha=0.35)
         ax.tick_params(labelsize=7)
@@ -140,7 +140,7 @@ def plot_tfsf(d: dict, out: str) -> None:
                 arrowprops=dict(arrowstyle='-|>', color='lime', lw=1.4,
                                 linestyle='--'))
     ax.set_rlim(0, p['r_max'] + 0.4)
-    ax.set_rticks([2, 4, 6, 8])
+    ax.set_rticks([2, 4, 6])
     ax.set_title(f"radial attractive-field heatmap  λ_i·TI(i,k)\n"
                  f"θ_R={math.degrees(d['theta']):+.1f}°, "
                  f"v_R={d['v_ratio']:.2f}, i_goal={d['i_goal']}", fontsize=10)
@@ -158,8 +158,12 @@ def plot_tfsf(d: dict, out: str) -> None:
     hh = np.concatenate([h, [h[0]]])
     ll = np.concatenate([lam, [lam[0]]])
     axh.step(th, hh, where='mid', color='tab:blue', lw=1.8, label='h_i (TFSH)')
-    axh.step(th, ll, where='mid', color='tab:orange', lw=1.2, ls='--',
+    axl = axh.twinx()
+    axl.step(th, ll, where='mid', color='tab:orange', lw=1.2, ls='--',
              label='λ_i (steering)')
+    axl.set_ylim(0, max(1.05, float(lam.max()) * 1.08))
+    axl.set_ylabel('λ_i', color='tab:orange')
+    axl.tick_params(axis='y', colors='tab:orange')
     axh.plot(angles[d['i_goal']], h[d['i_goal']], 'o', color='green', ms=7,
              label='i_goal')
     axh.axvline(d['theta'], color='magenta', lw=1.2, ls=':',
@@ -172,7 +176,9 @@ def plot_tfsf(d: dict, out: str) -> None:
     axh.set_xlabel('sector direction [deg]')
     axh.set_ylabel('coefficient')
     axh.grid(alpha=0.3)
-    axh.legend(fontsize=8, loc='best')
+    lines1, labels1 = axh.get_legend_handles_labels()
+    lines2, labels2 = axl.get_legend_handles_labels()
+    axh.legend(lines1 + lines2, labels1 + labels2, fontsize=8, loc='best')
     axh.set_title('TFSH / VFH histogram and steering factor', fontsize=10)
 
     fig.suptitle('A3D attractive field: sector × radial-cell discretisation '
