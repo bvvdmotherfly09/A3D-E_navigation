@@ -168,6 +168,11 @@ class A3DNode(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.frames = 0
         self.dumps = 0
+        self.latest = None
+        self.latest_wall = 0.0
+        self.control_rate_hz = float(
+            self.declare_parameter('control_rate_hz', 20.0).value)
+        self.a3d_voxel = float(self.declare_parameter('a3d_voxel', 0.20).value)
         self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
                              radius=self.map_radius, window=self.map_window)
                      if self.map_enabled else None)
@@ -192,6 +197,9 @@ class A3DNode(Node):
         spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Bool, '/a3d/startup_spin_done',
                                  self.on_spin_done, spin_qos)
+        # Decouple planning from the 10 Hz lidar: reuse the latest 6 m cloud
+        # on a 20 Hz timer.  The 15 m local map is still updated at lidar rate.
+        self.create_timer(1.0 / max(1.0, self.control_rate_hz), self._control_step)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.motion_pub = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
@@ -348,7 +356,26 @@ class A3DNode(Node):
             pts_eval = scan
         self.pose = np.asarray(pose, dtype=float)
 
-        x, y, z, yaw = (float(v) for v in self.pose)
+        # Cache the latest 6 m cloud; the 20 Hz timer evaluates it.  This
+        # decouples the control loop from the 10 Hz lidar callback and avoids
+        # doing the same map extraction twice per scan.
+        pts_eval = self._voxel_downsample(np.asarray(pts_eval, dtype=float))
+        self.latest = (scan.copy(), pts_eval, stamp)
+        self.latest_wall = time.monotonic()
+
+    def _control_step(self) -> None:
+        """20 Hz planning loop using the latest 6 m SSLAM cloud."""
+        if self.latest is None or self.odom is None:
+            return
+        if time.monotonic() - self.latest_wall > 0.5:
+            return
+        t_proc = time.perf_counter()
+        scan, pts_eval, stamp = self.latest
+        if len(pts_eval) < 40:
+            return
+        self.cloud_imu_q, self.cloud_imu_acc = self._imu_at(stamp)
+        pose = self.pose
+        x, y, z, yaw = (float(v) for v in pose)
         dx = self.goal_x - x
         dy = self.goal_y - y
         dist = math.hypot(dx, dy)
@@ -359,7 +386,7 @@ class A3DNode(Node):
             self.get_logger().info(f'dumped {pts_eval.shape} points to {self.dump_npy}')
 
         result = evaluate(pts_eval, self.params, bearing,
-                         collect_debug=bool(self.debug_dir))
+                          collect_debug=bool(self.debug_dir))
 
         if self.frames < self.warmup_frames:
             self.state = 'WARMUP'
@@ -368,13 +395,15 @@ class A3DNode(Node):
             self._publish_markers(result, x, y, yaw)
             self._log_csv(result, dist, yaw, z)
             self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
             return
 
         if not self.spin_done:
             if self.spin_start is None:
                 self.spin_start = time.monotonic()
                 self.get_logger().info(
-                    f'startup spin: waiting for lower bridge ({self.startup_spin_timeout:.0f}s timeout)')
+                    f'startup spin: waiting for lower bridge '
+                    f'({self.startup_spin_timeout:.0f}s timeout)')
             if time.monotonic() - self.spin_start > self.startup_spin_timeout:
                 self.get_logger().warning(
                     'startup spin timeout; proceeding without a full 360 map seed')
@@ -410,8 +439,17 @@ class A3DNode(Node):
                 f'vR={result.v_ratio:.2f} '
                 f'cells={result.n_valid_cells}/{result.counts.size} '
                 f'proc={self.proc_ms:.1f}ms dist={dist:.1f} state={self.state} '
+                f'best={result.best_path} '
                 f'map={int((self.map.cnt > 0).sum()) if self.map else 0} '
                 f'icp={self.map.stats.icp_rmse if self.map else float("nan"):.2f}')
+
+    def _voxel_downsample(self, pts: np.ndarray) -> np.ndarray:
+        """One 8 cm voxel downsample per lidar frame, reused by all 20 Hz ticks."""
+        if self.a3d_voxel <= 0.0 or len(pts) < 200:
+            return pts
+        keys = np.rint(pts / self.a3d_voxel).astype(np.int64)
+        _, idx = np.unique(keys, axis=0, return_index=True)
+        return pts[np.sort(idx)]
 
     def _gravity_up(self):
         """Up vector in base frame from IMU orientation, accelerometer fallback."""
@@ -430,7 +468,6 @@ class A3DNode(Node):
                 return acc / n
         return None
 
-    # ------------------------------------------------------------------ control
     def _publish_motion(self, cmd: Twist) -> None:
         """Angle mode sends a continuous setpoint to the lower bridge; the bridge
         discretises it into small F/L/R actions.  Velocity mode keeps the old

@@ -23,7 +23,7 @@
     "sigmoid_center_frac": 0.06,
     "flatness_threshold": 0.93,
     "min_path_cells": 2,
-    "require_near_cell": true
+    "require_near_cell": false
   },
   "controller": {
     "v_max": 0.28,
@@ -37,7 +37,9 @@
     "turn_in_place_angle": 1.1,
     "drive_mode": "angle",
     "startup_spin": true,
-    "use_odom_twist": true
+    "use_odom_twist": true,
+    "control_rate_hz": 20.0,
+    "a3d_voxel": 0.2
   },
   "map": {
     "enabled": true,

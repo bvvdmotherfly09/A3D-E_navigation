@@ -74,6 +74,10 @@ def generate_launch_description() -> LaunchDescription:
                                                   value_type=bool),
                 'dbscan_enabled': ParameterValue(LaunchConfiguration('dbscan_enabled'),
                                                  value_type=bool),
+                'control_rate_hz': ParameterValue(
+                    LaunchConfiguration('control_rate_hz'), value_type=float),
+                'a3d_voxel': ParameterValue(
+                    LaunchConfiguration('a3d_voxel'), value_type=float),
                 'icp_mode': LaunchConfiguration('icp_mode'),
                 'map_window': ParameterValue(LaunchConfiguration('map_window'),
                                              value_type=float),
@@ -155,6 +159,8 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('map_enabled', default_value='true'),
         DeclareLaunchArgument('use_map_for_a3d', default_value='true'),
         DeclareLaunchArgument('dbscan_enabled', default_value='true'),
+        DeclareLaunchArgument('control_rate_hz', default_value='20.0'),
+        DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
         DeclareLaunchArgument('icp_mode', default_value='none'),
         DeclareLaunchArgument('map_window', default_value='40.0'),
         DeclareLaunchArgument('drive_mode', default_value='angle'),

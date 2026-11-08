@@ -56,7 +56,7 @@ class A3DParams:
     # pitches/rolls are absolute gravity-frame slopes (the cloud is levelled).
     flatness_threshold: float = 0.93
     min_path_cells: int = 2
-    require_near_cell: bool = True
+    require_near_cell: bool = False
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
 
     # DBSCAN occlusion filtering (paper module 2).  Works on the fused local

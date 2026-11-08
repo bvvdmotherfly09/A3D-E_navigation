@@ -428,7 +428,7 @@ A3D 复现（`a3d_nav`，详见第 15 节与备忘录）：
 
 - 主场景 `a3d_course.sdf`：绕开偏置陡丘，**26.1 m / 118 s 到达，终点误差 1.48 m**；
 - 陷阱场景 `a3d_trap.sdf`：正对陡丘时前进 2.4 m 后 **v_R→0.034 原地停住**（A3D 固有局部极小，A3D-E 的基线）；
-- 单帧处理 **50–75 ms**（N=24、120 cell；融合地图 + DBSCAN + SVD）。
+- 单帧处理 **28.9 ms 中位数（20 Hz，P95 40.4 ms）**（N=24、voxel 0.20 m、DBSCAN + SVD）。
 - **V1.1 多帧局部地图**：有效 cell 从 ~40/140 提升到 70–100/140，遮挡场景 DBSCAN 截断 1.8 m 阴影；见 §15 与备忘录 §11。
 
 
@@ -554,7 +554,7 @@ ros2 run a3d_nav lower_bridge --ros-args \
 | 启动 | 360° 自转建图（`L,90`×4），约 30 s（接地 130 mm） |
 
 **仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，V 直控；门控 + 目标对齐后 6 m 测试约
-54.2 s、终点 **0.46 m**；A3D 单帧 **42–56 ms**（N=24，x86）。
+54.2 s、终点 **0.46 m**；20 Hz 下 A3D 单帧中位数 **28.9 ms**（N=24，x86）。
 
 
 ---
@@ -566,8 +566,9 @@ ros2 run a3d_nav lower_bridge --ros-args \
 - N=24、path 宽 0.57 m；第 0 条 path 严格沿当前车头 +x（0°），其余每 15°；
 - 每个 cell 的 SVD pitch/roll 在 **重力水平化后的点云**上计算，是重力学绝对坡度；
 - `flatness = cos(pitch)·cos(roll)`；路径平整度取所有有效 cell 的平均值；
-- 候选条件：最近 cell 有足够点且平整、至少 2 个有效 cell、`flatness ≥ 0.93`
-  （约 21.5°）；不满足的 path 直接不参与吸引力比较；
+- 候选条件：至少 2 个有效 cell、`flatness ≥ 0.93`（约 21.5°）；最近 cell 的
+  硬性要求默认关闭（DBSCAN 会去掉近场稀疏点，严格近场门控反而使平地停车）；
+  不满足的 path 直接不参与吸引力比较；
 - 在候选中选 `λ_i·h_i²·cos²(Δψ_goal)` 最大的 path（含目标方向对齐项）；若没有候选，`v_ratio=0`（停车），
   不允许“强行爬陡坡”；
 - 该门控是第四场景“爬上陡山”的修正；阈值可在 `a3d_params.yaml` 调整。
@@ -588,6 +589,17 @@ ros2 run a3d_nav lower_bridge --ros-args \
 [docs/thesis/smoothness/README.md](docs/thesis/smoothness/README.md)。
 
 ---
+
+### 18.3 20 Hz 控制频率（第四场景 slalom）
+
+- 雷达回调只更新 15 m SSLAM 和 6 m 点云缓存；`control_rate_hz=20` 定时器用缓存
+  重新规划，避免 10 Hz 回调里重复做地图提取；
+- 每帧一次 `a3d_voxel=0.20 m` 降采样，20 Hz 定时器复用；
+- 实测：控制频率中位数 **20.00 Hz**，A3D 单帧中位数 **28.9 ms**（P95 40.4 ms）；
+- slalom 28 m：**0.442 m 到达**，220.1 s，路径 28.22 m；
+- 详见 **[docs/thesis/freq20/README.md](docs/thesis/freq20/README.md)**。
+
+![20 Hz control](docs/thesis/freq20/control_performance.png)
 
 ## 19. 多地形长距离实验（论文留档）
 

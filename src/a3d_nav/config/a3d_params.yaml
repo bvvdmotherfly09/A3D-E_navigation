@@ -31,7 +31,7 @@ a3d_node:
     # hard traversability gate for path selection
     flatness_threshold: 0.93   # cos(pitch)*cos(roll), absolute gravity frame
     min_path_cells: 2
-    require_near_cell: true
+    require_near_cell: false
     h_mode: valid_mean      # average only over observed cells (lidar blind zones)
 
     # controller
@@ -74,6 +74,8 @@ a3d_node:
     map_res: 0.15
     map_half_extent: 60.0
     map_radius: 15.0
+    a3d_voxel: 0.20       # one downsample per lidar frame; 20 Hz reuses it
+    control_rate_hz: 20.0 # planning timer, decoupled from 10 Hz lidar
     map_window: 40.0       # retain the whole startup spin (now ~30 s with the real track contact)
     icp_iters: 6
     icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
