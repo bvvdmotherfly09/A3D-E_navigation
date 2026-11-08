@@ -632,3 +632,26 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 > `docs/thesis/latest/` 的四场景数据采集于**路径硬门控之前**（N24/r6/sigmoid/V 直控但
 > 未启用 flatness 门控）；当前代码已加入门控，需重跑才能得到门控后的定量结果。
 > 2026-11-06 的旧配置数据保留在 [docs/thesis/README.md](docs/thesis/README.md)。
+
+---
+
+## 实机侧工具（RK3588 上位机）
+
+`tools/` 目录是**实机联调**用的上位机工具集（与上面的 Gazebo 仿真相对），
+在 RK3588（Ubuntu 22.04）上验证通过：
+
+| 文件 | 说明 |
+| --- | --- |
+| `tools/web_ui.py` | 简易本地 Web UI（单文件零依赖），浏览器看 GNSS + 下位机底盘状态 |
+| `tools/slave_uart_test.py` | STM32 下位机运动测试（自动识别串口 + 8 项动作测试，含实时打断） |
+| `tools/gnss_nmea.py` | ATGM336H-5N NMEA 读取/配置（9600 8N1，`$PCAS` 指令） |
+| `tools/board_web_client.py` + `tools/pc_web_ui.py` | 进阶：经 SSH 把数据推给同一 WiFi 的电脑浏览 |
+| `tools/fix_lower_uart.sh` | 环境修复：串口权限、`dialout` 组、避开 brltty 抢占 CH340 |
+
+```bash
+cd tools && python3 web_ui.py     # 浏览器开 http://<板子IP>:8080/
+```
+
+细节见 [tools/README.md](tools/README.md)、[tools/UART_TEST.md](tools/UART_TEST.md)、
+[tools/GNSS_README.md](tools/GNSS_README.md)、[tools/WEB_UI.md](tools/WEB_UI.md)。
+上位机 ↔ 下位机协议见 `Slave_Computer` 分支的 `HOST_UART.md`。
