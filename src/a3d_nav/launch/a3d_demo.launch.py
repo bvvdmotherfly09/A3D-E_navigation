@@ -117,6 +117,7 @@ def generate_launch_description() -> LaunchDescription:
                                               value_type=float),
             'wait_for_done': ParameterValue(LaunchConfiguration('wait_for_done'),
                                             value_type=bool),
+            'control_mode': LaunchConfiguration('control_mode'),
             'startup_spin_deg': ParameterValue(
                 LaunchConfiguration('startup_spin_deg'), value_type=float),
             'startup_spin_chunk_deg': ParameterValue(
@@ -142,7 +143,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('rviz', default_value='true'),
         DeclareLaunchArgument('goal_x', default_value='22.0'),
         DeclareLaunchArgument('goal_y', default_value='0.0'),
-        DeclareLaunchArgument('v_max', default_value='0.30'),
+        DeclareLaunchArgument('v_max', default_value='0.28'),
         DeclareLaunchArgument('spawn_x', default_value='0.0'),
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
         DeclareLaunchArgument('spawn_z', default_value='0.65'),
@@ -155,7 +156,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('use_map_for_a3d', default_value='true'),
         DeclareLaunchArgument('dbscan_enabled', default_value='true'),
         DeclareLaunchArgument('icp_mode', default_value='none'),
-        DeclareLaunchArgument('map_window', default_value='20.0'),
+        DeclareLaunchArgument('map_window', default_value='40.0'),
         DeclareLaunchArgument('drive_mode', default_value='angle'),
         DeclareLaunchArgument('lower_transport', default_value='sim'),
         DeclareLaunchArgument('lower_port', default_value='/dev/ttyUSB0'),
@@ -168,6 +169,7 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('forward_max_mm', default_value='50.0'),
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('wait_for_done', default_value='true'),
+        DeclareLaunchArgument('control_mode', default_value='direct'),
         DeclareLaunchArgument('startup_spin', default_value='true'),
         DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),

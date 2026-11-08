@@ -82,7 +82,7 @@ class A3DNode(Node):
         self.goal_tol = float(self.declare_parameter('goal_tolerance', 0.5).value)
 
         # ---- controller -----------------------------------------------------
-        self.v_max = float(self.declare_parameter('v_max', 0.30).value)
+        self.v_max = float(self.declare_parameter('v_max', 0.28).value)
         self.v_min = float(self.declare_parameter('v_min', 0.18).value)
         self.yaw_gain = float(self.declare_parameter('yaw_gain', 1.6).value)
         self.max_yaw_rate = float(self.declare_parameter('max_yaw_rate', 0.8).value)
@@ -125,7 +125,7 @@ class A3DNode(Node):
         self.map_res = float(self.declare_parameter('map_res', 0.15).value)
         self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
         self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
-        self.map_window = float(self.declare_parameter('map_window', 10.0).value)
+        self.map_window = float(self.declare_parameter('map_window', 40.0).value)
         self.icp_iters = int(self.declare_parameter('icp_iters', 6).value)
         self.icp_mode = str(self.declare_parameter('icp_mode', 'z').value)
         self.params.dbscan_enabled = bool(self.declare_parameter('dbscan_enabled', True).value)

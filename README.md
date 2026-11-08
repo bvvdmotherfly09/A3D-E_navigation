@@ -515,7 +515,7 @@ Gazebo 里的 `lower_emulator` 执行。
 ```bash
 # 仿真（默认 angle，6 m 目标约 60 s 到达 1.5 m 容差）
 ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
-  world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.30
+  world:=a3d_course.sdf goal_x:=6 goal_y:=0 v_max:=0.28
 
 # 旧连续速度模式（对照）
 ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=velocity
@@ -540,15 +540,15 @@ yaw 的差异和实测结果见 **[docs/LOWER_INTEGRATION.md](docs/LOWER_INTEGRA
 | 项 | 值 |
 | --- | --- |
 | 车体 | **190 mm（宽）× 280 mm（长）× 100 mm（高，假设）** |
-| 履带 | 中心距 **150 mm**，带宽 40 mm，轮径 50 mm；控制器限幅 ±0.5 m/s |
+| 履带 | 中心距 **150 mm**，带宽 40 mm，轮径 50 mm，**接地长 130 mm**；限幅左 2.0 rps / 右 1.9 rps（0.314/0.298 m/s） |
 | 质量 | 车体 1.2 kg + 两条履带 0.25×2 + 传感器 0.14 ≈ **1.84 kg**（质量/惯量为估算，实测后可改 URDF） |
 | 雷达 | Livox Mid-360，光学中心离地 **195 mm**，前倾 **5°** |
 | path 宽 | **0.57 m = 3× 车宽**（A3D `robot_width`） |
 | path 数 | **N=40 = 2× 旧值 20**；40 条走廊，9°/条 |
 | A3D 半径 | `r_min=1.0 m`，`r_max=8.0 m`，`cell_size=1.0 m`，M=7 |
-| 控制 | `v_max=0.30`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5` |
-| 地图 | `map_res=0.15 m`，`map_radius=15 m`，`map_window=20 s`，`min_point_range=0.5 m` |
-| 启动 | 360° 自转建图（`L,90`×4），8 s 左右 |
+| 控制 | `v_max=0.28`，`v_min=0.18`，`lookahead=1.0`，`max_yaw_rate=0.8`，`goal_tolerance=0.5`；下位机支持 `V,<l>,<r>` 直控 |
+| 地图 | `map_res=0.15 m`，`map_radius=15 m`，`map_window=40 s`，`min_point_range=0.5 m` |
+| 启动 | 360° 自转建图（`L,90`×4），约 30 s（接地 130 mm） |
 
 **仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，角度动作模式；启动旋转后最大有效
 cell **280/280**，约 100 s 到达，终点误差 **0.46 m**；A3D 单帧 **80–100 ms**（N=40，
@@ -558,6 +558,11 @@ x86 本机）。N=80 时单帧约 250 ms，实时性不足，因此选择 2× pa
 ---
 
 ## 19. 多地形长距离实验（论文留档）
+
+> 下表中的长距离数据采集于 2026-11-06（v_max=0.30、履带接地按 0.28 m 近似）；
+> 2026-11-08 已按最新下位机配置改为 v_max=0.28、接地 0.13 m、左/右 2.0/1.9 rps，
+> 并新增 `V` 直控模式。长距离趋势用于论文展示；若需完全对齐最新配置，应按
+> `docs/LOWER_INTEGRATION.md` 的命令重跑。
 
 新增 3 个 160 m × 160 m 地形与 28–32 m 长距离实验，完整数据、参数、轨迹/TFSH/地形图在
 **[docs/thesis/README.md](docs/thesis/README.md)**。

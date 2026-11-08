@@ -130,6 +130,14 @@ class LowerBridge(Node):
             self.declare_parameter('command_timeout', 6.0).value)
         self.wait_for_done = bool(
             self.declare_parameter('wait_for_done', True).value)
+        # 'actions' = F/L/R small actions (old safe path)
+        # 'direct'  = latest firmware V,<l>,<r> direct track rps at 30 Hz
+        self.control_mode = str(
+            self.declare_parameter('control_mode', 'direct').value).lower()
+        self.wheel_radius = float(self.declare_parameter('wheel_radius', 0.025).value)
+        self.track_gauge = float(self.declare_parameter('track_gauge', 0.15).value)
+        self.max_rps_left = float(self.declare_parameter('max_rps_left', 2.0).value)
+        self.max_rps_right = float(self.declare_parameter('max_rps_right', 1.9).value)
         self.startup_spin_deg = float(
             self.declare_parameter('startup_spin_deg', 360.0).value)
         self.startup_spin_chunk_deg = float(
@@ -154,6 +162,8 @@ class LowerBridge(Node):
         self.busy = False
         self.current_action = None
         self.last_action = '-'
+        self.last_direct_line = None
+        self.last_direct_send = 0.0
         self.action_start = 0.0
         self.pending_turn = 0.0
         self.pending_dist = 0.0
@@ -177,8 +187,12 @@ class LowerBridge(Node):
         self.get_logger().info(
             f'lower bridge: transport={self.transport_name} '
             f'setpoint={self.setpoint_topic} rate={self.rate_hz:.0f}Hz '
-            f'actions: F/B {self.forward_min_mm:.0f}-{self.forward_max_mm:.0f}mm, '
-            f'L/R {self.turn_min_deg:.1f}-{self.turn_max_deg:.1f}deg')
+            f'mode={self.control_mode}')
+        if self.control_mode == 'direct':
+            self.get_logger().info(
+                f'direct V mode: wheel_r={self.wheel_radius:.3f}m '
+                f'gauge={self.track_gauge:.3f}m, '
+                f'rps limits L={self.max_rps_left:.2f}/R={self.max_rps_right:.2f}')
 
     # ------------------------------------------------------------------ helpers
     def now_s(self) -> float:
@@ -216,6 +230,7 @@ class LowerBridge(Node):
         self.pending_turn = 0.0
         self.pending_dist = 0.0
         self.zero_since = None
+        self.last_direct_line = None
         self.stopped = True
 
     def _handle_reply(self, line: str) -> None:
@@ -273,6 +288,36 @@ class LowerBridge(Node):
         self.spin_done_pub.publish(Bool(data=True))
         self.get_logger().info('startup spin done; A3D navigation may start')
 
+    def _direct_tick(self, now: float) -> None:
+        """Stream V,<left_rps>,<right_rps>; no DONE, 30 Hz heartbeat."""
+        if now - self.setpoint_time > self.setpoint_timeout:
+            if not self.stopped:
+                self.get_logger().warning('direct setpoint timeout -> S')
+                self._stop()
+            return
+        v = float(self.setpoint.linear.x)
+        w = float(self.setpoint.angular.z)
+        if abs(v) < 1e-3 and abs(w) < 1e-3:
+            if self.zero_since is None:
+                self.zero_since = now
+            if now - self.zero_since > 0.2 and not self.stopped:
+                self._stop()
+            return
+        self.zero_since = None
+        self.stopped = False
+        vl = v - 0.5 * w * self.track_gauge
+        vr = v + 0.5 * w * self.track_gauge
+        sl = clamp(vl / (2.0 * math.pi * self.wheel_radius),
+                   -self.max_rps_left, self.max_rps_left)
+        sr = clamp(vr / (2.0 * math.pi * self.wheel_radius),
+                   -self.max_rps_right, self.max_rps_right)
+        line = f'V,{sl:.3f},{sr:.3f}'
+        if line != self.last_direct_line or now - self.last_direct_send > 0.2:
+            self._send(line, expect_done=False)
+            self.last_direct_line = line
+            self.last_direct_send = now
+            self.last_action = line
+
     def tick(self) -> None:
         now = self.now_s()
         for line in self.transport.poll():
@@ -294,6 +339,10 @@ class LowerBridge(Node):
                 self._send_spin_chunk()
             else:
                 self._finish_spin()
+            return
+
+        if self.control_mode == 'direct':
+            self._direct_tick(now)
             return
 
         # The planner died / arrived: stop the current action promptly.

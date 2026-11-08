@@ -10,9 +10,9 @@
 | 项 | 值 |
 | --- | --- |
 | 车体 | 190 mm × 280 mm |
-| 履带 | 中心距 150 mm，带宽 40 mm，轮径 50 mm |
+| 履带 | 中心距 150 mm，带宽 40 mm，轮径 50 mm，**接地长 130 mm** |
 | 雷达 | Mid-360，光学中心离地 195 mm，前倾 5° |
-| 下位机限速 | 3.0 rps × π × 50 mm ≈ 0.47 m/s；仿真/控制限幅 0.5 m/s |
+| 下位机限速 | 软件 ±3.0 rps；空载实测/建议 **左 2.0 / 右 1.9 rps ≈ 0.314/0.298 m/s** |
 | A3D path | 宽 0.57 m（3× 车宽），N=40（2× 旧 20） |
 
 ---
@@ -104,7 +104,10 @@ Gazebo 里逐一复现；这些要在实车上标定。
 | `turn_max_deg` | `6.0` | 单次 L/R 最大角度 |
 | `forward_min_mm` | `15.0` | 小于此距离先累积 |
 | `forward_max_mm` | `50.0` | 单次 F/B 最大距离 |
-| `wait_for_done` | `true` | 等 DONE 再发下一条 |
+| `wait_for_done` | `true` | 等 DONE 再发下一条（actions 模式） |
+| `control_mode` | `direct` | `direct` = `V,<l>,<r>` 直控（最新固件）；`actions` = 兼容旧固件 |
+| `max_rps_left/right` | 2.0 / 1.9 | direct 模式限幅，对应实测空载建议上限 |
+| `wheel_radius` / `track_gauge` | 0.025 / 0.15 | V 模式 rps ↔ m/s、差速换算 |
 
 A3D 的 `v_max` 默认已改为 **0.30 m/s**，低于下位机 0.471 m/s 的上限；`v_min`
 改为 0.18 m/s。仿真里 `tracks_separation=0.15 m`、`steering_efficiency=0.5`
@@ -198,6 +201,7 @@ A3D 同时：
 | `startup_spin_chunk_deg` | `90` | 每块角度；4 块，避免单条 `L,360` 触发下位机 15 s 超时 |
 | `startup_spin_timeout` | `60 s` | A3D 等待 bridge 完成的上限；bridge 单块内部 20 s 超时 |
 | `use_odom_twist` | `true` | 用 IMU yaw + `/odom` 的 body twist 积分 x/y，不直接用 odom pose |
+| `map_window` | `40 s` | 接地 130 mm 后自转约 30 s，窗口增大以保留完整 360° 图 |
 
 ### 为什么用 twist 积分
 
@@ -227,9 +231,12 @@ x/y 基本保持 0，旋转结束后前进方向正确。
 
 ### 实测
 
-- Gazebo `a3d_course.sdf`，目标 `(6, 0)`，启动旋转 **360° 约 8 s**；
-- 旋转后 A3D 有效 cell 达到 **280/280**（N=40×7）；
-- 之后正常导航，约 100 s 到达 0.5 m 容差（含旋转 8 s）；
+- Gazebo `a3d_course.sdf`，目标 `(6, 0)`；
+- actions 模式约 100 s 到达 0.46 m；
+- **direct V 模式**：启动自转（约 33 s，接地 130 mm/限速 0.3 m/s 下较慢）后，
+  约 69 s 到达 **0.39 m**；`V` 命令由 bridge 以 30 Hz 发送，带 0.2 s 心跳；
+- `V` 模式 60 s 无新指令会被下位机自动停车；bridge 的 setpoint 超时仍为 0.5 s，
+  会先发 `S`；
 - `drive_mode=velocity` 回归不启动旋转，仍正常到达。
 
 

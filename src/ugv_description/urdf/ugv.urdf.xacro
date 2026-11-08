@@ -33,6 +33,7 @@
   <xacro:property name="base_z" value="0.09"/>          <!-- base_link height above ground -->
   <xacro:property name="track_y" value="0.075"/>        <!-- track centre offset (150 mm gauge) -->
   <xacro:property name="track_l" value="0.28"/>
+  <xacro:property name="track_contact_l" value="0.13"/>  <!-- measured ground contact -->
   <xacro:property name="track_w" value="0.04"/>
   <xacro:property name="track_r" value="0.025"/>       <!-- roller radius (50 mm wheel) -->
 
@@ -116,7 +117,7 @@
     </visual>
     <collision name="left_band_collision">
       <geometry>
-        <box size="${track_l} ${track_w} 0.05"/>
+        <box size="${track_contact_l} ${track_w} 0.05"/>
       </geometry>
       <surface>
         <friction>
@@ -185,7 +186,7 @@
     </visual>
     <collision name="right_band_collision">
       <geometry>
-        <box size="${track_l} ${track_w} 0.05"/>
+        <box size="${track_contact_l} ${track_w} 0.05"/>
       </geometry>
       <surface>
         <friction>
@@ -417,17 +418,20 @@
       <frame_id>odom</frame_id>
       <child_frame_id>base_link</child_frame_id>
     </plugin>
+    <!-- Measured no-load limits: left 2.0 rps, right 1.9 rps (50 mm wheel).
+         Left/right asymmetry is intentional: the real chassis is ~5-7% faster
+         on the left at saturation. -->
     <plugin filename="gz-sim-track-controller-system"
             name="gz::sim::systems::TrackController">
       <link>left_track</link>
-      <min_velocity>-0.5</min_velocity>
-      <max_velocity>0.5</max_velocity>
+      <min_velocity>-0.31416</min_velocity>
+      <max_velocity>0.31416</max_velocity>
     </plugin>
     <plugin filename="gz-sim-track-controller-system"
             name="gz::sim::systems::TrackController">
       <link>right_track</link>
-      <min_velocity>-0.5</min_velocity>
-      <max_velocity>0.5</max_velocity>
+      <min_velocity>-0.29845</min_velocity>
+      <max_velocity>0.29845</max_velocity>
     </plugin>
   </gazebo>
 

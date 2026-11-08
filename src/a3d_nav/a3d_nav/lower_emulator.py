@@ -63,6 +63,13 @@ class LowerEmulator(Node):
         self.turn_timeout = float(self.declare_parameter('turn_timeout', 15.0).value)
         self.yaw_rate_hz = float(self.declare_parameter('yaw_rate_hz', 30.0).value)
         self.ready_delay = float(self.declare_parameter('ready_delay', 1.0).value)
+        # Latest lower firmware: V,<l>,<r> direct track rps; measured no-load
+        # safe limits are left 2.0 / right 1.9 rps (50 mm wheel).
+        self.max_rps_left = float(self.declare_parameter('max_rps_left', 2.0).value)
+        self.max_rps_right = float(self.declare_parameter('max_rps_right', 1.9).value)
+        self.wheel_radius = float(self.declare_parameter('wheel_radius', 0.025).value)
+        self.track_gauge = float(self.declare_parameter('track_gauge', 0.15).value)
+        self.direct_timeout = float(self.declare_parameter('direct_timeout', 60.0).value)
 
         self.ready = False
         self.ready_at = None
@@ -77,6 +84,9 @@ class LowerEmulator(Node):
         self.turn_deg = 0.0
         self.turn_start = 0.0
         self.last_tick = None
+        self.direct_left = 0.0
+        self.direct_right = 0.0
+        self.last_direct = 0.0
 
         self.yaw = 0.0
         self.yaw_raw = 0.0
@@ -109,6 +119,8 @@ class LowerEmulator(Node):
         self.state = 'idle'
         self.target_distance = None
         self.target_yaw = None
+        self.direct_left = 0.0
+        self.direct_right = 0.0
         self.cmd_vel_pub.publish(Twist())
 
     def on_imu(self, msg: Imu) -> None:
@@ -137,6 +149,27 @@ class LowerEmulator(Node):
 
         if cmd == '?':
             self.reply(self._status())
+            return
+        if cmd == 'T':
+            l = self.direct_left
+            r = self.direct_right
+            self.reply(f'TELEM l={l:+.3f} r={r:+.3f} sl={l:+.3f} sr={r:+.3f} '
+                       f'lp={int(max(-1000, min(1000, l / self.max_rps_left * 1000)))} '
+                       f'rp={int(max(-1000, min(1000, r / self.max_rps_right * 1000)))}')
+            return
+        if cmd == 'V':
+            try:
+                l = clamp(float(parts[1]), -self.max_rps_left, self.max_rps_left)
+                r = clamp(float(parts[2]), -self.max_rps_right, self.max_rps_right)
+            except (ValueError, IndexError):
+                self.reply('ERR')
+                return
+            self.stop_motion()
+            self.direct_left, self.direct_right = l, r
+            self.state = 'direct'
+            self.last_direct = self.now_s()
+            self.first_cmd = True
+            self.reply(f'OK V {l:.3f} {r:.3f}')
             return
 
         # A new action always interrupts the previous one immediately.
@@ -207,6 +240,16 @@ class LowerEmulator(Node):
                 done = 'F' if self.direction > 0 else 'B'
                 self.stop_motion()
                 self.reply(f'DONE {done}')
+        elif self.state == 'direct':
+            if now - self.last_direct > self.direct_timeout:
+                self.stop_motion()
+                self.reply('DONE V TIMEOUT')
+            else:
+                vl = self.direct_left * 2.0 * math.pi * self.wheel_radius
+                vr = self.direct_right * 2.0 * math.pi * self.wheel_radius
+                self.cmd_vel_pub.publish(Twist(
+                    linear=Vector3(x=0.5 * (vl + vr)),
+                    angular=Vector3(z=(vr - vl) / self.track_gauge)))
         elif self.state == 'turn':
             err = wrap_angle(self.target_yaw - self.yaw)
             w = clamp(self.turn_kp * err, -self.turn_max_rate, self.turn_max_rate)

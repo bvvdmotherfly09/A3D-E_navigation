@@ -29,7 +29,7 @@ a3d_node:
     # controller
     # The real TANKBLACK lower controller is limited to 3.0 rps x pi x 50 mm
     # = 0.471 m/s; 0.30 m/s matches its default cruise speed.
-    v_max: 0.30
+    v_max: 0.28             # ~right track 1.9 rps x pi x 50 mm = 0.298 m/s
     v_min: 0.18            # cruise floor; 0 = pure V = v_R * V_max
     yaw_gain: 1.6
     max_yaw_rate: 0.8       # matches the lower controller's turn limit
@@ -66,7 +66,7 @@ a3d_node:
     map_res: 0.15
     map_half_extent: 60.0
     map_radius: 15.0
-    map_window: 20.0       # seconds; older cells are dropped (bounds map size)
+    map_window: 40.0       # retain the whole startup spin (now ~30 s with the real track contact)
     icp_iters: 6
     icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
 
