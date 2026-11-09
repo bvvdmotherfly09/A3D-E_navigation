@@ -41,6 +41,7 @@ class EscapeParams:
     # D4 forward free-space collapse
     d4_forward_h: float = 0.25
     d4_time: float = 1.0
+    detect_grace: float = 3.0
 
     # virtual-target selection
     h_min: float = 0.20
@@ -97,6 +98,7 @@ class A3DEscape:
         self.fail_counts = np.zeros(n, dtype=int)
         self.last_escape_sector = None
         self.best_dist = float('inf')
+        self.first_update = None
         self.escape_count = 0
         self.rng = np.random.default_rng(ep.sa_seed)
         self.events = []
@@ -237,9 +239,13 @@ class A3DEscape:
             # conservative fallback: any observed free sector above h_min
             allowed = result.h >= self.p.h_min
         if not np.any(allowed):
-            self.mode = 'ABORT'
+            # No confirmed traversable sector yet (sparse map, occlusion).
+            # Hold and retry on the next tick instead of latching ABORT.
+            self.mode = 'NAVIGATE'
             self.virtual_sector = -1
-            self._event(f'ABORT no candidate after {reason}')
+            self.escape_start = None
+            self.d4_since = None
+            self._event(f'{reason}: no candidate; hold')
             result.v_ratio = 0.0
             result.theta = 0.0
             return
@@ -317,6 +323,8 @@ class A3DEscape:
             self.debug = self._make_debug(result, dist)
             return result
         self._now_for_debug = float(now)
+        if self.first_update is None:
+            self.first_update = now
         prev_best = self.best_dist
         if dist < self.best_dist:
             self.best_dist = dist
@@ -360,6 +368,9 @@ class A3DEscape:
 
         # NAVIGATE
         self.real_goal_sector = int(result.i_goal)
+        if now - self.first_update < self.p.detect_grace:
+            self.debug = self._make_debug(result, dist)
+            return result
         reason = self._detectors(result, pose, dist, now)
         if reason:
             self._enter_escape(result, now, reason, dist)

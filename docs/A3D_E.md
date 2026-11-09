@@ -48,6 +48,7 @@ E(i) = -( w_h h_i + w_goal cos(β_i-β_G) + w_fail c_i + w_stab m_i )
 - 真实目标扇区 ±2 邻域的 `h` 全大于 `h_free=0.30` 持续 2 s，**且有距离进展**
   （比进入 ESCAPE 时近 0.2 m）→ 回到 NAVIGATE；
 - ESCAPE 每 5 s 可按当前 h/失败记忆重新选虚拟扇区；
+- 找不到任何 `h>=h_min` 扇区时保持 NAVIGATE/停车等待下一帧，不立即锁死 ABORT；
 - ESCAPE 期间不放松 TFSI/坡度门控；
 - 超过 `max_escape_time=120 s` → ABORT，速度置零。
 
@@ -72,6 +73,12 @@ ros2 launch a3d_nav a3d_e_demo.launch.py ... escape_selector:=sa
 
 `escape_selector=off` 时 A3D-E 节点不修改结果，可直接作为 A3D 基线；但正式
 消融建议使用独立的 `a3d_demo`，保证代码路径完全隔离。
+
+## 4.1 五地形多任务消融
+
+第五个内凹地形与 8 任务消融清单见
+**[thesis/ablation/README.md](thesis/ablation/README.md)**；A3D 与 A3D-E 各跑一遍，3D 路径由
+`make_path3d.py` 统一生成。
 
 ## 5. 当前验证与边界
 

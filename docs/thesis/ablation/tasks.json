@@ -1,0 +1,14 @@
+{
+  "note": "A3D vs A3D-E ablation; first SDF gets 3 longer-span tasks; all runs use direct V, no startup spin.",
+  "algorithms": ["a3d", "a3de"],
+  "tasks": [
+    {"id": "course_22",   "terrain": "course",  "world": "a3d_course.sdf",  "heightmap": "heightmap_a3d.png",      "goal": [22.0, 0.0], "timeout_s": 260, "long_span": false},
+    {"id": "course_32",   "terrain": "course",  "world": "a3d_course.sdf",  "heightmap": "heightmap_a3d.png",      "goal": [32.0, 0.0], "timeout_s": 340, "long_span": true},
+    {"id": "course_42",   "terrain": "course",  "world": "a3d_course.sdf",  "heightmap": "heightmap_a3d.png",      "goal": [42.0, 0.0], "timeout_s": 430, "long_span": true},
+    {"id": "rolling_26",  "terrain": "rolling", "world": "a3d_rolling.sdf", "heightmap": "heightmap_rolling.png",  "goal": [26.0, 0.0], "timeout_s": 280, "long_span": false},
+    {"id": "valley_32",   "terrain": "valley",  "world": "a3d_valley.sdf",  "heightmap": "heightmap_valley.png",   "goal": [32.0, 0.0], "timeout_s": 320, "long_span": false},
+    {"id": "slalom_28",   "terrain": "slalom",  "world": "a3d_slalom.sdf",  "heightmap": "heightmap_slalom.png",   "goal": [28.0, 0.0], "timeout_s": 300, "long_span": false},
+    {"id": "concave_26",  "terrain": "concave", "world": "a3d_concave.sdf", "heightmap": "heightmap_concave.png",  "goal": [26.0, 0.0], "timeout_s": 300, "long_span": false},
+    {"id": "concave_32",  "terrain": "concave", "world": "a3d_concave.sdf", "heightmap": "heightmap_concave.png",  "goal": [32.0, 0.0], "timeout_s": 340, "long_span": true}
+  ]
+}

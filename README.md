@@ -652,3 +652,28 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 
 消融：`escape_selector:=off|greedy|random|sa`；A3D 基线仍用 `a3d_demo.launch.py`。
 详见 **[docs/A3D_E.md](docs/A3D_E.md)**。
+
+---
+
+## 21. 第五个内凹陷阱与五地形消融
+
+新增 `a3d_concave.sdf` / `heightmap_concave.png`：U 形脊线，开口朝向出生点、
+背墙在 x=18，目标在墙外 26/32 m。
+
+第一个 SDF（`a3d_course.sdf`）新增 **22 / 32 / 42 m** 三个跨度任务；五个地形共
+**8 个任务 × A3D / A3D-E = 16 条路径**。任务清单、runner、3D 路径渲染：
+
+- [docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)
+- [tasks.json](docs/thesis/ablation/tasks.json)
+- [run_ablation.py](docs/thesis/ablation/run_ablation.py)
+- [make_path3d.py](docs/thesis/ablation/make_path3d.py)
+
+```bash
+python3 docs/thesis/ablation/run_ablation.py --dry-run
+python3 docs/thesis/ablation/run_ablation.py
+python3 docs/thesis/ablation/make_path3d.py
+```
+
+当前 Gazebo headless EGL 初始化失败（Ogre2/OpenGL 3.3），软件渲染下雷达点云退化；
+GUI 模式可启动但本轮未稳定产出 A3D 数据。未能生成 16 条有效 CSV/3D 图；
+环境恢复后 `run_ablation.py` 可一键执行。

@@ -62,7 +62,7 @@ class A3DENode(A3DNode):
             d2_window=f('d2_window', 10.0), d2_displacement=f('d2_displacement', 0.5),
             d3_window=f('d3_window', 10.0), d3_angle_deg=f('d3_angle_deg', 90.0),
             d3_count=i('d3_count', 3), d4_forward_h=f('d4_forward_h', 0.25),
-            d4_time=f('d4_time', 1.0), h_min=f('h_min', 0.20),
+            d4_time=f('d4_time', 1.0), detect_grace=f('detect_grace', 3.0), h_min=f('h_min', 0.20),
             h_free=f('h_free', 0.30), exit_time=f('exit_time', 2.0),
             max_escape_time=f('max_escape_time', 120.0),
             replan_interval=f('replan_interval', 5.0),

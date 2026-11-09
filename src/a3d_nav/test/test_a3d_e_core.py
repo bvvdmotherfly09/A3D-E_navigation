@@ -27,7 +27,7 @@ def make_result(**over):
 def test_d1_enters_escape_and_selects_candidate():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.05))
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.05))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
@@ -41,7 +41,7 @@ def test_d4_forward_free_space_collapse():
     fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
                            for a in res.angles])) <= math.pi / 2
     res.h[fwd] = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='greedy', d4_time=0.05))
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d4_time=0.05))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
@@ -50,7 +50,7 @@ def test_d4_forward_free_space_collapse():
 def test_selector_off_is_identity():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='off'))
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='off'))
     out = esc.update(res, np.zeros(4), 10.0, 0.0)
     assert out is res
     assert esc.mode == 'NAVIGATE'
@@ -59,7 +59,7 @@ def test_selector_off_is_identity():
 def test_sa_virtual_sector_is_a_candidate():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='sa', d1_time=0.01))
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='sa', d1_time=0.01))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)
     assert esc.mode == 'ESCAPE'
@@ -69,7 +69,7 @@ def test_sa_virtual_sector_is_a_candidate():
 def test_escape_exits_on_new_distance_record():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.01))
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.01))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)
     assert esc.mode == 'ESCAPE'
@@ -80,7 +80,7 @@ def test_escape_exits_on_new_distance_record():
 def test_escape_timeout_aborts():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.01,
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.01,
                                     max_escape_time=0.1))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)

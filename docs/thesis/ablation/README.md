@@ -1,0 +1,70 @@
+# 五地形 / 多任务 A3D-E 消融
+
+## 1. 第五个地形：内凹陷阱
+
+`heightmap_concave.png` 由以下 Gaussian 脊线叠加生成（4 m 高，160 m 见方）：
+
+- 背墙：x=18，y=-5/0/5，H=1.6/1.8/1.6，σ=1.8 m；
+- 两侧墙：x=12..16，y=±5，H=1.4–1.5，σ=1.6 m；
+- 开口朝向出生点（x=12），目标在背墙外（x=26/32）；
+- (70,70) 远峰 H=3.0，仅用于 Gazebo heightmap 碰撞稳定，不在导航区。
+
+世界：`src/ugv_gazebo/worlds/a3d_concave.sdf`。
+
+![concave terrain](figures/terrain_concave.png)
+
+## 2. 任务
+
+`tasks.json` 共 **8 个任务 × 2 算法**：
+
+| 任务 | 地形 | 目标 | 跨度 | 说明 |
+| --- | --- | ---: | --- | --- |
+| course_22 | a3d_course | 22 m | 基准 | 主场景 |
+| course_32 | a3d_course | 32 m | **长** | 第一个 SDF 长距 |
+| course_42 | a3d_course | 42 m | **长** | 第一个 SDF 长距 |
+| rolling_26 | rolling | 26 m | 基准 | 起伏 |
+| valley_32 | valley | 32 m | 基准 | 走廊 |
+| slalom_28 | slalom | 28 m | 基准 | 交替丘 |
+| concave_26 | concave | 26 m | 基准 | 内凹陷阱 |
+| concave_32 | concave | 32 m | **长** | 内凹陷阱长距 |
+
+A3D-E 默认 `escape_selector=sa`；A3D 使用独立 `a3d_demo`。所有任务：
+`control_mode=direct`、`v_max=0.28`、`startup_spin=false`、`spawn_z=0.65`。
+
+## 3. 运行
+
+```bash
+source install/setup.bash
+python3 docs/thesis/ablation/run_ablation.py --dry-run
+python3 docs/thesis/ablation/run_ablation.py
+# 只跑一个任务
+python3 docs/thesis/ablation/run_ablation.py --only course_22
+```
+
+数据：`data/<task>/<a3d|a3de>.csv` + `.log` + `escape.csv`。
+3D 路径图：
+
+```bash
+python3 docs/thesis/ablation/make_path3d.py
+# -> figures/path3d_<task>_<algo>.png
+```
+
+## 4. 当前执行状态（重要）
+
+本轮在准备批量运行时，Gazebo/Ogre2 的 headless EGL 初始化失败：
+
+```
+eglInitialize failed for device EGL_EXT_device_drm ... /dev/dri/card0
+OpenGL 3.3 is not supported
+```
+
+软件渲染可用但 GPU 雷达点云退化为极稀疏（h≈0、A3D 停住），不能用于有效消融。
+因此 **8×2 路径数据尚未生成**；场景、任务、runner、3D 渲染脚本已就绪，恢复
+Gazebo 图形环境后可直接执行。不要把本目录的空 `data/` 当作实验结果。
+
+## 5. 消融对照
+
+- `a3d`：`a3d_demo.launch.py`；
+- `a3d_e`：`a3d_e_demo.launch.py escape_selector=sa`；
+- 可追加 `greedy/random/off` 作为 E2 的二、三、四组基线；`off` 与 A3D 等价但
+  仍走 A3D-E 节点代码路径，正式结果建议用独立 A3D launch。
