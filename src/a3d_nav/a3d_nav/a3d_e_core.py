@@ -1,0 +1,384 @@
+"""A3D-E: deadlock detection + virtual-target + simulated-annealing escape.
+
+This module is deliberately a *post-processing layer* over an A3DResult.  It
+does not modify A3D's SS-Map, DBSCAN, SVD, TFSH or TFSF code.  The base A3D
+node is unchanged except for a single `evaluate_planning` hook used by the
+subclass in `a3d_e_node.py`.
+
+State machine: NAVIGATE -> ESCAPE -> NAVIGATE / ABORT / ARRIVED.
+"""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass, field
+import math
+
+import numpy as np
+
+from .a3d_core import A3DParams, A3DResult, steering_weights
+
+
+def wrap_angle(a: float) -> float:
+    return math.atan2(math.sin(a), math.cos(a))
+
+
+@dataclass
+class EscapeParams:
+    enabled: bool = True
+    # ablation: 'sa' | 'greedy' | 'random' | 'off'
+    selector: str = 'sa'
+
+    # D1 force collapse
+    d1_v_ratio: float = 0.05
+    d1_time: float = 3.0
+    # D2 position stagnation
+    d2_window: float = 10.0
+    d2_displacement: float = 0.5
+    # D3 heading oscillation
+    d3_window: float = 10.0
+    d3_angle_deg: float = 90.0
+    d3_count: int = 3
+    # D4 forward free-space collapse
+    d4_forward_h: float = 0.25
+    d4_time: float = 1.0
+
+    # virtual-target selection
+    h_min: float = 0.20
+    h_free: float = 0.30
+    exit_time: float = 2.0
+    min_escape_time: float = 3.0
+    min_escape_progress: float = 0.2
+    max_escape_time: float = 120.0
+    replan_interval: float = 5.0
+    fail_max: int = 3
+    w_h: float = 1.0
+    w_goal: float = 2.0
+    w_fail: float = 0.5
+    w_stability: float = 0.5
+
+    sa_iterations: int = 40
+    sa_gamma: float = 0.90
+    sa_p0: float = 0.80
+    sa_seed: int = 7
+
+
+@dataclass
+class EscapeDebug:
+    mode: str = 'NAVIGATE'
+    reason: str = ''
+    virtual_sector: int = -1
+    real_goal_sector: int = -1
+    escape_time: float = 0.0
+    h_forward: float = 0.0
+    z: float = 0.0
+    events: list = field(default_factory=list)
+
+
+class A3DEscape:
+    """Small, deterministic A3D-E layer (pure NumPy/scalar; ms-level)."""
+
+    def __init__(self, a3d: A3DParams, ep: EscapeParams):
+        self.a3d = a3d
+        self.p = ep
+        n = a3d.n_sectors
+        self.n = n
+        self.mode = 'NAVIGATE'
+        self.reason = ''
+        self.virtual_sector = -1
+        self.real_goal_sector = -1
+        self.escape_start = None
+        self.escape_start_dist = None
+        self.last_plan_time = None
+        self.exit_since = None
+        self.d1_since = None
+        self.d4_since = None
+        self.pose_hist = deque()
+        self.theta_hist = deque()
+        self.fail_counts = np.zeros(n, dtype=int)
+        self.last_escape_sector = None
+        self.best_dist = float('inf')
+        self.escape_count = 0
+        self.rng = np.random.default_rng(ep.sa_seed)
+        self.events = []
+        self.debug = EscapeDebug()
+
+    # ------------------------------------------------------------------ utils
+    def _event(self, text: str) -> None:
+        self.reason = text
+        self.events.append(text)
+        if len(self.events) > 100:
+            self.events.pop(0)
+
+    @staticmethod
+    def _idx_window(n: int, center: int, half: int) -> np.ndarray:
+        return np.array([(center + d) % n for d in range(-half, half + 1)])
+
+    def _stability_margin(self, result: A3DResult, i: int) -> float:
+        valid = result.counts[i] >= self.a3d.min_points
+        if not np.any(valid):
+            return 0.0
+        p = result.pa[i, valid]
+        r = result.ra[i, valid]
+        good = np.isfinite(p) & np.isfinite(r)
+        if not np.any(good):
+            return 0.0
+        rp = math.radians(self.a3d.r_pitch_deg)
+        rr = math.radians(self.a3d.r_roll_deg)
+        mp = 1.0 - np.abs(p[good]) / max(rp, 1e-6)
+        mr = 1.0 - np.abs(r[good]) / max(rr, 1e-6)
+        return float(np.clip(np.minimum(mp, mr).min(), 0.0, 1.0))
+
+    def _energy(self, result: A3DResult, i: int) -> float:
+        h = float(np.clip(result.h[i], 0.0, 1.0))
+        delta = wrap_angle(result.angles[i] - result.goal_bearing)
+        c = 1.0 - min(1.0, self.fail_counts[i] / max(1, self.p.fail_max))
+        m = self._stability_margin(result, i)
+        # Lower is better.  h appears once (paper Eq. 14); A3D's TFSF already
+        # uses h^2, so no double square here.
+        return -(self.p.w_h * h + self.p.w_goal * math.cos(delta)
+                 + self.p.w_fail * c + self.p.w_stability * m)
+
+    def _select(self, result: A3DResult, allowed: np.ndarray) -> int:
+        cand = np.where(allowed)[0]
+        if len(cand) == 0:
+            return -1
+        energies = np.array([self._energy(result, int(i)) for i in cand])
+        if self.p.selector == 'greedy':
+            return int(cand[int(np.argmin(energies))])
+        if self.p.selector == 'random':
+            return int(self.rng.choice(cand))
+        # SA: start from the real-goal sector if it is a candidate.
+        start = self.real_goal_sector if self.real_goal_sector in cand else int(cand[np.argmin(energies)])
+        # adaptive initial temperature from random neighbour energy jumps
+        jumps = []
+        for _ in range(8):
+            j = int(self.rng.choice(cand))
+            if j != start:
+                jumps.append(abs(self._energy(result, j) - self._energy(result, start)))
+        mean_jump = float(np.mean(jumps)) if jumps else 0.05
+        T = max(1e-3, -mean_jump / math.log(max(self.p.sa_p0, 1e-6)))
+        cur = start
+        best = cur
+        best_e = float(self._energy(result, cur))
+        cur_e = best_e
+        pos = int(np.where(cand == cur)[0][0])
+        for _ in range(max(1, self.p.sa_iterations)):
+            step = int(self.rng.choice([-3, -2, -1, 1, 2, 3]))
+            npos = int(np.clip(pos + step, 0, len(cand) - 1))
+            nxt = int(cand[npos])
+            nxt_e = float(self._energy(result, nxt))
+            d_e = nxt_e - cur_e
+            if d_e <= 0.0 or self.rng.random() < math.exp(-d_e / max(T, 1e-9)):
+                cur, cur_e, pos = nxt, nxt_e, npos
+            if cur_e < best_e:
+                best, best_e = cur, cur_e
+            T *= self.p.sa_gamma
+        return int(best)
+
+    # ------------------------------------------------------------- detectors
+    def _detectors(self, result: A3DResult, pose: np.ndarray, dist: float,
+                   now: float):
+        x, y = float(pose[0]), float(pose[1])
+        # D1: force collapse (v_R low), sustained
+        if result.v_ratio < self.p.d1_v_ratio:
+            if self.d1_since is None:
+                self.d1_since = now
+            if now - self.d1_since >= self.p.d1_time:
+                return 'D1'
+        else:
+            self.d1_since = None
+
+        # D2: position stagnation in a sliding window
+        self.pose_hist.append((now, x, y))
+        while self.pose_hist and now - self.pose_hist[0][0] > self.p.d2_window:
+            self.pose_hist.popleft()
+        if self.pose_hist and now - self.pose_hist[0][0] >= self.p.d2_window * 0.9:
+            dx = x - self.pose_hist[0][1]
+            dy = y - self.pose_hist[0][2]
+            if math.hypot(dx, dy) < self.p.d2_displacement:
+                return 'D2'
+
+        # D3: heading oscillation (adjacent selected path flips > 90 deg)
+        self.theta_hist.append((now, float(result.theta)))
+        while self.theta_hist and now - self.theta_hist[0][0] > self.p.d3_window:
+            self.theta_hist.popleft()
+        flips = 0
+        prev = None
+        for _, th in self.theta_hist:
+            if prev is not None and abs(wrap_angle(th - prev)) > math.radians(self.p.d3_angle_deg):
+                flips += 1
+            prev = th
+        if flips >= self.p.d3_count:
+            return 'D3'
+
+        # D4: forward half-plane free space collapse (pre-warning)
+        delta = np.abs(np.array([wrap_angle(a - result.goal_bearing)
+                                 for a in result.angles]))
+        fwd = delta <= math.pi / 2.0
+        h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
+        self.debug.h_forward = h_fwd
+        if h_fwd < self.p.d4_forward_h:
+            if self.d4_since is None:
+                self.d4_since = now
+            if now - self.d4_since >= self.p.d4_time:
+                return 'D4'
+        else:
+            self.d4_since = None
+        return ''
+
+    # ---------------------------------------------------------------- escape
+    def _enter_escape(self, result: A3DResult, now: float, reason: str,
+                     dist: float = float('nan')) -> None:
+        self.real_goal_sector = int(result.i_goal)
+        if self.last_escape_sector is not None:
+            self.fail_counts[self.last_escape_sector] += 1
+        allowed = np.asarray(result.candidates, dtype=bool) & (result.h >= self.p.h_min)
+        if not np.any(allowed):
+            # conservative fallback: any observed free sector above h_min
+            allowed = result.h >= self.p.h_min
+        if not np.any(allowed):
+            self.mode = 'ABORT'
+            self.virtual_sector = -1
+            self._event(f'ABORT no candidate after {reason}')
+            result.v_ratio = 0.0
+            result.theta = 0.0
+            return
+        self.virtual_sector = self._select(result, allowed)
+        self.escape_start = now
+        self.escape_start_dist = float(dist) if np.isfinite(dist) else None
+        self.last_plan_time = now
+        self.escape_count += 1
+        self.mode = 'ESCAPE'
+        self.exit_since = None
+        self._event(f'{reason} -> ESCAPE sector {self.virtual_sector} '
+                    f'({self.p.selector})')
+        self._apply_virtual(result, allowed)
+
+    def _apply_virtual(self, result: A3DResult, allowed: np.ndarray | None = None) -> None:
+        if self.virtual_sector < 0:
+            return
+        if allowed is None:
+            allowed = np.asarray(result.candidates, dtype=bool)
+        if not np.any(allowed):
+            allowed = result.h >= self.p.h_min
+        if not np.any(allowed):
+            result.v_ratio = 0.0
+            result.theta = 0.0
+            return
+        lv = self.virtual_sector
+        lam = steering_weights(self.n, lv, self.a3d.steering_mode,
+                               self.a3d.lambda_min, self.a3d.lambda_max,
+                               self.a3d.sigmoid_k, self.a3d.sigmoid_center_frac)
+        alignment = np.maximum(0.0, np.cos(result.angles - result.angles[lv]))
+        att = lam * result.h ** 2 * alignment ** 2
+        masked = np.where(allowed, att, -np.inf)
+        best = int(np.argmax(masked))
+        result.lam = lam
+        result.attraction = att
+        result.best_path = best
+        result.theta = float(result.angles[best])
+        result.v_ratio = float(np.clip(result.h[best], 0.0, 1.0))
+        unit = np.stack([np.cos(result.angles), np.sin(result.angles)], axis=1)
+        result.force = (att * allowed) @ unit
+        result.i_goal = lv
+
+    def _exit_escape(self, result: A3DResult, dist: float, now: float):
+        # real goal sector +/-2 must be free, sustained t2; or distance record
+        idx = self._idx_window(self.n, self.real_goal_sector, 2)
+        free = bool(np.all(result.h[idx] > self.p.h_free))
+        if free:
+            if self.exit_since is None:
+                self.exit_since = now
+        else:
+            self.exit_since = None
+        new_low = bool(getattr(self, '_new_low', False))
+        elapsed = 0.0 if self.escape_start is None else now - self.escape_start
+        progress = (self.escape_start_dist is not None
+                    and dist < self.escape_start_dist - self.p.min_escape_progress)
+        if (self.exit_since is not None and elapsed >= self.p.min_escape_time
+                and progress
+                and now - self.exit_since >= self.p.exit_time) or new_low:
+            self.mode = 'NAVIGATE'
+            why = 'goal-free' if free else 'new-low'
+            self._event(f'ESCAPE exit ({why})')
+            self.d1_since = None
+            self.d4_since = None
+            self.exit_since = None
+            self.last_escape_sector = self.virtual_sector
+            self.virtual_sector = -1
+            return True
+        return False
+
+    # ------------------------------------------------------------------ API
+    def update(self, result: A3DResult, pose: np.ndarray, dist: float,
+               now: float) -> A3DResult:
+        if not self.p.enabled or self.p.selector == 'off':
+            self.mode = 'NAVIGATE'
+            self.debug = self._make_debug(result, dist)
+            return result
+        self._now_for_debug = float(now)
+        prev_best = self.best_dist
+        if dist < self.best_dist:
+            self.best_dist = dist
+        self._new_low = dist < (prev_best - 0.05)
+        if dist <= 0.5:
+            self.mode = 'ARRIVED'
+            self.debug = self._make_debug(result, dist)
+            return result
+        if self.mode == 'ABORT':
+            result.v_ratio = 0.0
+            result.theta = 0.0
+            self.debug = self._make_debug(result, dist)
+            return result
+        if self.mode == 'ESCAPE':
+            if self.escape_start is not None and now - self.escape_start > self.p.max_escape_time:
+                self.mode = 'ABORT'
+                self._event('ABORT escape timeout')
+                result.v_ratio = 0.0
+                result.theta = 0.0
+                self.debug = self._make_debug(result, dist)
+                return result
+            self.real_goal_sector = int(result.i_goal) if self.real_goal_sector < 0 else self.real_goal_sector
+            if self._exit_escape(result, dist, now):
+                self.debug = self._make_debug(result, dist)
+                return result
+            if (self.last_plan_time is not None
+                    and now - self.last_plan_time >= self.p.replan_interval):
+                allowed = (np.asarray(result.candidates, dtype=bool)
+                           & (result.h >= self.p.h_min))
+                if not np.any(allowed):
+                    allowed = result.h >= self.p.h_min
+                if np.any(allowed):
+                    new = self._select(result, allowed)
+                    if new != self.virtual_sector:
+                        self._event(f'replan ESCAPE sector {new}')
+                    self.virtual_sector = new
+                self.last_plan_time = now
+            self._apply_virtual(result)
+            self.debug = self._make_debug(result, dist)
+            return result
+
+        # NAVIGATE
+        self.real_goal_sector = int(result.i_goal)
+        reason = self._detectors(result, pose, dist, now)
+        if reason:
+            self._enter_escape(result, now, reason, dist)
+        self.debug = self._make_debug(result, dist)
+        return result
+
+    def _make_debug(self, result: A3DResult, dist: float) -> EscapeDebug:
+        return EscapeDebug(
+            mode=self.mode, reason=self.reason,
+            virtual_sector=int(self.virtual_sector),
+            real_goal_sector=int(self.real_goal_sector),
+            escape_time=(0.0 if self.escape_start is None else
+                         max(0.0, self._now_for_debug - self.escape_start)),
+            h_forward=self.debug.h_forward, z=0.0,
+            events=list(self.events))
+
+    # The node sets this each tick so EscapeDebug can report escape duration
+    # without introducing a wall-clock dependency in the core.
+    _now_for_debug: float = 0.0
+
+    def tick_debug_time(self, now: float) -> None:
+        self._now_for_debug = now

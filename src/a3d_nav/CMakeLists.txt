@@ -25,6 +25,7 @@ install(DIRECTORY launch config
 # setuptools/entry-points at runtime and is identical across architectures.
 install(PROGRAMS
   scripts/a3d_node
+  scripts/a3d_e_node
   scripts/plot_a3d_run
   scripts/plot_a3d_debug
   scripts/lower_bridge
@@ -35,6 +36,11 @@ install(PROGRAMS
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_a3d_core test/test_a3d_core.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_a3d_e_core test/test_a3d_e_core.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120

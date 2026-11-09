@@ -1,0 +1,42 @@
+a3d_e_node:
+  ros__parameters:
+    # ---- A3D-E escape layer (separate from A3D baseline) ----
+    escape_enabled: true
+    escape_selector: sa          # sa | greedy | random | off (ablation)
+    escape_csv: ''               # optional escape state CSV
+
+    # D1 force collapse
+    d1_v_ratio: 0.05
+    d1_time: 3.0
+    # D2 position stagnation
+    d2_window: 10.0
+    d2_displacement: 0.5
+    # D3 heading oscillation
+    d3_window: 10.0
+    d3_angle_deg: 90.0
+    d3_count: 3
+    # D4 forward free-space collapse (pre-warning)
+    d4_forward_h: 0.25
+    d4_time: 1.0
+
+    # virtual target / exit
+    h_min: 0.20
+    h_free: 0.30
+    exit_time: 2.0
+    min_escape_time: 3.0
+    min_escape_progress: 0.2
+    max_escape_time: 120.0
+    replan_interval: 5.0
+    fail_max: 3
+
+    # energy weights, E = -(w_h*h + w_goal*cos + w_fail*c + w_stab*m)
+    w_h: 1.0
+    w_goal: 2.0
+    w_fail: 0.5
+    w_stability: 0.5
+
+    # simulated annealing
+    sa_iterations: 40
+    sa_gamma: 0.90
+    sa_p0: 0.80
+    sa_seed: 7

@@ -385,8 +385,7 @@ class A3DNode(Node):
             np.save(self.dump_npy, pts_eval)
             self.get_logger().info(f'dumped {pts_eval.shape} points to {self.dump_npy}')
 
-        result = evaluate(pts_eval, self.params, bearing,
-                          collect_debug=bool(self.debug_dir))
+        result = self.evaluate_planning(pts_eval, bearing)
 
         if self.frames < self.warmup_frames:
             self.state = 'WARMUP'
@@ -442,6 +441,11 @@ class A3DNode(Node):
                 f'best={result.best_path} '
                 f'map={int((self.map.cnt > 0).sum()) if self.map else 0} '
                 f'icp={self.map.stats.icp_rmse if self.map else float("nan"):.2f}')
+
+    def evaluate_planning(self, points: np.ndarray, bearing: float):
+        """A3D baseline planning hook.  A3D-E overrides this in a subclass."""
+        return evaluate(points, self.params, bearing,
+                        collect_debug=bool(self.debug_dir))
 
     def _voxel_downsample(self, pts: np.ndarray) -> np.ndarray:
         """One 8 cm voxel downsample per lidar frame, reused by all 20 Hz ticks."""

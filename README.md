@@ -632,3 +632,23 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 > `docs/thesis/latest/` 的四场景数据采集于**路径硬门控之前**（N24/r6/sigmoid/V 直控但
 > 未启用 flatness 门控）；当前代码已加入门控，需重跑才能得到门控后的定量结果。
 > 2026-11-06 的旧配置数据保留在 [docs/thesis/README.md](docs/thesis/README.md)。
+
+---
+
+## 20. A3D-E 脱困扩展（V1.0 原型）
+
+A3D-E 以 **A3D 的唯一 planning hook** 接入，A3D 基线代码/参数/launch 保持独立：
+
+- 新增 `a3d_e_core.py`（D1–D4、虚拟扇区、SA、退出/ABORT）；
+- 新增 `a3d_e_node.py`（继承 A3DNode，覆盖 `evaluate_planning`）；
+- 新增 `a3d_e_params.yaml` / `a3d_e_demo.launch.py`；
+- A3D 基线只增加一个默认空实现的 hook，行为不变。
+
+```bash
+ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
+  world:=a3d_trap.sdf goal_x:=22 goal_y:=0 spawn_z:=2.4 \
+  escape_selector:=sa
+```
+
+消融：`escape_selector:=off|greedy|random|sa`；A3D 基线仍用 `a3d_demo.launch.py`。
+详见 **[docs/A3D_E.md](docs/A3D_E.md)**。

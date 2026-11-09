@@ -716,3 +716,18 @@ sigmoid λ、v_max=0.28，均不启动自转）：
 1. W. M. D. Gunathilaka et al., “Agoraphilic-3D: A Novel Algorithm for Robot Path Planning in Mapless Uneven Terrains,” *IEEE Access*, vol. 13, pp. 193802–193819, 2025. DOI: 10.1109/ACCESS.2025.3631081.
 2. 开题报告 V1.0.1 / 分阶段执行计划书 V1.0 / 《A3D-E 项目要点缓存 V1.0》.
 3. Khatib 1986 APF；Koren & Borenstein 1991（局部极小/GNRON）；Ibrahim & McFetridge 2001（Agoraphilic）.
+
+---
+
+## 18. A3D-E 脱困扩展（V1.0 原型）
+
+A3D-E 在 A3D 的 `evaluate_planning` hook 上接入，A3D 基线保持独立：
+
+- D1 合力塌缩 / D2 位置停滞 / D3 航向振荡 / D4 前向 h 塌缩；
+- 虚拟扇区候选 `h_i>=0.20`，SA 能量含 h、目标对齐、失败记忆、稳定性裕度；
+- ESCAPE 退出/重规划/120 s ABORT；
+- 文件：`a3d_e_core.py`、`a3d_e_node.py`、`a3d_e_params.yaml`、`a3d_e_demo.launch.py`；
+- 单元测试与运行说明见 **[A3D_E.md](A3D_E.md)**。
+
+当前 `a3d_trap.sdf` smoke 已验证 D4/D3 触发、ESCAPE 状态与虚拟扇区落盘；陡丘
+场景的完整绕行仍需 E2 参数/场景标定。

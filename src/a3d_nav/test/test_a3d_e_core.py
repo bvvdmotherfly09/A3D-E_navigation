@@ -1,0 +1,90 @@
+import math
+
+import numpy as np
+
+from a3d_nav.a3d_core import A3DParams, evaluate
+from a3d_nav.a3d_e_core import A3DEscape, EscapeParams
+
+
+def flat_disk(radius=6.0, n=1500):
+    r = np.linspace(1.1, radius, n)
+    th = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    r, th = np.meshgrid(r, th)
+    return np.stack([r.ravel() * np.cos(th.ravel()),
+                     r.ravel() * np.sin(th.ravel()),
+                     np.zeros(r.size)], axis=1)
+
+
+def make_result(**over):
+    p = A3DParams()
+    res = evaluate(flat_disk(), p, 0.0)
+    res.v_ratio = 0.8
+    for k, v in over.items():
+        setattr(res, k, v)
+    return p, res
+
+
+def test_d1_enters_escape_and_selects_candidate():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.05))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    assert esc.virtual_sector >= 0
+    assert res.candidates[esc.virtual_sector]
+    assert esc.virtual_sector == res.best_path
+
+
+def test_d4_forward_free_space_collapse():
+    p, res = make_result()
+    fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
+                           for a in res.angles])) <= math.pi / 2
+    res.h[fwd] = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='greedy', d4_time=0.05))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+
+
+def test_selector_off_is_identity():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='off'))
+    out = esc.update(res, np.zeros(4), 10.0, 0.0)
+    assert out is res
+    assert esc.mode == 'NAVIGATE'
+
+
+def test_sa_virtual_sector_is_a_candidate():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='sa', d1_time=0.01))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.1)
+    assert esc.mode == 'ESCAPE'
+    assert res.candidates[esc.virtual_sector]
+
+
+def test_escape_exits_on_new_distance_record():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.01))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.1)
+    assert esc.mode == 'ESCAPE'
+    esc.update(res, np.zeros(4), 9.8, 0.2)
+    assert esc.mode == 'NAVIGATE'
+
+
+def test_escape_timeout_aborts():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(selector='greedy', d1_time=0.01,
+                                    max_escape_time=0.1))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.1)
+    assert esc.mode == 'ESCAPE'
+    esc.update(res, np.zeros(4), 10.0, 0.3)
+    assert esc.mode == 'ABORT'
+    assert res.v_ratio == 0.0
