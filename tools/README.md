@@ -22,12 +22,28 @@
 | `web_ui.py` | **简易本地 Web UI**（单文件）：GNSS + 底盘 + MID360s 雷达，浏览器看页面。推荐入口 |
 | `slave_uart_test.py` | 下位机运动测试：自动识别串口 + 8 项动作测试（前进/后退/左右转/实时打断/停车） |
 | `gnss_nmea.py` | GNSS NMEA 读取与配置工具（`$PCAS01/02/10` 波特率/更新率/冷启动） |
+| `webui_pc.py` | **PC 端网页 + 紧急停机**：接收板子推送的数据，红色按钮一键停车 |
+| `start_hotspot.sh` | 板子开/关 WiFi 热点（SSID `A3D-ROBOT` / 密码 `a3d12345`，板子 10.42.0.1） |
 | `board_web_client.py` | 进阶：采集并**经 SSH 推送**到电脑（温度/负载/内存/WiFi/卫星趋势） |
 | `pc_web_ui.py` | 进阶：电脑侧接收端 + Web UI（SSH stdin 或 HTTP 推送） |
 | `fix_lower_uart.sh` | 环境修复（需 sudo）：串口 0666 权限、`dialout` 组、避开 brltty 抢占 CH340 |
 | `UART_TEST.md` | 下位机串口/协议测试说明 |
 | `GNSS_README.md` | GNSS 选型结论（不需要写驱动）与用法 |
 | `WEB_UI.md` | Web UI 说明（含开机自启、SSH 模式、排错） |
+
+## 热点 + PC 显示（含紧急停机）
+
+```bash
+# PC: 先拷脚本并运行（开热点后板子就不在原局域网了，所以这步要先做）
+scp cat@<板子IP>:/path/tools/webui_pc.py . && python3 webui_pc.py   # 打印本机 IP
+# 板子: 开热点（会断开板子原 WiFi，SSH 会掉）
+sudo ./start_hotspot.sh            # SSID=A3D-ROBOT 密码=a3d12345 板子=10.42.0.1
+# PC: 连上 A3D-ROBOT，然后板子推送
+python3 web_ui.py --push-to http://<PC的10.42.0.x>:8099/push
+```
+
+紧急停机：PC 页面红色按钮 → `POST /estop` → PC 转发到板子 `http://<板子>:<端口>/estop`
+→ 板子立即给底盘发 `S`。实测回复 `OK STOP`，底盘 `state=0`。
 
 ## 快速开始
 

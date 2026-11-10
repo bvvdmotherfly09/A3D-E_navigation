@@ -20,10 +20,14 @@ import argparse
 import json
 import os
 import select
+import socket
 import termios
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+REMOTE_STOP = True          # 是否允许 POST /estop 远程紧急停机
+WEB_PORT = 8080             # 本机 web 端口（随数据包上报，PC 据此转发停机）
 
 SPEED = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
          38400: termios.B38400, 57600: termios.B57600, 115200: termios.B115200}
@@ -36,6 +40,33 @@ LOCK = threading.Lock()
 def set_state(**kw) -> None:
     with LOCK:
         STATE.update(kw)
+
+
+# 底盘串口句柄 + 锁：让采集线程和 HTTP 线程（紧急停机）安全共用
+CHASSIS: dict = {"port": None, "lock": threading.Lock()}
+
+
+def chassis_cmd(cmd: str, wait: float = 0.6) -> list[str] | None:
+    """从任意线程给底盘发一条命令并收集回复（紧急停机用）。"""
+    with CHASSIS["lock"]:
+        port = CHASSIS["port"]
+        if port is None:
+            return None
+        try:
+            port.write(cmd)
+        except OSError:
+            return None
+        lines: list[str] = []
+        end = time.monotonic() + wait
+        while time.monotonic() < end:
+            try:
+                got = port.lines(max(0.05, min(0.2, end - time.monotonic())))
+            except OSError:
+                break
+            lines.extend(got)
+            if any(x.startswith(("OK", "ERR")) for x in got):
+                break
+        return lines
 
 
 # --------------------------------------------------------------------------- #
@@ -206,16 +237,19 @@ def collector(gnss_port, gnss_baud, chassis_port, chassis_baud,
             if c_link is None and now >= retry:
                 try:
                     c_link, c_err = Port(chassis_port, chassis_baud), ""
+                    CHASSIS["port"] = c_link
                     print(f"[chassis] 打开 {chassis_port} @ {chassis_baud}", flush=True)
                 except OSError as exc:
                     c_err = f"{chassis_port}: {exc.strerror or exc}"
+                    CHASSIS["port"] = None
             if c_link is not None:
                 try:
-                    c_link.write("?")
-                    for line in c_link.lines(0.4):
-                        if line.startswith("STATUS"):
-                            chassis = parse_status(line)
-                            break
+                    with CHASSIS["lock"]:
+                        c_link.write("?")
+                        for line in c_link.lines(0.4):
+                            if line.startswith("STATUS"):
+                                chassis = parse_status(line)
+                                break
                     if chassis is None:
                         errs.append("底盘：'?' 无回复")
                 except OSError as exc:
@@ -406,7 +440,10 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(404)
             self.end_headers()
             return
-        self.send_response(200)
+        self._reply(200, body, ctype)
+
+    def _reply(self, code: int, body: bytes, ctype: str) -> None:
+        self.send_response(code)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
@@ -415,6 +452,56 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         except (BrokenPipeError, ConnectionResetError):
             pass
+
+    def do_POST(self):  # noqa: N802
+        """POST /estop —— 紧急停机：立即给底盘发 S。"""
+        if self.path.split("?")[0] != "/estop":
+            self._reply(404, b'{"error":"not found"}', "application/json")
+            return
+        if not REMOTE_STOP:
+            self._reply(403, b'{"ok":false,"error":"remote stop disabled"}',
+                        "application/json")
+            return
+        lines = chassis_cmd("S")
+        ok = lines is not None
+        payload = {"ok": ok, "sent": ok, "reply": lines or [],
+                   "at": time.strftime("%H:%M:%S")}
+        if ok:
+            set_state(estop=payload["at"])
+            print(f"[ESTOP] 收到紧急停机，已发 S -> {lines}", flush=True)
+        self._reply(200, json.dumps(payload, ensure_ascii=False).encode(),
+                    "application/json")
+
+
+# --------------------------------------------------------------------------- #
+def pusher(url: str) -> None:
+    """主动把最新状态 POST 给 PC（板子开热点、PC 显示的场景）。"""
+    import urllib.error
+    import urllib.request
+
+    while True:
+        with LOCK:
+            snap = dict(STATE)
+        snap.update({"host": socket.gethostname(), "ip": board_ip(),
+                     "web_port": WEB_PORT})
+        try:
+            req = urllib.request.Request(
+                url, data=json.dumps(snap, ensure_ascii=False).encode(),
+                headers={"Content-Type": "application/json"}, method="POST")
+            with urllib.request.urlopen(req, timeout=2) as resp:
+                resp.read()
+        except Exception:  # noqa: BLE001 - PC 没起来就静默重试
+            pass
+        time.sleep(1.0)
+
+
+def board_ip() -> str:
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("8.8.8.8", 80))
+            return sk.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
 
 
 # --------------------------------------------------------------------------- #
@@ -429,13 +516,24 @@ def main() -> int:
     ap.add_argument("--no-gnss", action="store_true")
     ap.add_argument("--no-chassis", action="store_true")
     ap.add_argument("--no-lidar", action="store_true")
+    ap.add_argument("--push-to", default="",
+                    help="把状态 POST 给 PC，例如 http://10.42.0.2:8099/push")
+    ap.add_argument("--no-remote-stop", action="store_true",
+                    help="禁用 POST /estop（默认允许局域网紧急停机）")
     a = ap.parse_args()
+
+    global REMOTE_STOP, WEB_PORT
+    REMOTE_STOP = not a.no_remote_stop
+    WEB_PORT = a.port
 
     threading.Thread(target=collector, daemon=True, args=(
         a.gnss_port, a.gnss_baud, a.chassis_port, a.chassis_baud,
         not a.no_gnss, not a.no_chassis)).start()
     if not a.no_lidar:
         threading.Thread(target=lidar_watch, daemon=True).start()
+    if a.push_to:
+        print(f"[push] 每秒推送到 {a.push_to}", flush=True)
+        threading.Thread(target=pusher, args=(a.push_to,), daemon=True).start()
 
     httpd = ThreadingHTTPServer((a.bind, a.port), Handler)
     httpd.daemon_threads = True

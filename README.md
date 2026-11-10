@@ -645,6 +645,7 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 | `tools/web_ui.py` | 简易本地 Web UI（单文件），浏览器一页看 GNSS + 下位机底盘 + MID360s 雷达状态 |
 | `tools/slave_uart_test.py` | STM32 下位机运动测试（自动识别串口 + 8 项动作测试，含实时打断） |
 | `tools/gnss_nmea.py` | ATGM336H-5N NMEA 读取/配置（9600 8N1，`$PCAS` 指令） |
+| `tools/webui_pc.py` + `tools/start_hotspot.sh` | PC 端网页（含**紧急停机**按钮）+ 板子开热点脚本（SSID `A3D-ROBOT`）|
 | `tools/board_web_client.py` + `tools/pc_web_ui.py` | 进阶：经 SSH 把数据推给同一 WiFi 的电脑浏览 |
 | `tools/fix_lower_uart.sh` | 环境修复：串口权限、`dialout` 组、避开 brltty 抢占 CH340 |
 
