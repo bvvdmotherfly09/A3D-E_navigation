@@ -59,6 +59,7 @@ class A3DENode(A3DNode):
             enabled=b('escape_enabled', True),
             selector=str(self.declare_parameter('escape_selector', 'sa').value).lower(),
             d1_v_ratio=f('d1_v_ratio', 0.05), d1_time=f('d1_time', 3.0),
+            d2_enabled=b('d2_enabled', False),
             d2_window=f('d2_window', 10.0), d2_displacement=f('d2_displacement', 0.5),
             d3_window=f('d3_window', 10.0), d3_angle_deg=f('d3_angle_deg', 90.0),
             d3_count=i('d3_count', 3), d4_forward_h=f('d4_forward_h', 0.25),

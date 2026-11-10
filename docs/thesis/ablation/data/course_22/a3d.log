@@ -1,0 +1,353 @@
+[INFO] [launch]: All log files can be found below /home/rosetta/.ros/log/2026-11-10-13-00-32-464104-gungnir-6934
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gz-1]: process started with pid [6948]
+[INFO] [robot_state_publisher-2]: process started with pid [6949]
+[INFO] [parameter_bridge-3]: process started with pid [6950]
+[INFO] [livox_clean-4]: process started with pid [6951]
+[INFO] [odom_tf.py-5]: process started with pid [6952]
+[INFO] [a3d_node-6]: process started with pid [6953]
+[INFO] [lower_emulator-7]: process started with pid [6954]
+[INFO] [lower_bridge-8]: process started with pid [6955]
+[livox_clean-4] [INFO] [1794286833.913693663] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
+[robot_state_publisher-2] [WARN] [1794286834.249241417] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1794286834.249409356] [robot_state_publisher]: Robot initialized
+[gz-1] (2026-11-10 13:00:35.131) [info] [Gui.cc:339] Gazebo Sim GUI    v10.5.0
+[gz-1] (2026-11-10 13:00:35.135) [info] [Gui.cc:368] Detected Wayland. Setting Qt to use the xcb plugin: 'QT_QPA_PLATFORM=xcb'.
+[gz-1] (2026-11-10 13:00:35.267) [info] [gz.cc:242] Received world [/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_course.sdf] from the GUI.
+[gz-1] (2026-11-10 13:00:35.275) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
+[parameter_bridge-3] [INFO] [1794286835.308336642] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794286835.326007005] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794286835.346008096] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794286835.355741387] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794286835.360942849] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[gz-1] (2026-11-10 13:00:35.367) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_course.sdf].
+[parameter_bridge-3] [INFO] [1794286835.371867462] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[lower_emulator-7] [INFO] [1794286835.981434472] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd
+[gz-1] (2026-11-10 13:00:36.071) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/Main.qml' in resource file system. This is not fully supported and may not work
+[lower_bridge-8] [INFO] [1794286836.346181545] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
+[lower_bridge-8] [INFO] [1794286836.347436715] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
+[gz-1] (2026-11-10 13:00:36.866) [warning] [Application.cc:923] [GUI] [QT] qrc:qml/Main.qml:163:11: QML ToolBar (parent or ancestor of Material): Binding loop detected for property "foreground":
+[gz-1] qrc:qml/Main.qml:165:5
+[a3d_node-6] [INFO] [1794286836.975257872] [a3d_node]: A3D ready: N=24 M=5 r=[1.0,6.0] goal=(22.0,0.0) cloud=/livox/lidar/points
+[gz-1] (2026-11-10 13:00:37.033) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
+[gz-1] (2026-11-10 13:00:37.041) [info] [SimulationRunner.cc:347] Serving world controls on [/world/a3d_course/control], [/world/a3d_course/control/state] and [/world/a3d_course/playback/control]
+[gz-1] (2026-11-10 13:00:37.041) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/a3d_course/gui/info]
+[gz-1] (2026-11-10 13:00:37.041) [info] [SimulationRunner.cc:376] World [a3d_course] initialized with [2ms] physics profile.
+[gz-1] (2026-11-10 13:00:37.041) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/a3d_course/generate_world_sdf]
+[gz-1] (2026-11-10 13:00:37.042) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
+[gz-1] (2026-11-10 13:00:37.042) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
+[gz-1] (2026-11-10 13:00:37.042) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
+[gz-1] (2026-11-10 13:00:37.045) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
+[gz-1] (2026-11-10 13:00:37.143) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
+[gz-1] (2026-11-10 13:00:37.143) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
+[gz-1] (2026-11-10 13:00:37.147) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
+[gz-1] (2026-11-10 13:00:37.149) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
+[parameter_bridge-3] [INFO] [1794286837.233282865] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[gz-1] (2026-11-10 13:00:37.306) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:37.943) [info] [Application.cc:756] [GUI] Added plugin [3D View] to main window
+[gz-1] (2026-11-10 13:00:37.944) [info] [Application.cc:653] [GUI] Loaded plugin [MinimalScene] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libMinimalScene.so]
+[gz-1] (2026-11-10 13:00:38.029) [info] [EntityContextMenu.cc:134] [GUI] Currently tracking topic on [/gui/currently_tracked]
+[gz-1] (2026-11-10 13:00:38.084) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.153) [info] [Application.cc:756] [GUI] Added plugin [Entity Context Menu] to main window
+[gz-1] (2026-11-10 13:00:38.153) [info] [Application.cc:653] [GUI] Loaded plugin [EntityContextMenuPlugin] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libEntityContextMenuPlugin.so]
+[gz-1] (2026-11-10 13:00:38.606) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.671) [info] [Application.cc:756] [GUI] Added plugin [Scene Manager] to main window
+[gz-1] (2026-11-10 13:00:38.671) [info] [Application.cc:653] [GUI] Loaded plugin [GzSceneManager] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libGzSceneManager.so]
+[gz-1] (2026-11-10 13:00:38.679) [info] [InteractiveViewControl.cc:409] [GUI] Camera view controller topic advertised on [/gui/camera/view_control]
+[gz-1] (2026-11-10 13:00:38.680) [info] [InteractiveViewControl.cc:417] [GUI] Camera reference visual topic advertised on [/gui/camera/view_control/reference_visual]
+[gz-1] (2026-11-10 13:00:38.680) [info] [InteractiveViewControl.cc:427] [GUI] Camera view control sensitivity advertised on [/gui/camera/view_control/sensitivity]
+[gz-1] (2026-11-10 13:00:38.680) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.698) [info] [Application.cc:756] [GUI] Added plugin [Interactive view control] to main window
+[gz-1] (2026-11-10 13:00:38.698) [info] [Application.cc:653] [GUI] Loaded plugin [InteractiveViewControl] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libInteractiveViewControl.so]
+[gz-1] (2026-11-10 13:00:38.713) [info] [UserCommands.cc:751] Create service on [/world/a3d_course/create_multiple] (async)
+[gz-1] (2026-11-10 13:00:38.713) [info] [UserCommands.cc:753] Create service on [/world/a3d_course/create_multiple/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.715) [info] [UserCommands.cc:751] Remove service on [/world/a3d_course/remove] (async)
+[gz-1] (2026-11-10 13:00:38.715) [info] [UserCommands.cc:753] Remove service on [/world/a3d_course/remove/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.716) [info] [UserCommands.cc:751] Pose service on [/world/a3d_course/set_pose] (async)
+[gz-1] (2026-11-10 13:00:38.716) [info] [UserCommands.cc:753] Pose service on [/world/a3d_course/set_pose/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.717) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.719) [info] [UserCommands.cc:751] Pose service on [/world/a3d_course/set_pose_vector] (async)
+[gz-1] (2026-11-10 13:00:38.719) [info] [UserCommands.cc:753] Pose service on [/world/a3d_course/set_pose_vector/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.720) [info] [UserCommands.cc:751] Light configuration service on [/world/a3d_course/light_config] (async)
+[gz-1] (2026-11-10 13:00:38.720) [info] [UserCommands.cc:753] Light configuration service on [/world/a3d_course/light_config/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.722) [info] [UserCommands.cc:751] Physics service on [/world/a3d_course/set_physics] (async)
+[gz-1] (2026-11-10 13:00:38.722) [info] [UserCommands.cc:753] Physics service on [/world/a3d_course/set_physics/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.726) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/a3d_course/set_spherical_coordinates] (async)
+[gz-1] (2026-11-10 13:00:38.726) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/a3d_course/set_spherical_coordinates/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.726) [info] [UserCommands.cc:751] Enable collision service on [/world/a3d_course/enable_collision] (async)
+[gz-1] (2026-11-10 13:00:38.726) [info] [UserCommands.cc:753] Enable collision service on [/world/a3d_course/enable_collision/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.727) [info] [UserCommands.cc:751] Disable collision service on [/world/a3d_course/disable_collision] (async)
+[gz-1] (2026-11-10 13:00:38.727) [info] [UserCommands.cc:753] Disable collision service on [/world/a3d_course/disable_collision/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.728) [info] [UserCommands.cc:751] Material service on [/world/a3d_course/visual_config] (async)
+[gz-1] (2026-11-10 13:00:38.728) [info] [UserCommands.cc:753] Material service on [/world/a3d_course/visual_config/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.728) [info] [UserCommands.cc:751] Material service on [/world/a3d_course/wheel_slip] (async)
+[gz-1] (2026-11-10 13:00:38.728) [info] [UserCommands.cc:753] Material service on [/world/a3d_course/wheel_slip/blocking] (blocking)
+[gz-1] (2026-11-10 13:00:38.753) [info] [Application.cc:756] [GUI] Added plugin [Camera tracking] to main window
+[gz-1] (2026-11-10 13:00:38.754) [info] [Application.cc:653] [GUI] Loaded plugin [CameraTracking] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libCameraTracking.so]
+[gz-1] (2026-11-10 13:00:38.769) [info] [MarkerManager.cc:752] [GUI] Listening to stats on [/world/a3d_course/stats]
+[gz-1] (2026-11-10 13:00:38.770) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.798) [info] [Application.cc:756] [GUI] Added plugin [Marker Manager] to main window
+[gz-1] (2026-11-10 13:00:38.799) [info] [Application.cc:653] [GUI] Loaded plugin [MarkerManager] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libMarkerManager.so]
+[gz-1] (2026-11-10 13:00:38.806) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:38.815) [info] [LevelManager.cc:646] Loaded level [default]
+[gz-1] (2026-11-10 13:00:38.816) [info] [ServerConfig.cc:1027] Copied installed config [/opt/ros/lyrical/opt/gz_sim_vendor/share/gz/gz-sim/server.config] to default config [/home/rosetta/.gz/sim/10/server.config].
+[gz-1] (2026-11-10 13:00:38.838) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
+[gz-1] (2026-11-10 13:00:38.839) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
+[gz-1] (2026-11-10 13:00:38.846) [info] [Application.cc:756] [GUI] Added plugin [Select entities] to main window
+[gz-1] (2026-11-10 13:00:38.847) [info] [Application.cc:653] [GUI] Loaded plugin [SelectEntities] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libSelectEntities.so]
+[gz-1] [1;36mDbg[0m DART Bullet heightfield AABB: min = {-79.6875, -79.6875, -1.713}, max = {79.6875, 79.6875, 1.713} (will be translated by z=2.287)
+[gz-1] (2026-11-10 13:00:38.872) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/a3d_course/scene/info]
+[gz-1] (2026-11-10 13:00:38.872) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/a3d_course/scene/graph]
+[gz-1] (2026-11-10 13:00:38.873) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/a3d_course/state]
+[gz-1] (2026-11-10 13:00:38.873) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/a3d_course/state_async]
+[gz-1] (2026-11-10 13:00:38.874) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/a3d_course/scene/info]
+[gz-1] (2026-11-10 13:00:38.874) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/a3d_course/scene/deletion]
+[gz-1] (2026-11-10 13:00:38.876) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/a3d_course/state]
+[gz-1] (2026-11-10 13:00:38.878) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/a3d_course/pose/info]
+[gz-1] (2026-11-10 13:00:38.878) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/a3d_course/dynamic_pose/info]
+[gz-1] (2026-11-10 13:00:38.884) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:39.004) [info] [Application.cc:756] [GUI] Added plugin [Spawn] to main window
+[gz-1] (2026-11-10 13:00:39.004) [info] [Application.cc:653] [GUI] Loaded plugin [Spawn] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libSpawn.so]
+[gz-1] (2026-11-10 13:00:39.048) [info] [VisualizationCapabilities.cc:2850] [GUI] View as transparent service on [/gui/view/transparent]
+[gz-1] (2026-11-10 13:00:39.049) [info] [VisualizationCapabilities.cc:2857] [GUI] View as wireframes service on [/gui/view/wireframes]
+[gz-1] (2026-11-10 13:00:39.049) [info] [VisualizationCapabilities.cc:2864] [GUI] View center of mass service on [/gui/view/com]
+[gz-1] (2026-11-10 13:00:39.052) [info] [VisualizationCapabilities.cc:2871] [GUI] View inertia service on [/gui/view/inertia]
+[gz-1] (2026-11-10 13:00:39.058) [info] [VisualizationCapabilities.cc:2879] [GUI] View collisions service on [/gui/view/collisions]
+[gz-1] (2026-11-10 13:00:39.059) [info] [VisualizationCapabilities.cc:2887] [GUI] View joints service on [/gui/view/joints]
+[gz-1] (2026-11-10 13:00:39.064) [info] [VisualizationCapabilities.cc:2894] [GUI] View frames service on [/gui/view/frames]
+[gz-1] (2026-11-10 13:00:39.064) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:39.090) [info] [Application.cc:756] [GUI] Added plugin [Visualization capabilities] to main window
+[gz-1] (2026-11-10 13:00:39.090) [info] [Application.cc:653] [GUI] Loaded plugin [VisualizationCapabilities] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libVisualizationCapabilities.so]
+[gz-1] (2026-11-10 13:00:39.211) [info] [WorldControl.cc:152] [GUI] Using world control service [/world/a3d_course/control]
+[gz-1] (2026-11-10 13:00:39.223) [info] [WorldControl.cc:225] [GUI] Listening to stats on [/world/a3d_course/stats]
+[gz-1] (2026-11-10 13:00:39.223) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:39.433) [info] [Application.cc:756] [GUI] Added plugin [World control] to main window
+[gz-1] (2026-11-10 13:00:39.433) [info] [Application.cc:653] [GUI] Loaded plugin [WorldControl] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libWorldControl.so]
+[gz-1] (2026-11-10 13:00:39.537) [info] [WorldStats.cc:156] [GUI] Listening to stats on [/world/a3d_course/stats]
+[gz-1] (2026-11-10 13:00:39.543) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:39.667) [info] [Application.cc:756] [GUI] Added plugin [World stats] to main window
+[gz-1] (2026-11-10 13:00:39.667) [info] [Application.cc:653] [GUI] Loaded plugin [WorldStats] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libWorldStats.so]
+[lower_bridge-8] [INFO] [1794286839.677335442] [lower_bridge]: lower ready: READY NOYAW
+[lower_bridge-8] [INFO] [1794286839.678385312] [lower_bridge]: startup spin done; A3D navigation may start
+[gz-1] (2026-11-10 13:00:39.709) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:39.838) [info] [Application.cc:756] [GUI] Added plugin [Shapes] to main window
+[gz-1] (2026-11-10 13:00:39.838) [info] [Application.cc:653] [GUI] Loaded plugin [Shapes] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libShapes.so]
+[gz-1] (2026-11-10 13:00:39.872) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:40.002) [info] [Application.cc:756] [GUI] Added plugin [Lights] to main window
+[gz-1] (2026-11-10 13:00:40.002) [info] [Application.cc:653] [GUI] Loaded plugin [Lights] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libLights.so]
+[gz-1] (2026-11-10 13:00:40.241) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:40.313) [info] [Application.cc:756] [GUI] Added plugin [Transform control] to main window
+[gz-1] (2026-11-10 13:00:40.313) [info] [Application.cc:653] [GUI] Loaded plugin [TransformControl] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libTransformControl.so]
+[gz-1] (2026-11-10 13:00:40.369) [info] [Screenshot.cc:97] [GUI] Screenshot service on [/gui/screenshot]
+[gz-1] (2026-11-10 13:00:40.369) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:40.440) [info] [Application.cc:756] [GUI] Added plugin [Screenshot] to main window
+[gz-1] (2026-11-10 13:00:40.440) [info] [Application.cc:653] [GUI] Loaded plugin [Screenshot] from path [/opt/ros/lyrical/opt/gz_gui_vendor/lib/gz-gui-10/plugins/libScreenshot.so]
+[gz-1] (2026-11-10 13:00:40.469) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:40.546) [info] [Application.cc:756] [GUI] Added plugin [Copy/Paste] to main window
+[gz-1] (2026-11-10 13:00:40.546) [info] [Application.cc:653] [GUI] Loaded plugin [CopyPaste] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libCopyPaste.so]
+[gz-1] (2026-11-10 13:00:40.744) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:40.834) [info] [Application.cc:756] [GUI] Added plugin [Component inspector] to main window
+[gz-1] (2026-11-10 13:00:40.835) [info] [Application.cc:653] [GUI] Loaded plugin [ComponentInspector] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libComponentInspector.so]
+[gz-1] (2026-11-10 13:00:40.899) [info] [EntityContextMenu.cc:134] [GUI] Currently tracking topic on [/gui/currently_tracked]
+[gz-1] (2026-11-10 13:00:41.145) [warning] [Application.cc:923] [GUI] [QT] QQmlComponent: attempted to load via a relative URL 'qrc:qml/GzCard.qml' in resource file system. This is not fully supported and may not work
+[gz-1] (2026-11-10 13:00:41.251) [info] [Application.cc:756] [GUI] Added plugin [Entity tree] to main window
+[gz-1] (2026-11-10 13:00:41.251) [info] [Application.cc:653] [GUI] Loaded plugin [EntityTree] from path [/opt/ros/lyrical/opt/gz_sim_vendor/lib/gz-sim-10/plugins/gui/libEntityTree.so]
+[INFO] [create-9]: process started with pid [7209]
+[create-9] [INFO] [1794286843.936116906] [ros_gz_sim]: Requesting list of world names.
+[create-9] [INFO] [1794286844.169739616] [ros_gz_sim]: Waiting messages on topic [robot_description].
+[gz-1] (2026-11-10 13:00:44.397) [info] [RenderEngineManager.cc:513] [GUI] Loading plugin [gz-rendering-ogre2]
+[create-9] [INFO] [1794286844.440902727] [ros_gz_sim]: Entity creation successful.
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 0.5
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
+[gz-1] (2026-11-10 13:00:44.569) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
+[gz-1] (2026-11-10 13:00:44.580) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
+[gz-1] (2026-11-10 13:00:44.585) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] (2026-11-10 13:00:44.585) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
+[gz-1] (2026-11-10 13:00:44.587) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] VMware: No 3D enabled (0, 成功).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] VMware: No 3D enabled (0, 成功).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] VMware: No 3D enabled (0, 成功).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[INFO] [create-9]: process has finished cleanly [pid 7209]
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] (2026-11-10 13:00:48.978) [info] [Ogre2Heightmap.cc:387] Loading heightmap: scene::Heightmap(65517)
+[gz-1] (2026-11-10 13:00:48.978) [info] [Ogre2Heightmap.cc:390] Heightmap loaded. Process took 0 ms.
+[gz-1] (2026-11-10 13:00:49.006) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<data-string>:L164]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<data-string>:L251]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<data-string>:L467]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] (2026-11-10 13:00:49.490) [info] [CameraTracking.cc:204] [GUI] Move to service on [/gui/move_to]
+[gz-1] (2026-11-10 13:00:49.492) [info] [CameraTracking.cc:211] [GUI] Tracking topic on [/gui/track]
+[gz-1] (2026-11-10 13:00:49.494) [info] [CameraTracking.cc:218] [GUI] Tracking status topic on [/gui/currently_tracked]
+[gz-1] (2026-11-10 13:00:49.495) [info] [CameraTracking.cc:226] [GUI] Move to pose service on [/gui/move_to/pose]
+[gz-1] (2026-11-10 13:00:49.497) [info] [CameraTracking.cc:233] [GUI] Camera pose topic advertised on [/gui/camera/pose]
+[gz-1] (2026-11-10 13:00:49.664) [info] [Ogre2Heightmap.cc:387] [GUI] Loading heightmap: scene::Heightmap(65511)
+[gz-1] (2026-11-10 13:00:49.664) [info] [Ogre2Heightmap.cc:390] [GUI] Heightmap loaded. Process took 0 ms.
+[a3d_node-6] [INFO] [1794286859.261459314] [a3d_node]: #20 h[min=0.00 max=0.98 mean=0.32] theta=+0.0deg vR=0.98 cells=31/120 proc=284.6ms dist=21.8 state=NAVIGATE best=0 map=3300 icp=nan
+[a3d_node-6] [INFO] [1794286866.043641177] [a3d_node]: #40 h[min=0.00 max=0.97 mean=0.68] theta=+0.0deg vR=0.97 cells=70/120 proc=259.7ms dist=21.4 state=NAVIGATE best=0 map=7286 icp=nan
+[a3d_node-6] [INFO] [1794286874.326982209] [a3d_node]: #60 h[min=0.00 max=0.98 mean=0.76] theta=+0.0deg vR=0.95 cells=89/120 proc=497.4ms dist=20.9 state=NAVIGATE best=0 map=9379 icp=nan
+[a3d_node-6] [INFO] [1794286884.774684462] [a3d_node]: #80 h[min=0.00 max=0.93 mean=0.72] theta=+0.0deg vR=0.93 cells=93/120 proc=495.8ms dist=20.7 state=NAVIGATE best=0 map=10502 icp=nan
+[a3d_node-6] [INFO] [1794286894.072682482] [a3d_node]: #100 h[min=0.00 max=0.94 mean=0.68] theta=+0.0deg vR=0.90 cells=91/120 proc=379.9ms dist=20.4 state=NAVIGATE best=0 map=11010 icp=nan
+[a3d_node-6] [INFO] [1794286900.230281761] [a3d_node]: #120 h[min=0.00 max=0.92 mean=0.68] theta=+15.0deg vR=0.88 cells=90/120 proc=300.0ms dist=20.0 state=NAVIGATE best=1 map=11283 icp=nan
+[a3d_node-6] [INFO] [1794286906.571899179] [a3d_node]: #140 h[min=0.00 max=0.90 mean=0.64] theta=+0.0deg vR=0.86 cells=102/120 proc=261.9ms dist=19.6 state=NAVIGATE best=0 map=11870 icp=nan
+[a3d_node-6] [INFO] [1794286914.745489873] [a3d_node]: #160 h[min=0.00 max=0.94 mean=0.63] theta=+0.0deg vR=0.84 cells=107/120 proc=380.8ms dist=19.2 state=NAVIGATE best=0 map=12213 icp=nan
+[a3d_node-6] [INFO] [1794286923.557788995] [a3d_node]: #180 h[min=0.14 max=0.94 mean=0.72] theta=+0.0deg vR=0.82 cells=109/120 proc=375.3ms dist=18.8 state=NAVIGATE best=0 map=12591 icp=nan
+[a3d_node-6] [INFO] [1794286932.303892662] [a3d_node]: #200 h[min=0.07 max=0.94 mean=0.62] theta=+0.0deg vR=0.80 cells=110/120 proc=379.0ms dist=18.4 state=NAVIGATE best=0 map=13268 icp=nan
+[a3d_node-6] [INFO] [1794286940.797756498] [a3d_node]: #220 h[min=0.06 max=0.92 mean=0.62] theta=+0.0deg vR=0.85 cells=112/120 proc=317.0ms dist=18.2 state=NAVIGATE best=0 map=14115 icp=nan
+[a3d_node-6] [INFO] [1794286950.165313681] [a3d_node]: #240 h[min=0.02 max=0.94 mean=0.60] theta=+0.0deg vR=0.71 cells=113/120 proc=267.2ms dist=18.0 state=NAVIGATE best=0 map=14878 icp=nan
+[a3d_node-6] [INFO] [1794286958.922960293] [a3d_node]: #260 h[min=0.01 max=0.93 mean=0.61] theta=+15.0deg vR=0.73 cells=114/120 proc=238.3ms dist=17.7 state=NAVIGATE best=1 map=14325 icp=nan
+[a3d_node-6] [INFO] [1794286968.996839088] [a3d_node]: #280 h[min=0.01 max=0.93 mean=0.60] theta=+0.0deg vR=0.75 cells=110/120 proc=503.9ms dist=17.6 state=NAVIGATE best=0 map=14083 icp=nan
+[a3d_node-6] [INFO] [1794286978.868957746] [a3d_node]: #300 h[min=0.02 max=0.94 mean=0.63] theta=+0.0deg vR=0.85 cells=113/120 proc=397.4ms dist=17.4 state=NAVIGATE best=0 map=13628 icp=nan
+[a3d_node-6] [INFO] [1794286988.273919870] [a3d_node]: #320 h[min=0.00 max=0.92 mean=0.57] theta=+0.0deg vR=0.91 cells=112/120 proc=280.3ms dist=17.2 state=NAVIGATE best=0 map=13218 icp=nan
+[a3d_node-6] [INFO] [1794286994.108496355] [a3d_node]: #340 h[min=0.00 max=0.94 mean=0.55] theta=+0.0deg vR=0.88 cells=106/120 proc=407.0ms dist=16.9 state=NAVIGATE best=0 map=13074 icp=nan
+[a3d_node-6] [INFO] [1794287001.933233846] [a3d_node]: #360 h[min=0.00 max=0.94 mean=0.60] theta=+15.0deg vR=0.82 cells=107/120 proc=311.2ms dist=16.5 state=NAVIGATE best=1 map=14109 icp=nan
+[a3d_node-6] [INFO] [1794287010.688521154] [a3d_node]: #380 h[min=0.00 max=0.92 mean=0.59] theta=+0.0deg vR=0.92 cells=109/120 proc=413.8ms dist=16.2 state=NAVIGATE best=0 map=14609 icp=nan
+[a3d_node-6] [INFO] [1794287023.164774801] [a3d_node]: #400 h[min=0.00 max=0.95 mean=0.59] theta=+0.0deg vR=0.88 cells=108/120 proc=544.8ms dist=16.1 state=NAVIGATE best=0 map=14896 icp=nan
+[a3d_node-6] [INFO] [1794287035.410669766] [a3d_node]: #420 h[min=0.00 max=0.94 mean=0.65] theta=+0.0deg vR=0.89 cells=107/120 proc=440.0ms dist=15.9 state=NAVIGATE best=0 map=14463 icp=nan
+[a3d_node-6] [INFO] [1794287048.308748801] [a3d_node]: #440 h[min=0.00 max=0.97 mean=0.69] theta=+15.0deg vR=0.86 cells=108/120 proc=500.8ms dist=15.9 state=NAVIGATE best=1 map=13653 icp=nan
+[a3d_node-6] [INFO] [1794287057.386771118] [a3d_node]: #460 h[min=0.00 max=0.94 mean=0.71] theta=+0.0deg vR=0.78 cells=109/120 proc=431.1ms dist=15.7 state=NAVIGATE best=0 map=12788 icp=nan
+[a3d_node-6] [INFO] [1794287066.918152123] [a3d_node]: #480 h[min=0.00 max=0.93 mean=0.71] theta=+15.0deg vR=0.92 cells=105/120 proc=677.2ms dist=15.5 state=NAVIGATE best=1 map=12373 icp=nan
+[a3d_node-6] [INFO] [1794287077.059473598] [a3d_node]: #500 h[min=0.00 max=0.90 mean=0.64] theta=+0.0deg vR=0.79 cells=102/120 proc=463.0ms dist=15.3 state=NAVIGATE best=0 map=13042 icp=nan
+[a3d_node-6] [INFO] [1794287086.261582133] [a3d_node]: #520 h[min=0.00 max=0.89 mean=0.67] theta=+0.0deg vR=0.77 cells=106/120 proc=476.4ms dist=15.1 state=NAVIGATE best=0 map=13105 icp=nan
+[a3d_node-6] [INFO] [1794287095.497500436] [a3d_node]: #540 h[min=0.00 max=0.90 mean=0.69] theta=+0.0deg vR=0.77 cells=106/120 proc=506.3ms dist=15.0 state=NAVIGATE best=0 map=12453 icp=nan
+[a3d_node-6] [INFO] [1794287107.463699228] [a3d_node]: #560 h[min=0.00 max=0.93 mean=0.70] theta=+345.0deg vR=0.93 cells=99/120 proc=552.5ms dist=14.8 state=NAVIGATE best=23 map=11280 icp=nan
+[a3d_node-6] [INFO] [1794287115.307260201] [a3d_node]: #580 h[min=0.00 max=0.94 mean=0.74] theta=+0.0deg vR=0.94 cells=98/120 proc=165.6ms dist=14.4 state=NAVIGATE best=0 map=11112 icp=nan
+[a3d_node-6] [INFO] [1794287124.826424206] [a3d_node]: #600 h[min=0.00 max=0.97 mean=0.72] theta=+0.0deg vR=0.97 cells=91/120 proc=254.9ms dist=14.2 state=NAVIGATE best=0 map=10315 icp=nan
+[a3d_node-6] [INFO] [1794287133.477321837] [a3d_node]: #620 h[min=0.00 max=0.98 mean=0.72] theta=+0.0deg vR=0.96 cells=88/120 proc=447.3ms dist=13.9 state=NAVIGATE best=0 map=10759 icp=nan
+[a3d_node-6] [INFO] [1794287144.062069101] [a3d_node]: #640 h[min=0.00 max=0.97 mean=0.74] theta=+0.0deg vR=0.95 cells=88/120 proc=364.7ms dist=13.8 state=NAVIGATE best=0 map=10827 icp=nan
+[a3d_node-6] [INFO] [1794287152.472942142] [a3d_node]: #660 h[min=0.00 max=0.99 mean=0.78] theta=+0.0deg vR=0.96 cells=94/120 proc=326.5ms dist=13.5 state=NAVIGATE best=0 map=11213 icp=nan
+[a3d_node-6] [INFO] [1794287160.884712124] [a3d_node]: #680 h[min=0.00 max=0.97 mean=0.81] theta=+0.0deg vR=0.96 cells=104/120 proc=313.5ms dist=13.1 state=NAVIGATE best=0 map=11584 icp=nan
+[a3d_node-6] [INFO] [1794287168.223105594] [a3d_node]: #700 h[min=0.00 max=0.97 mean=0.82] theta=+0.0deg vR=0.96 cells=102/120 proc=446.6ms dist=12.7 state=NAVIGATE best=0 map=11551 icp=nan
+[a3d_node-6] [INFO] [1794287176.454160401] [a3d_node]: #720 h[min=0.00 max=0.97 mean=0.83] theta=+0.0deg vR=0.96 cells=104/120 proc=399.4ms dist=12.4 state=NAVIGATE best=0 map=11900 icp=nan
+[a3d_node-6] [INFO] [1794287186.217132286] [a3d_node]: #740 h[min=0.00 max=0.98 mean=0.87] theta=+0.0deg vR=0.96 cells=105/120 proc=400.1ms dist=12.1 state=NAVIGATE best=0 map=12077 icp=nan
+[a3d_node-6] [INFO] [1794287194.854380035] [a3d_node]: #760 h[min=0.00 max=0.97 mean=0.89] theta=+0.0deg vR=0.96 cells=105/120 proc=544.5ms dist=11.9 state=NAVIGATE best=0 map=11901 icp=nan
+[a3d_node-6] [INFO] [1794287204.964561941] [a3d_node]: #780 h[min=0.00 max=0.97 mean=0.81] theta=+0.0deg vR=0.96 cells=103/120 proc=224.4ms dist=11.7 state=NAVIGATE best=0 map=10853 icp=nan
+[a3d_node-6] [INFO] [1794287213.719300102] [a3d_node]: #800 h[min=0.00 max=0.98 mean=0.81] theta=+0.0deg vR=0.96 cells=103/120 proc=400.8ms dist=11.4 state=NAVIGATE best=0 map=10790 icp=nan
+[a3d_node-6] [INFO] [1794287222.738285845] [a3d_node]: #820 h[min=0.00 max=0.98 mean=0.86] theta=+0.0deg vR=0.96 cells=105/120 proc=339.2ms dist=11.0 state=NAVIGATE best=0 map=10675 icp=nan
+[a3d_node-6] [INFO] [1794287231.428996228] [a3d_node]: #840 h[min=0.00 max=0.97 mean=0.90] theta=+0.0deg vR=0.96 cells=105/120 proc=461.4ms dist=10.8 state=NAVIGATE best=0 map=10877 icp=nan
+[a3d_node-6] [INFO] [1794287240.780004435] [a3d_node]: #860 h[min=0.89 max=0.98 mean=0.94] theta=+0.0deg vR=0.95 cells=107/120 proc=421.4ms dist=10.5 state=NAVIGATE best=0 map=10715 icp=nan
+[a3d_node-6] [INFO] [1794287250.274338136] [a3d_node]: #880 h[min=0.00 max=0.98 mean=0.82] theta=+0.0deg vR=0.97 cells=104/120 proc=455.2ms dist=10.3 state=NAVIGATE best=0 map=10304 icp=nan
+[a3d_node-6] [INFO] [1794287260.800776586] [a3d_node]: #900 h[min=0.00 max=0.97 mean=0.82] theta=+0.0deg vR=0.97 cells=104/120 proc=575.5ms dist=10.0 state=NAVIGATE best=0 map=9938 icp=nan
+[a3d_node-6] [INFO] [1794287272.727706732] [a3d_node]: #920 h[min=0.00 max=0.97 mean=0.83] theta=+0.0deg vR=0.96 cells=99/120 proc=381.3ms dist=9.8 state=NAVIGATE best=0 map=9501 icp=nan
+[a3d_node-6] [INFO] [1794287282.230945744] [a3d_node]: #940 h[min=0.00 max=0.98 mean=0.82] theta=+0.0deg vR=0.95 cells=104/120 proc=503.0ms dist=9.6 state=NAVIGATE best=0 map=9880 icp=nan
+[a3d_node-6] [INFO] [1794287291.437337155] [a3d_node]: #960 h[min=0.00 max=0.97 mean=0.82] theta=+0.0deg vR=0.92 cells=101/120 proc=428.2ms dist=9.5 state=NAVIGATE best=0 map=9476 icp=nan
+[a3d_node-6] [INFO] [1794287299.928457883] [a3d_node]: #980 h[min=0.00 max=0.98 mean=0.83] theta=+0.0deg vR=0.95 cells=103/120 proc=529.3ms dist=9.0 state=NAVIGATE best=0 map=9631 icp=nan
+[a3d_node-6] [INFO] [1794287308.525301317] [a3d_node]: #1000 h[min=0.00 max=0.97 mean=0.83] theta=+0.0deg vR=0.95 cells=103/120 proc=486.7ms dist=8.7 state=NAVIGATE best=0 map=9643 icp=nan
+[a3d_node-6] [INFO] [1794287316.388682175] [a3d_node]: #1020 h[min=0.00 max=0.98 mean=0.83] theta=+0.0deg vR=0.96 cells=103/120 proc=325.0ms dist=8.3 state=NAVIGATE best=0 map=9865 icp=nan
+[a3d_node-6] [INFO] [1794287324.547506577] [a3d_node]: #1040 h[min=0.00 max=0.98 mean=0.82] theta=+0.0deg vR=0.96 cells=103/120 proc=307.9ms dist=7.9 state=NAVIGATE best=0 map=10203 icp=nan
+[a3d_node-6] [INFO] [1794287332.862344552] [a3d_node]: #1060 h[min=0.00 max=0.97 mean=0.90] theta=+0.0deg vR=0.96 cells=105/120 proc=498.0ms dist=7.5 state=NAVIGATE best=0 map=10571 icp=nan
+[a3d_node-6] [INFO] [1794287339.481947014] [a3d_node]: #1080 h[min=0.91 max=0.97 mean=0.95] theta=+0.0deg vR=0.97 cells=106/120 proc=254.4ms dist=7.1 state=NAVIGATE best=0 map=10859 icp=nan
+[a3d_node-6] [INFO] [1794287348.457582763] [a3d_node]: #1100 h[min=0.89 max=0.98 mean=0.94] theta=+0.0deg vR=0.96 cells=108/120 proc=364.5ms dist=6.8 state=NAVIGATE best=0 map=11089 icp=nan
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+[INFO] [lower_bridge-8]: sending signal 'SIGINT' to process[lower_bridge-8]
+[INFO] [lower_emulator-7]: sending signal 'SIGINT' to process[lower_emulator-7]
+[INFO] [a3d_node-6]: sending signal 'SIGINT' to process[a3d_node-6]
+[INFO] [odom_tf.py-5]: sending signal 'SIGINT' to process[odom_tf.py-5]
+[INFO] [livox_clean-4]: sending signal 'SIGINT' to process[livox_clean-4]
+[INFO] [parameter_bridge-3]: sending signal 'SIGINT' to process[parameter_bridge-3]
+[INFO] [robot_state_publisher-2]: sending signal 'SIGINT' to process[robot_state_publisher-2]
+[INFO] [gz-1]: sending signal 'SIGINT' to process[gz-1]
+[robot_state_publisher-2] [INFO] [1794287350.678514567] [rclcpp]: signal_handler(signum=2)
+[livox_clean-4] [INFO] [1794287350.680375540] [rclcpp]: signal_handler(signum=2)
+[parameter_bridge-3] [INFO] [1794287350.681497329] [rclcpp]: signal_handler(signum=2)
+[lower_bridge-8] [ERROR] [1794287351.284674901] [lower_bridge]: send failed: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[lower_bridge-8] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[livox_clean-4] [INFO] [1794287352.307902570] [rclcpp]: signal_handler(signum=2)
+[robot_state_publisher-2] [INFO] [1794287352.364585016] [rclcpp]: signal_handler(signum=2)
+[a3d_node-6] Traceback (most recent call last):
+[a3d_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_node", line 6, in <module>
+[a3d_node-6]     main()
+[a3d_node-6]     ~~~~^^
+[a3d_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 709, in main
+[a3d_node-6]     node.destroy_node()
+[a3d_node-6]     ~~~~~~~~~~~~~~~~~^^
+[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2708, in destroy_node
+[a3d_node-6]     self.destroy_service(self._services[0])
+[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2642, in destroy_service
+[a3d_node-6]     service.destroy()
+[a3d_node-6]     ~~~~~~~~~~~~~~~^^
+[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/service.py", line 129, in destroy
+[a3d_node-6]     self._destroy()
+[a3d_node-6]     ~~~~~~~~~~~~~^^
+[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/service.py", line 132, in _destroy
+[a3d_node-6]     self.handle.destroy_when_not_in_use()
+[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+[a3d_node-6] KeyboardInterrupt
+[lower_bridge-8] Traceback (most recent call last):
+[INFO] [livox_clean-4]: process has finished cleanly [pid 6951]
+[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge", line 6, in <module>
+[lower_bridge-8]     main()
+[lower_bridge-8]     ~~~~^^
+[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 429, in main
+[lower_bridge-8]     node.destroy_node()
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 418, in destroy_node
+[lower_bridge-8]     return super().destroy_node()
+[lower_bridge-8]            ~~~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2704, in destroy_node
+[lower_bridge-8]     self.destroy_subscription(self._subscriptions[0])
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2620, in destroy_subscription
+[lower_bridge-8]     subscription.destroy()
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 160, in destroy
+[lower_bridge-8]     self._destroy()
+[lower_bridge-8]     ~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 345, in _destroy
+[lower_bridge-8]     super()._destroy()
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 163, in _destroy
+[lower_bridge-8]     self.handle.destroy_when_not_in_use()
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-8] KeyboardInterrupt
+[lower_emulator-7] Traceback (most recent call last):
+[lower_emulator-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator", line 6, in <module>
+[lower_emulator-7]     main()
+[lower_emulator-7]     ~~~~^^
+[lower_emulator-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_emulator.py", line 281, in main
+[lower_emulator-7]     node.destroy_node()
+[lower_emulator-7]     ~~~~~~~~~~~~~~~~~^^
+[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2713, in destroy_node
+[lower_emulator-7]     super().destroy_node()
+[lower_emulator-7]     ~~~~~~~~~~~~~~~~~~~~^^
+[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2054, in destroy_node
+[lower_emulator-7]     self.handle.destroy_when_not_in_use()
+[lower_emulator-7]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+[lower_emulator-7] KeyboardInterrupt
+[odom_tf.py-5] Traceback (most recent call last):
+[odom_tf.py-5]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py", line 68, in <module>
+[odom_tf.py-5]     main()
+[odom_tf.py-5]     ~~~~^^
+[odom_tf.py-5]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py", line 63, in main
+[odom_tf.py-5]     node.destroy_node()
+[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~^^
+[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2713, in destroy_node
+[odom_tf.py-5]     super().destroy_node()
+[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~~~~^^
+[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2054, in destroy_node
+[odom_tf.py-5]     self.handle.destroy_when_not_in_use()
+[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
+[odom_tf.py-5] KeyboardInterrupt
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 6949]

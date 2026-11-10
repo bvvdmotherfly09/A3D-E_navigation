@@ -23,6 +23,9 @@ def main():
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--only', default=None)
     ap.add_argument('--gui', action='store_true', help='use a window (workaround for EGL)')
+    ap.add_argument('--force', action='store_true', help='re-run even if a CSV exists')
+    ap.add_argument('--wall-scale', type=float, default=1.0,
+                    help='multiply task timeout when the GUI runs slower than real time')
     args = ap.parse_args()
     spec = json.loads((HERE / 'tasks.json').read_text())
     for task in spec['tasks']:
@@ -32,7 +35,7 @@ def main():
             out = HERE / 'data' / task['id']
             out.mkdir(parents=True, exist_ok=True)
             csv = out / f'{algo}.csv'
-            if csv.exists() and csv.stat().st_size > 100:
+            if csv.exists() and csv.stat().st_size > 100 and not args.force:
                 print(f'skip existing {csv}')
                 continue
             log = out / f'{algo}.log'
@@ -66,7 +69,7 @@ def main():
                 p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT,
                                      start_new_session=True)
                 try:
-                    time.sleep(task['timeout_s'])
+                    time.sleep(task['timeout_s'] * args.wall_scale)
                 finally:
                     try:
                         os.killpg(os.getpgid(p.pid), signal.SIGINT)

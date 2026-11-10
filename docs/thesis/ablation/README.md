@@ -51,6 +51,13 @@ python3 docs/thesis/ablation/make_path3d.py
 
 ## 4. 当前执行状态（重要）
 
+**已产生的数据（2026-11-10）**：
+
+- `data/course_22/a3d.csv`：221.3 s，最终 15.24 m / 目标 22 m，**未到达**（GUI 慢速+
+  路径门控）；仅此一条有效基线；
+- A3D-E `course_22` 启动后卡在 `create` 请求 world names，未产生数据；
+- `concave_26/32` 尚未执行。
+
 本轮在准备批量运行时，Gazebo/Ogre2 的 headless EGL 初始化失败：
 
 ```
@@ -59,8 +66,8 @@ OpenGL 3.3 is not supported
 ```
 
 软件渲染可用但 GPU 雷达点云退化为极稀疏（h≈0、A3D 停住），不能用于有效消融。
-因此 **8×2 路径数据尚未生成**；场景、任务、runner、3D 渲染脚本已就绪，恢复
-Gazebo 图形环境后可直接执行。不要把本目录的空 `data/` 当作实验结果。
+因此 **8×2 路径数据只完成了 course_22 的 A3D 一条（且未完赛）**；场景、任务、runner、
+3D 渲染脚本已就绪，恢复稳定 Gazebo 后可用 `--force` 重跑。不要把部分 CSV 当作完整消融。
 
 ## 5. 消融对照
 

@@ -32,6 +32,7 @@ class EscapeParams:
     d1_v_ratio: float = 0.05
     d1_time: float = 3.0
     # D2 position stagnation
+    d2_enabled: bool = False
     d2_window: float = 10.0
     d2_displacement: float = 0.5
     # D3 heading oscillation
@@ -190,15 +191,17 @@ class A3DEscape:
         else:
             self.d1_since = None
 
-        # D2: position stagnation in a sliding window
-        self.pose_hist.append((now, x, y))
-        while self.pose_hist and now - self.pose_hist[0][0] > self.p.d2_window:
-            self.pose_hist.popleft()
-        if self.pose_hist and now - self.pose_hist[0][0] >= self.p.d2_window * 0.9:
-            dx = x - self.pose_hist[0][1]
-            dy = y - self.pose_hist[0][2]
-            if math.hypot(dx, dy) < self.p.d2_displacement:
-                return 'D2'
+        # D2: position stagnation in a sliding window (off by default in the
+        # slow Gazebo/GUI path; enable for a real chassis with current feedback)
+        if self.p.d2_enabled:
+            self.pose_hist.append((now, x, y))
+            while self.pose_hist and now - self.pose_hist[0][0] > self.p.d2_window:
+                self.pose_hist.popleft()
+            if self.pose_hist and now - self.pose_hist[0][0] >= self.p.d2_window * 0.9:
+                dx = x - self.pose_hist[0][1]
+                dy = y - self.pose_hist[0][2]
+                if math.hypot(dx, dy) < self.p.d2_displacement:
+                    return 'D2'
 
         # D3: heading oscillation (adjacent selected path flips > 90 deg)
         self.theta_hist.append((now, float(result.theta)))
