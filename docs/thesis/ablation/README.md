@@ -1,78 +1,97 @@
-# 五地形 / 多任务 A3D-E 消融
+# concave 内凹陷阱：A3D / A3D-E 单组对照
 
-## 1. 第五个地形：内凹陷阱
+> 任务太多，先只跑 **concave_26** 一组。A3D 配置严格对齐 `7f0dfff`：
+> N=24、r_max=6 m、sigmoid λ、flatness 0.93、DBSCAN、20 Hz、direct V、v_max=0.28。
+> 仿真使用 `headless:=true`（server-only，无 Gazebo GUI）。
 
-`heightmap_concave.png` 由以下 Gaussian 脊线叠加生成（4 m 高，160 m 见方）：
+## 1. 地形
 
-- 背墙：x=18，y=-5/0/5，H=1.6/1.8/1.6，σ=1.8 m；
-- 两侧墙：x=12..16，y=±5，H=1.4–1.5，σ=1.6 m；
-- 开口朝向出生点（x=12），目标在背墙外（x=26/32）；
-- (70,70) 远峰 H=3.0，仅用于 Gazebo heightmap 碰撞稳定，不在导航区。
+`a3d_concave.sdf` / `heightmap_concave.png`：粗糙基底 + U 形脊线（开口朝向出生点，
+背墙 x=18，两侧 y=±5）；出生高度 2.5 m，目标 (26,0)/(32,0)。
 
-世界：`src/ugv_gazebo/worlds/a3d_concave.sdf`。
+![terrain](figures/terrain_concave.png)
 
-![concave terrain](figures/terrain_concave.png)
+## 2. 结果（concave_26）
 
-## 2. 任务
+| 指标 | A3D | A3D-E |
+| --- | ---: | ---: |
+| 路径长度 | 25.9 m | 25.81 m |
+| 仿真时间 | 286.6 s | 391.9 s |
+| 终点误差 | **0.52 m** | **0.55 m** |
+| ≤0.5 m | 否（差 0.02 m） | 否（差 0.05 m） |
+| ESCAPE / ABORT | — | **2358 / 1712 tick** |
+| 控制/算法 | 20 Hz, 直接 V | 20 Hz, 直接 V |
 
-`tasks.json` 共 **8 个任务 × 2 算法**：
+两条路径几乎重合；A3D-E 实际触发了 ESCAPE（2358 tick）并最终进入 ABORT（1712 tick），
+但终点仍接近 A3D。本组**不能证明逃逸增益**，只能作为 A3D-E 状态机和
+“不破坏基线”的对照；A3D-E 更慢且中段反复 STALLED。
 
-| 任务 | 地形 | 目标 | 跨度 | 说明 |
-| --- | --- | ---: | --- | --- |
-| course_22 | a3d_course | 22 m | 基准 | 主场景 |
-| course_32 | a3d_course | 32 m | **长** | 第一个 SDF 长距 |
-| course_42 | a3d_course | 42 m | **长** | 第一个 SDF 长距 |
-| rolling_26 | rolling | 26 m | 基准 | 起伏 |
-| valley_32 | valley | 32 m | 基准 | 走廊 |
-| slalom_28 | slalom | 28 m | 基准 | 交替丘 |
-| concave_26 | concave | 26 m | 基准 | 内凹陷阱 |
-| concave_32 | concave | 32 m | **长** | 内凹陷阱长距 |
+## 3. 可视化
 
-A3D-E 默认 `escape_selector=sa`；A3D 使用独立 `a3d_demo`。所有任务：
-`control_mode=direct`、`v_max=0.28`、`startup_spin=false`、`spawn_z=0.65`。
+### 路径 3D
 
-## 3. 运行
+| A3D | A3D-E |
+| --- | --- |
+| ![a3d 3d](figures/path3d_concave_26_a3d.png) | ![a3de 3d](figures/path3d_concave_26_a3de.png) |
+
+### 轨迹 + 速度 + TFSH
+
+| A3D | A3D-E |
+| --- | --- |
+| ![a3d traj](figures/trajectory_concave_26_a3d.png) | ![a3de traj](figures/trajectory_concave_26_a3de.png) |
+
+### 中途极坐标 TFSF / λ
+
+| A3D | A3D-E |
+| --- | --- |
+| ![a3d polar](figures/polar_concave_26_a3d.png) | ![a3de polar](figures/polar_concave_26_a3de.png) |
+
+### 中途 CELL 吸引力
+
+| A3D | A3D-E |
+| --- | --- |
+| ![a3d cell](figures/cell_concave_26_a3d.png) | ![a3de cell](figures/cell_concave_26_a3de.png) |
+
+### 中途点云 SSLAM
+
+| A3D | A3D-E |
+| --- | --- |
+| ![a3d slam](figures/slam_concave_26_a3d.png) | ![a3de slam](figures/slam_concave_26_a3de.png) |
+
+## 4. 数据
+
+```
+data/concave_26/
+├── a3d.csv / a3d.log
+├── a3de.csv / a3de.log
+├── escape.csv                 # A3D-E 状态（ESCAPE 2358, ABORT 1712 tick）
+└── debug/a3d,snapshot_00..03.pkl
+    debug/a3de,snapshot_00..03.pkl
+```
+
+- `a3d.csv` 5258 行、`a3de.csv` 7575 行；A3D-E `escape.csv` 中
+  `ESCAPE=2358`、`ABORT=1712` tick；
+- 中途图取 `snapshot_01.pkl`；
+- 3D 图由 `make_path3d.py` 生成；极坐标由 `plot_a3d_debug`；CELL/SLAM 由
+  `make_concave_vis.py` 生成。
+
+## 5. 复现
 
 ```bash
 source install/setup.bash
-python3 docs/thesis/ablation/run_ablation.py --dry-run
-python3 docs/thesis/ablation/run_ablation.py
-# 只跑一个任务
-python3 docs/thesis/ablation/run_ablation.py --only course_22
-```
-
-数据：`data/<task>/<a3d|a3de>.csv` + `.log` + `escape.csv`。
-3D 路径图：
-
-```bash
+python3 docs/thesis/ablation/run_ablation.py --only concave_26 --force
 python3 docs/thesis/ablation/make_path3d.py
-# -> figures/path3d_<task>_<algo>.png
+# 极坐标
+ros2 run a3d_nav plot_a3d_debug \
+  --snapshot docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_01.pkl \
+  --out-prefix docs/thesis/ablation/figures/polar_concave_26_a3d --which tfsf
+# CELL/SLAM
+python3 docs/thesis/ablation/make_concave_vis.py
 ```
 
-## 4. 当前执行状态（重要）
+## 6. 结论与下一步
 
-**headless 修正（2026-11-10）**：
-
-`sim.launch.py` 的 `headless:=true` 不再附加 `--headless-rendering`，只使用
-`gz sim -s`（server-only，无 Gazebo GUI）。此前 `--headless-rendering` 走 EGL，
-在本机报 `OpenGL 3.3 is not supported`；去掉后 server 通过现有 X/GLX 创建离屏
-传感器上下文，course 30 s 探针已正常输出 A3D 数据（proc 25–39 ms）。
-
-`--gui` 仅作为旧路径保留，默认应使用 `headless:=true`；不要并行启动多个 Gazebo。
-
-**已产生的数据（2026-11-10）**：
-
-- `data/course_22/a3d.csv`：221.3 s，最终 15.24 m / 目标 22 m，**未到达**（早期 GUI
-  慢速 + 路径门控）；仅此一条有效基线；
-- A3D-E `course_22` 和 `concave_26/32` 尚未在 headless 下重跑；
-- 不要把这一个部分 CSV 当作完整消融。
-
-**concave 探针**：headless 可启动，但 concave 初始 `map≈1177`、`h≈0`、A3D 停住；
-这是第五地形/生成位置的独立问题，留到下一步定位，不是 headless 启动问题。
-
-## 5. 消融对照
-
-- `a3d`：`a3d_demo.launch.py`；
-- `a3d_e`：`a3d_e_demo.launch.py escape_selector=sa`；
-- 可追加 `greedy/random/off` 作为 E2 的二、三、四组基线；`off` 与 A3D 等价但
-  仍走 A3D-E 节点代码路径，正式结果建议用独立 A3D launch。
+- 该 concave U 形路径 A3D 本身可以通过，A3D-E 未触发，不能作为逃逸有效性实验；
+- 下一组应选**更窄的 U 形开口/更高背墙**或把目标放在凹腔内部，使 A3D 真正进入
+  D1/D4 局部极小，再比较 A3D-E 的 ESCAPE/路径长度；
+- 本轮只保留 concave_26 数据；course/其他地形不再混入这组对照。

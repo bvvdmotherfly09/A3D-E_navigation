@@ -60,6 +60,6 @@ def render(csv_path: Path, task: dict) -> Path:
 
 for csv_path in sorted((HERE / 'data').glob('*/*.csv')):
     task = tasks.get(csv_path.parent.name)
-    if not task or csv_path.stat().st_size < 100:
+    if not task or csv_path.stat().st_size < 100 or csv_path.name in ('escape.csv',):
         continue
     print(render(csv_path, task))

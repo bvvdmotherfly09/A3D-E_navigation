@@ -655,25 +655,17 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 
 ---
 
-## 21. 第五个内凹陷阱与五地形消融
+## 21. concave 单组 A3D/A3D-E 对照
 
-新增 `a3d_concave.sdf` / `heightmap_concave.png`：U 形脊线，开口朝向出生点、
-背墙在 x=18，目标在墙外 26/32 m。
+已在 `a3d_concave.sdf` 上跑 **concave_26** 一组：
 
-第一个 SDF（`a3d_course.sdf`）新增 **22 / 32 / 42 m** 三个跨度任务；五个地形共
-**8 个任务 × A3D / A3D-E = 16 条路径**。任务清单、runner、3D 路径渲染：
+| 指标 | A3D | A3D-E |
+| --- | ---: | ---: |
+| 路径 | 25.9 m | 25.81 m |
+| 时间 | 278.7 s | 384.2 s |
+| 终点误差 | 0.52 m | 0.55 m |
+| ESCAPE/ABORT | — | 2358/1712 tick |
 
-- [docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)
-- [tasks.json](docs/thesis/ablation/tasks.json)
-- [run_ablation.py](docs/thesis/ablation/run_ablation.py)
-- [make_path3d.py](docs/thesis/ablation/make_path3d.py)
-
-```bash
-python3 docs/thesis/ablation/run_ablation.py --dry-run
-python3 docs/thesis/ablation/run_ablation.py
-python3 docs/thesis/ablation/make_path3d.py
-```
-
-`headless:=true` 已修正为 `gz sim -s`（server-only，不再使用失败的
-`--headless-rendering`/EGL）；course 30 s 探针已正常输出 A3D 数据。当前只有
-`course_22` 的 A3D 部分数据，其余任务需用 `run_ablation.py --force` 顺序重跑。
+A3D 配置对齐 `7f0dfff`；两条路径几乎重合，A3D-E 触发了 ESCAPE 但最终 ABORT，
+本组不能作为逃逸增益证明。3D 路径、中途极坐标/CELL/SLAM 和数据见
+**[docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)**。

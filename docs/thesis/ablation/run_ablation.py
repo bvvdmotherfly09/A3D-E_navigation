@@ -45,9 +45,11 @@ def main():
                     'headless:=false' if args.gui else 'headless:=true', 'rviz:=false',
                     f"world:={task['world']}",
                     f"goal_x:={task['goal'][0]}", f"goal_y:={task['goal'][1]}",
-                    'v_max:=0.28', 'spawn_z:=0.65', 'drive_mode:=angle',
+                    'v_max:=0.28', f"spawn_z:={task.get('spawn_z', 0.65)}", 'drive_mode:=angle',
                     'control_mode:=direct', 'startup_spin:=false',
                     'startup_spin_deg:=0.0',
+                    f'debug_dir:={out / "debug" / algo}',
+                    'dump_every:=600', 'dump_max:=3',
                     f'log_csv:={csv}',
                 ]
             else:
@@ -56,18 +58,24 @@ def main():
                     'headless:=false' if args.gui else 'headless:=true', 'rviz:=false',
                     f"world:={task['world']}",
                     f"goal_x:={task['goal'][0]}", f"goal_y:={task['goal'][1]}",
-                    'v_max:=0.28', 'spawn_z:=0.65', 'drive_mode:=angle',
+                    'v_max:=0.28', f"spawn_z:={task.get('spawn_z', 0.65)}", 'drive_mode:=angle',
                     'control_mode:=direct', 'startup_spin:=false',
                     'startup_spin_deg:=0.0', 'escape_selector:=sa',
                     f'escape_csv:={out / "escape.csv"}',
+                    f'debug_dir:={out / "debug" / algo}',
+                    'dump_every:=600', 'dump_max:=3',
                     f'log_csv:={csv}',
                 ]
             print('RUN', task['id'], algo, ' '.join(cmd))
             if args.dry_run:
                 continue
+            env = os.environ.copy()
+            env['HOME'] = str(HERE / 'ros_home')
+            env['ROS_HOME'] = str(HERE / 'ros_home' / 'ros')
+            (HERE / 'ros_home').mkdir(parents=True, exist_ok=True)
             with open(log, 'w') as f:
                 p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT,
-                                     start_new_session=True)
+                                     start_new_session=True, env=env)
                 try:
                     time.sleep(task['timeout_s'] * args.wall_scale)
                 finally:
