@@ -10,12 +10,46 @@ python3 web_ui.py                # 会打印 http://192.168.1.105:8080/
 # 电脑浏览器（同一 WiFi）打开上面这个地址
 ```
 
-- 单文件、零依赖，页面每秒刷新
-- 同时看 **GNSS**（定位/卫星/经纬度/海拔/速度/天线）和 **下位机底盘**（state/yaw/ready/yawv）
-- 串口没插不影响页面：显示"未连接"，每 5 s 自动重试
-- 参数：`--port 8080`、`--no-gnss`、`--no-chassis`、`--gnss-port`、`--chassis-port`
+- 单文件；串口部分零依赖，雷达部分可选（装了 ROS 2 才有）
+- 一页看三路：
+  - **GNSS**：定位/卫星/经纬度/海拔/速度/天线
+  - **下位机底盘**：state / yaw / ready / yawv
+  - **MID360s 雷达**：点云频率、单帧大小、IMU 频率、消息类型、累计帧、最近一帧
+- 串口没插不影响页面：显示"未连接"，每 5 s 自动重试；ROS 没 source 时雷达卡显示原因
+- 参数：`--port 8080`、`--no-gnss`、`--no-chassis`、`--no-lidar`、`--gnss-port`、`--chassis-port`
 - 数据接口：`GET /data`（JSON，方便别的程序取）
 - 注意：同一串口同时只能被一个进程打开，别和 `gnss_nmea.py` / `slave_uart_test.py` 同时跑
+
+### 雷达前置条件（一次性配置）
+
+雷达走以太网，**必须先给 eth0 配好地址**，否则页面会一直显示"等待话题"：
+
+```bash
+# 本机实测：雷达 IP = 192.168.1.176（不是配置文件里的 .12），主机侧用 192.168.1.5
+# 关键：WiFi(wlan0) 也是 192.168.1.x，所以 eth0 必须用 /32 + 单条主机路由，
+#       否则 192.168.1.x 的流量（含网关、电脑）会被抢到网线上，WiFi 直接断。
+sudo nmcli connection modify "Wired connection 1" \
+  ipv4.method manual ipv4.addresses 192.168.1.5/32 \
+  ipv4.never-default yes ipv4.routes "192.168.1.176/32"
+sudo nmcli connection up "Wired connection 1"
+ping -c 3 192.168.1.176          # 通则说明线缆/地址都对
+
+# 驱动配置里 host_ip 要与 eth0 一致
+#   ~/ws_livox_ros2/install/livox_ros_driver2/share/livox_ros_driver2/config/MID360s_config.json
+#   "host_ip": "192.168.1.5"   "lidar_configs[0].ip": "192.168.1.176"
+```
+
+然后另开一个终端起驱动（`web_ui.py` 只做统计，不参与建图）：
+
+```bash
+source /opt/ros/humble/setup.bash
+source ~/ws_livox_ros2/install/setup.bash
+ros2 launch livox_ros_driver2 msg_MID360s_launch.py
+```
+
+**实现要点**：`web_ui.py` 用 `create_subscription(..., raw=True)` 订阅话题 —— 只收序列化字节做计数，
+不做反序列化。20k 点的 `CustomMsg` 在 Python 里反序列化一次要 ~150 ms，会把 10 Hz 直接拖成 6 Hz；
+`raw=True` 后频率准确（实测点云 10.0 Hz、IMU 200 Hz），CPU 也只占约 30% 单核。
 
 开机自启（用户级，不需要 sudo）：
 

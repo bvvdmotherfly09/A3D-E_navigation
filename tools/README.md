@@ -1,6 +1,6 @@
 # RK3588 上位机集成：下位机串口 + GNSS + Web UI
 
-本目录是本仓库**实机侧**（`Host_Computer` = 上位机）的工具集，在 **RK3588 (Ubuntu 22.04 / lubancat)** 上完成，
+本目录是在 **RK3588 (Ubuntu 22.04 / lubancat)** 上完成的上位机侧集成工作，
 包括：STM32F407 下位机运动控制测试、ATGM336H-5N GNSS 读取、以及浏览器监视界面。
 
 ## 硬件拓扑（实测）
@@ -9,16 +9,17 @@
 |---|---|---|---|---|
 | 运动下位机 STM32F407 | `1a86:55d4` CH9102 | `cdc_acm` | `/dev/ttyACM0` | 115200 8N1，ASCII 行协议 |
 | GNSS ATGM336H-5N | `1a86:7523` CH340 | `ch341` | `/dev/ttyUSB0` | 9600 8N1，NMEA0183 |
-| 开发板自身 | — | — | wlan0 | 192.168.1.105 |
+| MID360s 激光雷达 | 以太网 | — | eth0 | 雷达 `192.168.1.176`，主机 `192.168.1.5/32` |
+| 开发板自身 | — | — | wlan0 | 192.168.1.1xx（DHCP） |
 
-协议文档见 `Slave_Computer` 分支的 `HOST_UART.md`（下位机）与
+协议文档见 `slave_computer_logs/HOST_UART.md`（下位机）与
 `/home/cat/Documents/通信协议&技术参数&模型图纸/`（GNSS 厂商 PDF）。
 
 ## 文件
 
 | 文件 | 说明 |
 |---|---|
-| `web_ui.py` | **简易本地 Web UI**（单文件零依赖）：板子读两路串口，浏览器看页面。推荐入口 |
+| `web_ui.py` | **简易本地 Web UI**（单文件）：GNSS + 底盘 + MID360s 雷达，浏览器看页面。推荐入口 |
 | `slave_uart_test.py` | 下位机运动测试：自动识别串口 + 8 项动作测试（前进/后退/左右转/实时打断/停车） |
 | `gnss_nmea.py` | GNSS NMEA 读取与配置工具（`$PCAS01/02/10` 波特率/更新率/冷启动） |
 | `board_web_client.py` | 进阶：采集并**经 SSH 推送**到电脑（温度/负载/内存/WiFi/卫星趋势） |
@@ -65,6 +66,11 @@ python3 board_web_client.py --mode ssh --ssh-host <电脑IP>
 5. **两个环境坑**（已解决）：
    - `/dev/ttyACM0` 是 `root:dialout 0660`，普通用户不在 `dialout` 组 → `Permission denied`；
    - Ubuntu 的 `brltty` 把 CH340(`1a86:7523`) 当盲文点显器抢走 → `/dev/ttyUSB0` 消失。
+
+## 实测状态（2026-11-08 / 11-10）
+
+- 雷达：`/livox/lidar` 10.0 Hz（`livox_ros_driver2/CustomMsg`，约 400 KB/帧）、`/livox/imu` 200 Hz
+- 三路同屏：浏览器实测「定位/卫星、state/yaw、点云 10.0 Hz + IMU 200 Hz」均正确渲染
 
 ## 实测状态（2026-11-08）
 

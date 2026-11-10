@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""最简本地 Web UI：板子自己读串口，浏览器打开就能看。单文件、零依赖。
+"""最简本地 Web UI：GNSS + 下位机底盘 + MID360s 雷达，浏览器打开就能看。
+单文件；串口部分零依赖，雷达部分可选（装了 ROS 2 才有）。
 
     python3 web_ui.py                 # 然后浏览器开 http://<板子IP>:8080/
     python3 web_ui.py --port 9000
-    python3 web_ui.py --no-gnss       # 只看底盘
-    python3 web_ui.py --no-chassis    # 只看 GNSS
+    python3 web_ui.py --no-gnss       # 只看底盘和雷达
+    python3 web_ui.py --no-lidar      # 不看雷达（没装/没起 ROS 时）
 
 页面每秒刷新一次。串口拔了/没插不影响页面，会显示"未连接"并每 5 秒自动重试。
+雷达是订阅 ROS 2 话题（/livox/lidar、/livox/imu）统计频率与点数，不参与建图，
+所以驱动要自己另外起：ros2 launch livox_ros_driver2 msg_MID360s_launch.py
 注意：同一个串口同时只能被一个进程打开，别和别的脚本抢。
 """
 
@@ -25,8 +28,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 SPEED = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
          38400: termios.B38400, 57600: termios.B57600, 115200: termios.B115200}
 
-STATE: dict = {"gnss": None, "chassis": None, "errs": [], "time": "--"}
+STATE: dict = {"gnss": None, "chassis": None, "lidar": None,
+               "errs": [], "time": "--"}
 LOCK = threading.Lock()
+
+
+def set_state(**kw) -> None:
+    with LOCK:
+        STATE.update(kw)
 
 
 # --------------------------------------------------------------------------- #
@@ -230,6 +239,77 @@ def collector(gnss_port, gnss_baud, chassis_port, chassis_baud,
 
 
 # --------------------------------------------------------------------------- #
+# 雷达（可选）：订阅 /livox/lidar 与 /livox/imu，只统计频率/点数/消息数
+# 不硬编码消息类型（xfer_format 0=PointCloud2，1=livox CustomMsg 都能吃）
+# --------------------------------------------------------------------------- #
+def lidar_watch() -> None:
+    try:
+        import rclpy
+        from rclpy.qos import qos_profile_sensor_data
+        from rosidl_runtime_py.utilities import get_message
+    except Exception as exc:  # noqa: BLE001 - 没装 ROS 或没 source
+        set_state(lidar={"status": "ROS 不可用，先 source /opt/ros/$ROS_DISTRO/setup.bash",
+                         "detail": f"{type(exc).__name__}: {exc}"})
+        return
+
+    rclpy.init(args=None)
+    node = rclpy.create_node("a3d_web_ui_monitor")
+    stats = {k: {"n": 0, "ts": [], "size": 0} for k in ("lidar", "imu")}
+    kinds: dict = {}
+    subs: dict = {}
+    topics = (("/livox/lidar", "lidar"), ("/livox/imu", "imu"))
+
+    def cb_for(key):
+        # raw=True：回调收到的是序列化字节，不做反序列化。
+        # 20k 点的 CustomMsg 在 Python 里反序列化要 ~150 ms，会把 10 Hz 拖成 6 Hz。
+        def cb(data):
+            s = stats[key]
+            s["n"] += 1
+            s["size"] = len(data)
+            s["ts"].append(time.time())
+            del s["ts"][:-30]
+        return cb
+
+    def publish():
+        """订阅 + 统计：驱动晚起也能自动挂上；1 Hz 刷新一次页面数据。"""
+        types = dict(node.get_topic_names_and_types())
+        for topic, key in topics:
+            if key not in subs and types.get(topic):
+                try:
+                    subs[key] = node.create_subscription(
+                        get_message(types[topic][0]), topic, cb_for(key),
+                        qos_profile_sensor_data, raw=True)
+                    kinds[key] = types[topic][0].replace("msg/", "")
+                except Exception:  # noqa: BLE001 - 类型还没注册好，下轮再试
+                    pass
+        now, out = time.time(), {}
+        for key in ("lidar", "imu"):
+            s = stats[key]
+            ts = s["ts"]
+            hz = (len(ts) - 1) / (ts[-1] - ts[0]) if len(ts) > 1 and ts[-1] > ts[0] else 0.0
+            out[key] = {"hz": round(hz, 1), "n": s["n"], "size": s["size"],
+                        "type": kinds.get(key, ""),
+                        "age": round(now - ts[-1], 1) if ts else None}
+        out["status"] = ("运行中" if subs else
+                         "等待话题（驱动没起？ros2 launch livox_ros_driver2 "
+                         "msg_MID360s_launch.py）")
+        set_state(lidar=out)
+
+    node.create_timer(1.0, publish)
+    try:
+        publish()
+        rclpy.spin(node)
+    except Exception as exc:  # noqa: BLE001
+        set_state(lidar={"status": f"雷达监控异常：{exc}"})
+    finally:
+        try:
+            node.destroy_node()
+            rclpy.shutdown()
+        except Exception:  # noqa: BLE001
+            pass
+
+
+# --------------------------------------------------------------------------- #
 # 页面
 # --------------------------------------------------------------------------- #
 PAGE = """<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
@@ -264,6 +344,14 @@ h1{font-size:17px;margin:0 0 4px}
   <div class="r"><span>ready / yawv</span><span id="cr">--</span></div>
 </div>
 
+<div class="box"><h2>MID360s 雷达</h2>
+  <div class="r"><span>状态</span><span class="big" id="lst">--</span></div>
+  <div class="r"><span>点云频率 / 单帧大小</span><span id="lhz">--</span></div>
+  <div class="r"><span>IMU 频率</span><span id="limu">--</span></div>
+  <div class="r"><span>消息类型 / 累计帧</span><span id="lkind">--</span></div>
+  <div class="r"><span>最近一帧</span><span id="lage">--</span></div>
+</div>
+
 <div class="err" id="err"></div>
 </div>
 <script>
@@ -285,6 +373,14 @@ async function tick(){
     $('cs').textContent=c.state===undefined?'--':'state='+c.state;
     $('cyaw').textContent=n(c.yaw,1)+'°';
     $('cr').textContent=(c.ready??'--')+' / '+(c.yawv??'--');
+    const l=d.lidar||{}, lr=l.lidar||{}, li=l.imu||{}, kb=v=>v?(v/1024).toFixed(0)+' KB':'--';
+    const online=lr.age!==null && lr.age!==undefined && lr.age<2;
+    $('lst').textContent=online?'在线':(l.status||'离线');
+    $('lst').className='big '+(online?'ok':'bad');
+    $('lhz').textContent=n(lr.hz,1)+' Hz / '+kb(lr.size);
+    $('limu').textContent=n(li.hz,1)+' Hz';
+    $('lkind').textContent=(lr.type||'--')+' / '+(lr.n??'--');
+    $('lage').textContent=lr.age===null||lr.age===undefined?'--':lr.age+' s 前';
     $('err').textContent=(d.errs||[]).join(' · ');
   }catch(e){ $('err').textContent='页面与板子断开：'+e; }
 }
@@ -332,11 +428,14 @@ def main() -> int:
     ap.add_argument("--chassis-baud", type=int, default=115200)
     ap.add_argument("--no-gnss", action="store_true")
     ap.add_argument("--no-chassis", action="store_true")
+    ap.add_argument("--no-lidar", action="store_true")
     a = ap.parse_args()
 
     threading.Thread(target=collector, daemon=True, args=(
         a.gnss_port, a.gnss_baud, a.chassis_port, a.chassis_baud,
         not a.no_gnss, not a.no_chassis)).start()
+    if not a.no_lidar:
+        threading.Thread(target=lidar_watch, daemon=True).start()
 
     httpd = ThreadingHTTPServer((a.bind, a.port), Handler)
     httpd.daemon_threads = True
