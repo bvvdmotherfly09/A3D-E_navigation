@@ -674,6 +674,6 @@ python3 docs/thesis/ablation/run_ablation.py
 python3 docs/thesis/ablation/make_path3d.py
 ```
 
-当前 Gazebo headless EGL 初始化失败（Ogre2/OpenGL 3.3），软件渲染下雷达点云退化；
-GUI 模式可启动但本轮未稳定产出 A3D 数据。未能生成 16 条有效 CSV/3D 图；
-环境恢复后 `run_ablation.py --force` 可一键重跑；当前只有 `course_22` 的 A3D 部分数据。
+`headless:=true` 已修正为 `gz sim -s`（server-only，不再使用失败的
+`--headless-rendering`/EGL）；course 30 s 探针已正常输出 A3D 数据。当前只有
+`course_22` 的 A3D 部分数据，其余任务需用 `run_ablation.py --force` 顺序重跑。

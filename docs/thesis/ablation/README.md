@@ -51,23 +51,24 @@ python3 docs/thesis/ablation/make_path3d.py
 
 ## 4. 当前执行状态（重要）
 
+**headless 修正（2026-11-10）**：
+
+`sim.launch.py` 的 `headless:=true` 不再附加 `--headless-rendering`，只使用
+`gz sim -s`（server-only，无 Gazebo GUI）。此前 `--headless-rendering` 走 EGL，
+在本机报 `OpenGL 3.3 is not supported`；去掉后 server 通过现有 X/GLX 创建离屏
+传感器上下文，course 30 s 探针已正常输出 A3D 数据（proc 25–39 ms）。
+
+`--gui` 仅作为旧路径保留，默认应使用 `headless:=true`；不要并行启动多个 Gazebo。
+
 **已产生的数据（2026-11-10）**：
 
-- `data/course_22/a3d.csv`：221.3 s，最终 15.24 m / 目标 22 m，**未到达**（GUI 慢速+
-  路径门控）；仅此一条有效基线；
-- A3D-E `course_22` 启动后卡在 `create` 请求 world names，未产生数据；
-- `concave_26/32` 尚未执行。
+- `data/course_22/a3d.csv`：221.3 s，最终 15.24 m / 目标 22 m，**未到达**（早期 GUI
+  慢速 + 路径门控）；仅此一条有效基线；
+- A3D-E `course_22` 和 `concave_26/32` 尚未在 headless 下重跑；
+- 不要把这一个部分 CSV 当作完整消融。
 
-本轮在准备批量运行时，Gazebo/Ogre2 的 headless EGL 初始化失败：
-
-```
-eglInitialize failed for device EGL_EXT_device_drm ... /dev/dri/card0
-OpenGL 3.3 is not supported
-```
-
-软件渲染可用但 GPU 雷达点云退化为极稀疏（h≈0、A3D 停住），不能用于有效消融。
-因此 **8×2 路径数据只完成了 course_22 的 A3D 一条（且未完赛）**；场景、任务、runner、
-3D 渲染脚本已就绪，恢复稳定 Gazebo 后可用 `--force` 重跑。不要把部分 CSV 当作完整消融。
+**concave 探针**：headless 可启动，但 concave 初始 `map≈1177`、`h≈0`、A3D 停住；
+这是第五地形/生成位置的独立问题，留到下一步定位，不是 headless 启动问题。
 
 ## 5. 消融对照
 

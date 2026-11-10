@@ -60,8 +60,11 @@ def _setup(context):
 
     gz_cmd = ['gz', 'sim']
     if headless:
-        # Server only; sensors still render off-screen through EGL.
-        gz_cmd += ['-s', '--headless-rendering']
+        # Server only, no GUI.  Do NOT add --headless-rendering here: on this
+        # VM's Ogre2/EGL stack that path fails with "OpenGL 3.3 is not
+        # supported".  The server can still create the off-screen sensor
+        # context through the existing X/GLX display.
+        gz_cmd += ['-s']
     gz_cmd += ['-r', '-v', verbose, world]
 
     gz_sim = ExecuteProcess(cmd=gz_cmd, output='screen')
