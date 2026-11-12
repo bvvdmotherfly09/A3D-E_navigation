@@ -235,18 +235,24 @@ ros2 launch a3d_nav a3d_demo.launch.py \
 4. 方向性倾角（论文式 (7)）：
 
 \[
-\text{pitch}_{i,k}=\operatorname{atan2}(|\eta_y|,|\eta_z|),\qquad
-\text{roll}_{i,k}=\operatorname{atan2}(|\eta_x|,|\eta_z|)
+\text{pitch}_{i,k}=\operatorname{atan2}(-\eta_y,\eta_z),\qquad
+\text{roll}_{i,k}=\operatorname{atan2}(-\eta_x,\eta_z)
 \]
 
 **这是相对重力水平面的绝对坡度**，不是相对车体当前姿态：点云在进入
-A3D 前已由 IMU 变换到水平基座系。SVD 法向符号不定，因此取绝对值。
+A3D 前已由 IMU 变换到水平基座系。
+符号约定：`pitch>0` 表示沿 path 前进方向**上坡/仰角**（+20° 上限），
+`pitch<0` 表示**下坡/俯角**（−12° 下限）；`roll` 为侧向坡度（±10°）。
 
 cell 不可通行条件：
 
 - 点数 `< min_points=6`；
 - 点云 z 跨度 `> max_cell_height_range=0.45 m`（垂直面/陡坎）；
-- `pitch > r_pitch_deg=20°` 或 `roll > r_roll_deg=20°`。
+- `pitch > +20°` 或 `pitch < −12°`；
+- `roll < −10°` 或 `roll > +10°`。
+
+**path 级硬门控**：只要某候选 path 中有一个有效 cell 的 `TI=0`
+（坡度/高度超限），整条 path 不可选。
 
 ### 6.3 TFSI / TFSH / 空间吸引力
 
@@ -254,8 +260,9 @@ cell 不可通行条件：
 
 | 参数 | 值 |
 |---|---:|
-| `r_pitch_deg` | **20°** |
-| `r_roll_deg` | **20°** |
+| `r_pitch_up_deg` | **+20°**（仰角/上坡） |
+| `r_pitch_down_deg` | **12°**（俯角/下坡绝对值） |
+| `r_roll_deg` | **10°**（roll ∈ [−10°, +10°]） |
 | `max_cell_height_range` | 0.45 m |
 | `min_points` | 6 |
 | `h_mode` | `valid_mean` |
@@ -263,10 +270,24 @@ cell 不可通行条件：
 cell 地形自由空间指数：
 
 \[
-PI_{i,k}=\max\left(0,1-\frac{|\text{pitch}_{i,k}|}{R_{pitch}}\right),\quad
-RI_{i,k}=\max\left(0,1-\frac{|\text{roll}_{i,k}|}{R_{roll}}\right),
-\quad TI_{i,k}=PI_{i,k}\,RI_{i,k}
+PI_{i,k}=
+\begin{cases}
+1-\dfrac{\text{pitch}_{i,k}}{R_{pitch}^{up}},&0\le\text{pitch}\le R_{pitch}^{up}\\[4pt]
+1-\dfrac{|\text{pitch}_{i,k}|}{R_{pitch}^{down}},&-R_{pitch}^{down}\le\text{pitch}<0\\[4pt]
+0,&\text{otherwise}
+\end{cases}
 \]
+
+\[
+RI_{i,k}=
+\begin{cases}
+1-\dfrac{|\text{roll}_{i,k}|}{R_{roll}},&|\text{roll}|\le R_{roll}\\[4pt]
+0,&\text{otherwise}
+\end{cases},
+\qquad TI_{i,k}=PI_{i,k}RI_{i,k}
+\]
+
+这里 `R_pitch_up=20°`、`R_pitch_down=12°`、`R_roll=10°`。
 
 扇区自由空间系数（至少 2 个有效 cell 才计算）：
 
@@ -312,12 +333,12 @@ w_i=\frac{1/(1+e^{k(d_i-d_0)})}{1/(1+e^{-kd_0})},\quad
 
 | 参数 | 值 |
 |---|---:|
-| `flatness_threshold` | **0.93**（约 21.5°，与 20° 稳定性门槛配套） |
+| `flatness_threshold` | **0.93**（约 21.5°；与 20°/12°/10° 稳定性门槛配套） |
 | `min_path_cells` | 2 |
 | `require_near_cell` | **false**（近场严格门控在稀疏/DBSCAN 下会误停） |
 
-候选 path：至少 2 个有效 cell，且平均 flatness ≥0.93。不可通行 path 不参与
-吸引力比较。
+候选 path：至少 2 个有效 cell、平均 flatness ≥0.93，且**所有有效 cell 的
+TI>0**（任一 cell 超限即整条 path 淘汰）。不可通行 path 不参与吸引力比较。
 
 候选 path 的空间吸引力：
 
@@ -405,7 +426,10 @@ E(i)=-\left(w_h h_i+w_{goal}\cos(\beta_i-\beta_G)+w_{fail}c_i+w_{stab}m_i\right)
 \]
 
 - \(h_i\) 一次方，避免与 TFSF 的 \(h_i^2\) 双重放大；
-- \(m_i\)：沿径向 cell 的最小稳定性裕度；
+- \(m_i\)：沿径向 cell 的非对称稳定性裕度：
+  上坡 \(m_{pitch}=1-pitch/20\)（pitch≥0），下坡
+  \(m_{pitch}=1+pitch/12\)（pitch<0），
+  \(m_{roll}=1-|roll|/10\)，再对所有 cell 取最小值；
 - 候选空间是 A3D 已有的 N=24 个离散扇区，无连续采样。
 
 | 参数 | 值 |

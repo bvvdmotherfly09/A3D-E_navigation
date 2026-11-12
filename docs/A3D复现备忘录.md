@@ -102,8 +102,8 @@ radial  =  cos(α_i)·x + sin(α_i)·y
 ### 2.2 坡度（按开题报告的修正定义）
 
 ```
-P = atan2(|η_y|, |η_z|)      # 沿行进方向的俯仰坡度
-R = atan2(|η_x|, |η_z|)      # 侧向横滚坡度
+P = atan2(-η_y, η_z)        # >0 上坡/仰角，<0 下坡/俯角
+R = atan2(-η_x, η_z)        # 侧向横滚坡度
 ```
 
 其中 `η=(η_x,η_y,η_z)` 是 cell 内点集 SVD 最小奇异向量（法向）。平地二者均为 0；纯上坡只触发 P；纯侧坡只触发 R。
@@ -213,7 +213,7 @@ CSV 列：`t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h19`。
 | `robot_width` / `robot_length` | 0.57 / 0.28 m | path 宽 = 3× 190 mm 车宽 / 车长 |
 | `r_min` / `r_max` | 1.0 / 6.0 m | 195 mm/5° 下近地 0.92 m；A3D 场半径缩小，局部 SLAM 仍 R=15 m |
 | `cell_size` | 1.0 m | M=5（r_max=6） |
-| `r_pitch_deg` / `r_roll_deg` | 20° / 20° | 稳定性硬约束 |
+| `r_pitch_up_deg` / `r_pitch_down_deg` / `r_roll_deg` | +20° / 12° / ±10° | 稳定性硬约束（绝对重力系） |
 | `min_points` | 6 | 24 条路径仍会把点云分得较散 |
 | `max_cell_height_range` | 0.45 m | 垂直障碍/陡坎判定 |
 | `slope_mode` | directional | 论文修正的 atan2 定义 |

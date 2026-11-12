@@ -125,9 +125,13 @@ class A3DEscape:
         good = np.isfinite(p) & np.isfinite(r)
         if not np.any(good):
             return 0.0
-        rp = math.radians(self.a3d.r_pitch_deg)
+        rp_up = math.radians(self.a3d.r_pitch_up_deg)
+        rp_down = math.radians(self.a3d.r_pitch_down_deg)
         rr = math.radians(self.a3d.r_roll_deg)
-        mp = 1.0 - np.abs(p[good]) / max(rp, 1e-6)
+        pp = p[good]
+        mp = np.where(pp >= 0.0,
+                      1.0 - pp / max(rp_up, 1e-6),
+                      1.0 - (-pp) / max(rp_down, 1e-6))
         mr = 1.0 - np.abs(r[good]) / max(rr, 1e-6)
         return float(np.clip(np.minimum(mp, mr).min(), 0.0, 1.0))
 

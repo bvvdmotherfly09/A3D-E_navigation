@@ -35,8 +35,11 @@ class A3DParams:
     r_max: float = 6.0                 # A3D potential-field radius; local SLAM stays R=15 m
     cell_size: float = 1.0             # radial cell length [m]
 
-    r_pitch_deg: float = 20.0          # stability limit R_pitch
-    r_roll_deg: float = 20.0           # stability limit R_roll
+    # Asymmetric gravity-frame stability limits.  pitch > 0 = terrain rises
+    # along +radial (uphill / 仰角); pitch < 0 = downhill / 俯角.
+    r_pitch_up_deg: float = 20.0       # max uphill pitch
+    r_pitch_down_deg: float = 12.0     # max downhill pitch (absolute)
+    r_roll_deg: float = 10.0           # roll limit [-10, +10] deg
 
     min_points: int = 6                # minimum points for a plane fit
     max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle
@@ -173,15 +176,33 @@ def slopes_from_normal(n: np.ndarray, mode: str = 'directional') -> tuple[float,
         pitch = np.arccos(np.clip(n[1], -1.0, 1.0))
         roll = np.arccos(np.clip(n[2], -1.0, 1.0))
         return float(pitch), float(roll)
-    pitch = float(np.arctan2(abs(n[1]), abs(n[2])))
-    roll = float(np.arctan2(abs(n[0]), abs(n[2])))
+    # Sector frame: x=lateral, y=radial, z=gravity-up.  A terrain rising
+    # along +radial has n_y<0; define positive pitch = uphill.  A terrain
+    # rising along +lateral has n_x<0; positive roll = that side.
+    pitch = float(np.arctan2(-n[1], n[2]))
+    roll = float(np.arctan2(-n[0], n[2]))
     return pitch, roll
 
 
-def tfsi(pitch: float, roll: float, r_pitch: float, r_roll: float) -> float:
-    """Terrain Free Space Index (Eq. 15-17)."""
-    pi = 1.0 - pitch / r_pitch if pitch <= r_pitch else 0.0
-    ri = 1.0 - roll / r_roll if roll <= r_roll else 0.0
+def tfsi(pitch: float, roll: float, r_pitch_up: float,
+         r_pitch_down: float, r_roll: float) -> float:
+    """Terrain Free Space Index with asymmetric pitch limits.
+
+    pitch > 0 is uphill (仰角, max +20 deg); pitch < 0 is downhill (俯角,
+    max -12 deg).  roll is limited symmetrically to +/-10 deg.  Any cell
+    outside the corresponding limit returns 0 (non-traversable).
+    """
+    if pitch >= 0.0:
+        if pitch > r_pitch_up:
+            return 0.0
+        pi = 1.0 - pitch / max(r_pitch_up, 1e-9)
+    else:
+        if -pitch > r_pitch_down:
+            return 0.0
+        pi = 1.0 - (-pitch) / max(r_pitch_down, 1e-9)
+    if abs(roll) > r_roll:
+        return 0.0
+    ri = 1.0 - abs(roll) / max(r_roll, 1e-9)
     return max(0.0, pi) * max(0.0, ri)
 
 
@@ -330,7 +351,8 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     half_w = 0.5 * params.robot_width
     r0 = params.r_min
     cs = params.cell_size
-    r_pitch = np.radians(params.r_pitch_deg)
+    r_pitch_up = np.radians(params.r_pitch_up_deg)
+    r_pitch_down = np.radians(params.r_pitch_down_deg)
     r_roll = np.radians(params.r_roll_deg)
 
     for i in range(n):
@@ -406,7 +428,7 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                 normal = fit_plane_normal(cell)
             pitch, roll = slopes_from_normal(normal, params.slope_mode)
             pa[i, k], ra[i, k] = pitch, roll
-            ti[i, k] = tfsi(pitch, roll, r_pitch, r_roll)
+            ti[i, k] = tfsi(pitch, roll, r_pitch_up, r_pitch_down, r_roll)
             if collect_debug:
                 cell_debug[(i, k)] = {
                     'sector': i, 'cell': k,
@@ -451,7 +473,14 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
         if np.any(vv):
             flatness[i] = float(cell_flat[i, vv].mean())
     near_ok = valid[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
+    # A path is rejected if ANY observed cell is non-traversable (TI=0 due
+    # asymmetric pitch/roll/height).  Missing cells are not counted.
+    path_all_ok = np.zeros(n, dtype=bool)
+    for i in range(n):
+        vv = valid[i]
+        path_all_ok[i] = bool(np.any(vv) and np.all(ti[i, vv] > 0.0))
     candidates = ((flatness >= params.flatness_threshold)
+                  & path_all_ok
                   & (valid.sum(axis=1) >= params.min_path_cells))
     if params.require_near_cell:
         candidates &= near_ok

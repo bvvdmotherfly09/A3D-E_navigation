@@ -74,11 +74,45 @@ def test_flat_is_traversable():
     assert res.i_goal == 0
 
 
-def test_15deg_pitch_slope():
-    p = A3DParams(r_pitch_deg=20.0, r_roll_deg=20.0)
+def roll_plane_points(roll_deg: float, r0: float = 1.1, r1: float = 7.9,
+                      width: float = 0.4) -> np.ndarray:
+    """Points on a lateral slope z = tan(roll) * y (sector 0)."""
+    xs = np.linspace(r0, r1, 40)
+    ys = np.linspace(-width / 2, width / 2, 8)
+    X, Y = np.meshgrid(xs, ys)
+    Z = np.tan(np.radians(roll_deg)) * Y
+    return np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
+
+
+def test_15deg_uphill_pitch_is_traversable():
+    p = A3DParams()
     res = evaluate(plane_points(15.0), p, 0.0)
     assert 0.2 < res.h[0] < 0.3          # 1 - 15/20 = 0.25
     assert abs(math.degrees(res.pa[0, 2]) - 15.0) < 1.0
+    assert res.candidates[0]
+
+
+def test_13deg_downhill_is_blocked_by_12deg_limit():
+    p = A3DParams()
+    res = evaluate(plane_points(-13.0), p, 0.0)
+    assert math.degrees(res.pa[0, 2]) < 0.0
+    assert res.h[0] == 0.0
+    assert not res.candidates[0]
+
+
+def test_11deg_downhill_is_traversable():
+    p = A3DParams()
+    res = evaluate(plane_points(-11.0), p, 0.0)
+    assert res.h[0] > 0.0
+    assert res.candidates[0]
+
+
+def test_roll_limits_are_plus_minus_10deg():
+    p = A3DParams()
+    ok = evaluate(roll_plane_points(9.0), p, 0.0)
+    bad = evaluate(roll_plane_points(11.0), p, 0.0)
+    assert ok.h[0] > 0.0 and ok.candidates[0]
+    assert bad.h[0] == 0.0 and not bad.candidates[0]
 
 
 def test_path0_is_body_forward():
