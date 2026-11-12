@@ -655,6 +655,11 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 
 ---
 
+## 20.1 完整仿真配置总表
+
+底盘、传感器、接口、SLAM、A3D/A3D-E 参数、SVD pitch/roll 与空间吸引力公式、
+稳定性阈值统一整理在 **[docs/SIM_CONFIG.md](docs/SIM_CONFIG.md)**。
+
 ## 21. concave 单组 A3D/A3D-E 对照
 
 已在 `a3d_concave.sdf` 上跑 **concave_26** 一组：
