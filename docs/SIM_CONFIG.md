@@ -377,7 +377,25 @@ F_R=\sum_{i\in\text{candidate}}\lambda_i h_i^2 u_i
 | `goal_tolerance` | 0.5 m |
 | `deadlock_v_ratio` | 0.005 |
 
-### 6.5 DBSCAN 遮挡
+### 6.5 导航失效看门狗（A3D 基线）
+
+A3D 节点在 NAVIGATE 期间监视无进展/原地振荡；触发后进入 **FAILED**，发布零速度并
+停止导航（Gazebo/节点仍存活，CSV 和状态保留）。A3D-E 节点设置
+`failure_watchdog=false`，改用 D1–D4/ESCAPE。
+
+| 参数 | 默认 | 说明 |
+|---|---:|---|
+| `failure_watchdog` | true | A3D 基线；A3D-E 为 false |
+| `failure_grace` | 5 s | 导航开始后的宽限 |
+| `failure_window` | 10 s | 位移/振荡窗口 |
+| `failure_displacement` | 0.5 m | 窗口内位移小于此判卡住 |
+| `failure_v_ratio` | 0.005 | 规划速度比阈值 |
+| `failure_hold` | 10 s | v_R 持续低于阈值的时长 |
+| `failure_osc_count` | 3 | 窗口内 >90° 航向反转次数 |
+| `failure_osc_angle_deg` | 90° | 反转判据 |
+| 触发状态 | `FAILED` | 停车并停止导航；不是 Gazebo 进程退出 |
+
+### 6.6 DBSCAN 遮挡
 
 | 参数 | 值 |
 |---|---:|
@@ -482,6 +500,7 @@ ESCAPE 期间 TFSI/坡度门控不放松；退出要求真实目标扇区 ±2 �
 | 参数 | 默认 |
 |---|---:|
 | `escape_enabled` | true |
+| `failure_watchdog` | **false**（A3D-E 关闭基线看门狗） |
 | `escape_selector` | sa |
 | `escape_csv` | '' |
 | `d1_v_ratio` / `d1_time` | 0.05 / 3.0 |

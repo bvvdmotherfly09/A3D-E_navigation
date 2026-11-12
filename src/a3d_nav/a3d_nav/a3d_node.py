@@ -176,6 +176,30 @@ class A3DNode(Node):
         self.control_rate_hz = float(
             self.declare_parameter('control_rate_hz', 20.0).value)
         self.a3d_voxel = float(self.declare_parameter('a3d_voxel', 0.20).value)
+        # Navigation-failure watchdog (A3D baseline only; A3D-E disables it
+        # and uses its own D1-D4/ESCAPE state machine).
+        self.failure_watchdog = bool(
+            self.declare_parameter('failure_watchdog', True).value)
+        self.failure_window = float(
+            self.declare_parameter('failure_window', 10.0).value)
+        self.failure_displacement = float(
+            self.declare_parameter('failure_displacement', 0.5).value)
+        self.failure_v_ratio = float(
+            self.declare_parameter('failure_v_ratio', 0.005).value)
+        self.failure_hold = float(
+            self.declare_parameter('failure_hold', 10.0).value)
+        self.failure_osc_count = int(
+            self.declare_parameter('failure_osc_count', 3).value)
+        self.failure_osc_angle_deg = float(
+            self.declare_parameter('failure_osc_angle_deg', 90.0).value)
+        self.failure_grace = float(
+            self.declare_parameter('failure_grace', 5.0).value)
+        self.failed = False
+        self.failure_reason = ''
+        self.nav_start = None
+        self.failure_low_since = None
+        self.failure_pose_hist = deque()
+        self.failure_theta_hist = deque()
         self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
                              radius=self.map_radius, window=self.map_window)
                      if self.map_enabled else None)
@@ -421,6 +445,34 @@ class A3DNode(Node):
                 self.proc_ms = (time.perf_counter() - t_proc) * 1e3
                 return
 
+        now = time.monotonic()
+        if self.nav_start is None:
+            self.nav_start = now
+        if self.failed:
+            # Navigation is already declared failed: keep the robot stopped
+            # and continue logging the terminal state.
+            self.state = 'FAILED'
+            self._publish_motion(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
+        if (self.failure_watchdog and dist > self.goal_tol
+                and self._check_navigation_failure(now, dist, result)):
+            self.failed = True
+            self.state = 'FAILED'
+            self.get_logger().error(
+                f'NAVIGATION FAILED: {self.failure_reason}; stopping navigation')
+            self._publish_motion(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
+
         self._drive(result, dist)
         self._publish_status(result, dist, yaw)
         self._publish_markers(result, x, y, yaw)
@@ -482,6 +534,63 @@ class A3DNode(Node):
         self.motion_pub.publish(cmd)
         if self.drive_mode != 'angle':
             self.cmd_pub.publish(cmd)
+
+    def _check_navigation_failure(self, now: float, dist: float, result) -> bool:
+        """Declare navigation failed after sustained no-progress/oscillation.
+
+        This is a baseline A3D watchdog, not an escape algorithm.  It keeps
+        the process alive so the CSV/state remains available; motion is zero.
+        A3D-E sets failure_watchdog=false and owns ESCAPE/ABORT instead.
+        """
+        if now - (self.nav_start if self.nav_start is not None else now) < self.failure_grace:
+            return False
+        x, y = float(self.pose[0]), float(self.pose[1])
+        self.failure_pose_hist.append((now, x, y))
+        while self.failure_pose_hist and now - self.failure_pose_hist[0][0] > self.failure_window:
+            self.failure_pose_hist.popleft()
+        self.failure_theta_hist.append((now, float(result.theta)))
+        while self.failure_theta_hist and now - self.failure_theta_hist[0][0] > self.failure_window:
+            self.failure_theta_hist.popleft()
+
+        # D-like collapse: commanded planner keeps returning no useful speed.
+        if result.v_ratio < self.failure_v_ratio:
+            if self.failure_low_since is None:
+                self.failure_low_since = now
+            if now - self.failure_low_since >= self.failure_hold:
+                self.failure_reason = (
+                    f'v_ratio<{self.failure_v_ratio:.3f} for '
+                    f'{self.failure_hold:.0f}s (dist={dist:.2f}m)')
+                return True
+        else:
+            self.failure_low_since = None
+
+        # Position stagnation over a full window.
+        if (len(self.failure_pose_hist) >= 2
+                and now - self.failure_pose_hist[0][0] >= self.failure_window * 0.9):
+            dx = x - self.failure_pose_hist[0][1]
+            dy = y - self.failure_pose_hist[0][2]
+            displacement = math.hypot(dx, dy)
+            if displacement < self.failure_displacement:
+                self.failure_reason = (
+                    f'stuck: {displacement:.2f}m in '
+                    f'{self.failure_window:.0f}s (dist={dist:.2f}m)')
+                return True
+
+            # Heading oscillation while also not making spatial progress.
+            flips = 0
+            prev = None
+            for _, th in self.failure_theta_hist:
+                if prev is not None and abs(wrap_angle(th - prev)) > math.radians(
+                        self.failure_osc_angle_deg):
+                    flips += 1
+                prev = th
+            if flips >= self.failure_osc_count and displacement < max(
+                    self.failure_displacement, 1.0):
+                self.failure_reason = (
+                    f'oscillation: {flips} heading flips / '
+                    f'{self.failure_window:.0f}s, displacement={displacement:.2f}m')
+                return True
+        return False
 
     def _drive(self, result, dist: float) -> None:
         cmd = Twist()

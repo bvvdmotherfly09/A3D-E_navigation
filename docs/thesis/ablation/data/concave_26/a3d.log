@@ -1,515 +1,252 @@
-[INFO] [launch]: All log files can be found below /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/ros_home/ros/log/2026-11-10-16-23-15-102625-gungnir-21
+[INFO] [launch]: All log files can be found below /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/ros_home/ros/log/2026-11-12-13-12-35-221196-gungnir-23
 [INFO] [launch]: Default logging verbosity is set to INFO
-[INFO] [gz-1]: process started with pid [34]
-[INFO] [robot_state_publisher-2]: process started with pid [35]
-[INFO] [parameter_bridge-3]: process started with pid [36]
-[INFO] [livox_clean-4]: process started with pid [37]
-[INFO] [odom_tf.py-5]: process started with pid [38]
-[INFO] [a3d_node-6]: process started with pid [39]
-[INFO] [lower_emulator-7]: process started with pid [40]
-[INFO] [lower_bridge-8]: process started with pid [44]
-[robot_state_publisher-2] [WARN] [1794298995.488438842] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
-[robot_state_publisher-2] [INFO] [1794298995.488589710] [robot_state_publisher]: Robot initialized
-[livox_clean-4] [INFO] [1794298995.581384027] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
-[gz-1] (2026-11-10 16:23:15.957) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
-[gz-1] (2026-11-10 16:23:15.990) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_concave.sdf].
-[lower_bridge-8] [INFO] [1794298996.424986744] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
-[lower_bridge-8] [INFO] [1794298996.426798923] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
-[lower_emulator-7] [INFO] [1794298996.546075994] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd
-[parameter_bridge-3] [INFO] [1794298996.621881370] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1794298996.623566748] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1794298996.628286220] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1794298996.629478591] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1794298996.630788564] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
-[parameter_bridge-3] [INFO] [1794298996.634164764] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
-[a3d_node-6] [INFO] [1794298997.276202776] [a3d_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d
-[a3d_node-6] [INFO] [1794298997.278137202] [a3d_node]: A3D ready: N=24 M=5 r=[1.0,6.0] goal=(26.0,0.0) cloud=/livox/lidar/points
-[gz-1] (2026-11-10 16:23:17.966) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
-[gz-1] (2026-11-10 16:23:17.968) [info] [SimulationRunner.cc:347] Serving world controls on [/world/a3d_concave/control], [/world/a3d_concave/control/state] and [/world/a3d_concave/playback/control]
-[gz-1] (2026-11-10 16:23:17.968) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/a3d_concave/gui/info]
-[gz-1] (2026-11-10 16:23:17.968) [info] [SimulationRunner.cc:376] World [a3d_concave] initialized with [2ms] physics profile.
-[gz-1] (2026-11-10 16:23:17.968) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/a3d_concave/generate_world_sdf]
-[gz-1] (2026-11-10 16:23:17.968) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
-[gz-1] (2026-11-10 16:23:17.968) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
-[gz-1] (2026-11-10 16:23:17.968) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
-[gz-1] (2026-11-10 16:23:17.969) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
-[gz-1] (2026-11-10 16:23:17.969) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
-[gz-1] (2026-11-10 16:23:17.969) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
-[gz-1] (2026-11-10 16:23:17.969) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
-[gz-1] (2026-11-10 16:23:17.970) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
-[gz-1] (2026-11-10 16:23:18.110) [info] [UserCommands.cc:751] Create service on [/world/a3d_concave/create_multiple] (async)
-[gz-1] (2026-11-10 16:23:18.110) [info] [UserCommands.cc:753] Create service on [/world/a3d_concave/create_multiple/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.110) [info] [UserCommands.cc:751] Remove service on [/world/a3d_concave/remove] (async)
-[gz-1] (2026-11-10 16:23:18.110) [info] [UserCommands.cc:753] Remove service on [/world/a3d_concave/remove/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose] (async)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose_vector] (async)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose_vector/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:751] Light configuration service on [/world/a3d_concave/light_config] (async)
-[gz-1] (2026-11-10 16:23:18.111) [info] [UserCommands.cc:753] Light configuration service on [/world/a3d_concave/light_config/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.112) [info] [UserCommands.cc:751] Physics service on [/world/a3d_concave/set_physics] (async)
-[gz-1] (2026-11-10 16:23:18.112) [info] [UserCommands.cc:753] Physics service on [/world/a3d_concave/set_physics/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.112) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates] (async)
-[gz-1] (2026-11-10 16:23:18.113) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.113) [info] [UserCommands.cc:751] Enable collision service on [/world/a3d_concave/enable_collision] (async)
-[gz-1] (2026-11-10 16:23:18.113) [info] [UserCommands.cc:753] Enable collision service on [/world/a3d_concave/enable_collision/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.113) [info] [UserCommands.cc:751] Disable collision service on [/world/a3d_concave/disable_collision] (async)
-[gz-1] (2026-11-10 16:23:18.113) [info] [UserCommands.cc:753] Disable collision service on [/world/a3d_concave/disable_collision/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.114) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/visual_config] (async)
-[gz-1] (2026-11-10 16:23:18.114) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/visual_config/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.114) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/wheel_slip] (async)
-[gz-1] (2026-11-10 16:23:18.114) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/wheel_slip/blocking] (blocking)
-[gz-1] (2026-11-10 16:23:18.124) [info] [LevelManager.cc:646] Loaded level [default]
-[gz-1] (2026-11-10 16:23:18.125) [info] [ServerConfig.cc:1027] Copied installed config [/opt/ros/lyrical/opt/gz_sim_vendor/share/gz/gz-sim/server.config] to default config [/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/ros_home/.gz/sim/10/server.config].
-[gz-1] (2026-11-10 16:23:18.131) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
-[gz-1] (2026-11-10 16:23:18.131) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
+[INFO] [gz-1]: process started with pid [36]
+[INFO] [robot_state_publisher-2]: process started with pid [37]
+[INFO] [parameter_bridge-3]: process started with pid [38]
+[INFO] [livox_clean-4]: process started with pid [39]
+[INFO] [odom_tf.py-5]: process started with pid [40]
+[INFO] [a3d_node-6]: process started with pid [41]
+[INFO] [lower_emulator-7]: process started with pid [42]
+[INFO] [lower_bridge-8]: process started with pid [43]
+[livox_clean-4] [INFO] [1794460355.696739291] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
+[robot_state_publisher-2] [WARN] [1794460355.711488118] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1794460355.711809455] [robot_state_publisher]: Robot initialized
+[gz-1] (2026-11-12 13:12:36.654) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
+[lower_bridge-8] [INFO] [1794460356.669579834] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
+[lower_bridge-8] [INFO] [1794460356.670854562] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
+[gz-1] (2026-11-12 13:12:36.705) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_concave.sdf].
+[lower_emulator-7] [INFO] [1794460356.706760261] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd
+[parameter_bridge-3] [INFO] [1794460356.740715921] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794460356.760592494] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794460356.768307963] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794460356.770464415] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794460356.772914512] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794460356.786786311] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[a3d_node-6] [INFO] [1794460356.888391140] [a3d_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d
+[a3d_node-6] [INFO] [1794460356.889570266] [a3d_node]: A3D ready: N=24 M=5 r=[1.0,6.0] goal=(26.0,0.0) cloud=/livox/lidar/points
+[gz-1] (2026-11-12 13:12:38.675) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
+[gz-1] (2026-11-12 13:12:38.679) [info] [SimulationRunner.cc:347] Serving world controls on [/world/a3d_concave/control], [/world/a3d_concave/control/state] and [/world/a3d_concave/playback/control]
+[gz-1] (2026-11-12 13:12:38.679) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/a3d_concave/gui/info]
+[gz-1] (2026-11-12 13:12:38.679) [info] [SimulationRunner.cc:376] World [a3d_concave] initialized with [2ms] physics profile.
+[gz-1] (2026-11-12 13:12:38.680) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/a3d_concave/generate_world_sdf]
+[gz-1] (2026-11-12 13:12:38.680) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
+[gz-1] (2026-11-12 13:12:38.680) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
+[gz-1] (2026-11-12 13:12:38.680) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
+[gz-1] (2026-11-12 13:12:38.680) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
+[gz-1] (2026-11-12 13:12:38.681) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
+[gz-1] (2026-11-12 13:12:38.681) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
+[gz-1] (2026-11-12 13:12:38.681) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
+[gz-1] (2026-11-12 13:12:38.681) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
+[gz-1] (2026-11-12 13:12:41.352) [info] [UserCommands.cc:751] Create service on [/world/a3d_concave/create_multiple] (async)
+[gz-1] (2026-11-12 13:12:41.352) [info] [UserCommands.cc:753] Create service on [/world/a3d_concave/create_multiple/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:751] Remove service on [/world/a3d_concave/remove] (async)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:753] Remove service on [/world/a3d_concave/remove/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose] (async)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose_vector] (async)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose_vector/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:751] Light configuration service on [/world/a3d_concave/light_config] (async)
+[gz-1] (2026-11-12 13:12:41.353) [info] [UserCommands.cc:753] Light configuration service on [/world/a3d_concave/light_config/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.354) [info] [UserCommands.cc:751] Physics service on [/world/a3d_concave/set_physics] (async)
+[gz-1] (2026-11-12 13:12:41.354) [info] [UserCommands.cc:753] Physics service on [/world/a3d_concave/set_physics/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.354) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates] (async)
+[gz-1] (2026-11-12 13:12:41.354) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.355) [info] [UserCommands.cc:751] Enable collision service on [/world/a3d_concave/enable_collision] (async)
+[gz-1] (2026-11-12 13:12:41.355) [info] [UserCommands.cc:753] Enable collision service on [/world/a3d_concave/enable_collision/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.355) [info] [UserCommands.cc:751] Disable collision service on [/world/a3d_concave/disable_collision] (async)
+[gz-1] (2026-11-12 13:12:41.355) [info] [UserCommands.cc:753] Disable collision service on [/world/a3d_concave/disable_collision/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.356) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/visual_config] (async)
+[gz-1] (2026-11-12 13:12:41.356) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/visual_config/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.356) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/wheel_slip] (async)
+[gz-1] (2026-11-12 13:12:41.356) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/wheel_slip/blocking] (blocking)
+[gz-1] (2026-11-12 13:12:41.409) [info] [LevelManager.cc:646] Loaded level [default]
+[gz-1] (2026-11-12 13:12:41.411) [info] [ServerConfig.cc:1027] Copied installed config [/opt/ros/lyrical/opt/gz_sim_vendor/share/gz/gz-sim/server.config] to default config [/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/ros_home/.gz/sim/10/server.config].
+[gz-1] (2026-11-12 13:12:41.433) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
+[gz-1] (2026-11-12 13:12:41.433) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
 [gz-1] [1;36mDbg[0m DART Bullet heightfield AABB: min = {-79.6875, -79.6875, -1.92063}, max = {79.6875, 79.6875, 1.92063} (will be translated by z=2.07937)
-[gz-1] (2026-11-10 16:23:18.145) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/a3d_concave/scene/info]
-[gz-1] (2026-11-10 16:23:18.145) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/a3d_concave/scene/graph]
-[gz-1] (2026-11-10 16:23:18.145) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/a3d_concave/state]
-[gz-1] (2026-11-10 16:23:18.145) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/a3d_concave/state_async]
-[gz-1] (2026-11-10 16:23:18.145) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/a3d_concave/scene/info]
-[gz-1] (2026-11-10 16:23:18.146) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/a3d_concave/scene/deletion]
-[gz-1] (2026-11-10 16:23:18.146) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/a3d_concave/state]
-[gz-1] (2026-11-10 16:23:18.146) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/a3d_concave/pose/info]
-[gz-1] (2026-11-10 16:23:18.146) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/a3d_concave/dynamic_pose/info]
-[lower_bridge-8] [INFO] [1794298999.130917740] [lower_bridge]: lower ready: READY NOYAW
-[lower_bridge-8] [INFO] [1794298999.131409501] [lower_bridge]: startup spin done; A3D navigation may start
-[parameter_bridge-3] [INFO] [1794298999.137034319] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
-[INFO] [create-9]: process started with pid [230]
-[create-9] [INFO] [1794299005.501320184] [ros_gz_sim]: Requesting list of world names.
-[create-9] [INFO] [1794299005.933764585] [ros_gz_sim]: Waiting messages on topic [robot_description].
-[create-9] [INFO] [1794299006.017580539] [ros_gz_sim]: Entity creation successful.
+[gz-1] (2026-11-12 13:12:41.455) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/a3d_concave/scene/info]
+[gz-1] (2026-11-12 13:12:41.455) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/a3d_concave/scene/graph]
+[gz-1] (2026-11-12 13:12:41.455) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/a3d_concave/state]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/a3d_concave/state_async]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/a3d_concave/scene/info]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/a3d_concave/scene/deletion]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/a3d_concave/state]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/a3d_concave/pose/info]
+[gz-1] (2026-11-12 13:12:41.456) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/a3d_concave/dynamic_pose/info]
+[lower_bridge-8] [INFO] [1794460362.354567091] [lower_bridge]: lower ready: READY NOYAW
+[lower_bridge-8] [INFO] [1794460362.355362563] [lower_bridge]: startup spin done; A3D navigation may start
+[parameter_bridge-3] [INFO] [1794460362.360773877] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[INFO] [create-9]: process started with pid [232]
+[create-9] [INFO] [1794460365.581653627] [ros_gz_sim]: Requesting list of world names.
+[create-9] [INFO] [1794460366.034033286] [ros_gz_sim]: Waiting messages on topic [robot_description].
+[create-9] [INFO] [1794460366.051860077] [ros_gz_sim]: Entity creation successful.
 [gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
 [gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
 [gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 0.5
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
-[gz-1] (2026-11-10 16:23:26.063) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
-[gz-1] (2026-11-10 16:23:26.066) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
-[gz-1] (2026-11-10 16:23:26.068) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
-[gz-1] (2026-11-10 16:23:26.068) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
-[gz-1] (2026-11-10 16:23:26.068) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
-[INFO] [create-9]: process has finished cleanly [pid 230]
-[gz-1] (2026-11-10 16:23:27.680) [info] [Ogre2Heightmap.cc:387] Loading heightmap: scene::Heightmap(65517)
-[gz-1] (2026-11-10 16:23:27.680) [info] [Ogre2Heightmap.cc:390] Heightmap loaded. Process took 0 ms.
-[gz-1] (2026-11-10 16:23:27.742) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
-[a3d_node-6] [INFO] [1794299010.269886928] [a3d_node]: #20 h[min=0.00 max=0.00 mean=0.00] theta=+0.0deg vR=0.00 cells=15/120 proc=12.8ms dist=26.0 state=LOW_FORCE best=-1 map=831 icp=nan
-[a3d_node-6] [INFO] [1794299011.279445108] [a3d_node]: #40 h[min=0.00 max=0.00 mean=0.00] theta=+0.0deg vR=0.00 cells=15/120 proc=13.7ms dist=26.0 state=STALLED best=-1 map=935 icp=nan
-[a3d_node-6] [INFO] [1794299012.290811201] [a3d_node]: #60 h[min=0.00 max=0.99 mean=0.24] theta=+30.0deg vR=0.96 cells=24/120 proc=22.0ms dist=25.9 state=NAVIGATE best=2 map=1344 icp=nan
-[a3d_node-6] [INFO] [1794299013.325424815] [a3d_node]: #80 h[min=0.00 max=0.99 mean=0.56] theta=+30.0deg vR=0.97 cells=43/120 proc=24.8ms dist=25.7 state=NAVIGATE best=2 map=1929 icp=nan
-[a3d_node-6] [INFO] [1794299014.402646081] [a3d_node]: #100 h[min=0.00 max=0.99 mean=0.52] theta=+30.0deg vR=0.98 cells=45/120 proc=31.0ms dist=25.6 state=NAVIGATE best=2 map=2437 icp=nan
-[a3d_node-6] [INFO] [1794299015.470418059] [a3d_node]: #120 h[min=0.00 max=0.99 mean=0.60] theta=+30.0deg vR=0.98 cells=50/120 proc=25.1ms dist=25.4 state=NAVIGATE best=2 map=2947 icp=nan
-[a3d_node-6] [INFO] [1794299016.513298886] [a3d_node]: #140 h[min=0.00 max=0.98 mean=0.48] theta=+45.0deg vR=0.96 cells=48/120 proc=26.5ms dist=25.2 state=NAVIGATE best=3 map=3221 icp=nan
-[a3d_node-6] [INFO] [1794299017.622213995] [a3d_node]: #160 h[min=0.00 max=0.99 mean=0.75] theta=+345.0deg vR=0.97 cells=63/120 proc=28.8ms dist=25.0 state=NAVIGATE best=23 map=3640 icp=nan
-[a3d_node-6] [INFO] [1794299018.655032056] [a3d_node]: #180 h[min=0.00 max=0.99 mean=0.80] theta=+0.0deg vR=0.99 cells=71/120 proc=30.9ms dist=24.8 state=NAVIGATE best=0 map=3970 icp=nan
-[a3d_node-6] [INFO] [1794299019.673076559] [a3d_node]: #200 h[min=0.00 max=0.99 mean=0.84] theta=+0.0deg vR=0.99 cells=73/120 proc=29.3ms dist=24.6 state=NAVIGATE best=0 map=4293 icp=nan
-[a3d_node-6] [INFO] [1794299020.720374267] [a3d_node]: #220 h[min=0.00 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=76/120 proc=39.1ms dist=24.4 state=NAVIGATE best=0 map=4618 icp=nan
-[a3d_node-6] [INFO] [1794299021.729471541] [a3d_node]: #240 h[min=0.00 max=0.99 mean=0.84] theta=+0.0deg vR=0.98 cells=77/120 proc=25.7ms dist=24.1 state=NAVIGATE best=0 map=4934 icp=nan
-[a3d_node-6] [INFO] [1794299022.782362202] [a3d_node]: #260 h[min=0.00 max=0.99 mean=0.83] theta=+0.0deg vR=0.99 cells=81/120 proc=42.9ms dist=23.9 state=NAVIGATE best=0 map=5262 icp=nan
-[a3d_node-6] [INFO] [1794299023.847186041] [a3d_node]: #280 h[min=0.00 max=0.99 mean=0.84] theta=+0.0deg vR=0.98 cells=80/120 proc=59.9ms dist=23.7 state=NAVIGATE best=0 map=5551 icp=nan
-[a3d_node-6] [INFO] [1794299024.876120620] [a3d_node]: #300 h[min=0.00 max=0.99 mean=0.84] theta=+0.0deg vR=0.99 cells=83/120 proc=51.4ms dist=23.4 state=NAVIGATE best=0 map=5825 icp=nan
-[a3d_node-6] [INFO] [1794299025.922961582] [a3d_node]: #320 h[min=0.00 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=84/120 proc=39.6ms dist=23.2 state=NAVIGATE best=0 map=6113 icp=nan
-[a3d_node-6] [INFO] [1794299027.020385340] [a3d_node]: #340 h[min=0.92 max=0.99 mean=0.96] theta=+0.0deg vR=0.98 cells=90/120 proc=39.3ms dist=22.9 state=NAVIGATE best=0 map=6368 icp=nan
-[a3d_node-6] [INFO] [1794299028.194627744] [a3d_node]: #360 h[min=0.93 max=0.99 mean=0.96] theta=+0.0deg vR=0.98 cells=91/120 proc=97.7ms dist=22.8 state=NAVIGATE best=0 map=6554 icp=nan
-[a3d_node-6] [INFO] [1794299029.640963190] [a3d_node]: #380 h[min=0.92 max=0.98 mean=0.96] theta=+0.0deg vR=0.98 cells=94/120 proc=38.0ms dist=22.4 state=NAVIGATE best=0 map=6910 icp=nan
-[a3d_node-6] [INFO] [1794299030.744863765] [a3d_node]: #400 h[min=0.91 max=0.99 mean=0.96] theta=+0.0deg vR=0.98 cells=94/120 proc=42.1ms dist=22.1 state=NAVIGATE best=0 map=7212 icp=nan
-[a3d_node-6] [INFO] [1794299031.753574172] [a3d_node]: #420 h[min=0.92 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=94/120 proc=45.5ms dist=21.9 state=NAVIGATE best=0 map=7435 icp=nan
-[a3d_node-6] [INFO] [1794299032.810878903] [a3d_node]: #440 h[min=0.91 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=94/120 proc=45.5ms dist=21.6 state=NAVIGATE best=0 map=7706 icp=nan
-[a3d_node-6] [INFO] [1794299033.972591779] [a3d_node]: #460 h[min=0.91 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=94/120 proc=43.2ms dist=21.4 state=NAVIGATE best=0 map=7958 icp=nan
-[a3d_node-6] [INFO] [1794299035.051110202] [a3d_node]: #480 h[min=0.91 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=97/120 proc=59.4ms dist=21.2 state=NAVIGATE best=0 map=8187 icp=nan
-[a3d_node-6] [INFO] [1794299036.204127094] [a3d_node]: #500 h[min=0.90 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=96/120 proc=50.0ms dist=20.9 state=NAVIGATE best=0 map=8466 icp=nan
-[a3d_node-6] [INFO] [1794299037.203346062] [a3d_node]: #520 h[min=0.91 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=95/120 proc=38.0ms dist=20.6 state=NAVIGATE best=0 map=8733 icp=nan
-[a3d_node-6] [INFO] [1794299038.764231097] [a3d_node]: #540 h[min=0.89 max=0.99 mean=0.96] theta=+0.0deg vR=0.99 cells=97/120 proc=44.7ms dist=20.2 state=NAVIGATE best=0 map=9063 icp=nan
-[a3d_node-6] [INFO] [1794299039.881321581] [a3d_node]: #560 h[min=0.79 max=0.99 mean=0.95] theta=+0.0deg vR=0.99 cells=98/120 proc=55.1ms dist=20.0 state=NAVIGATE best=0 map=9314 icp=nan
-[a3d_node-6] [INFO] [1794299040.880750841] [a3d_node]: #580 h[min=0.78 max=0.99 mean=0.94] theta=+0.0deg vR=0.99 cells=99/120 proc=37.5ms dist=19.6 state=NAVIGATE best=0 map=9559 icp=nan
-[a3d_node-6] [INFO] [1794299041.901060164] [a3d_node]: #600 h[min=0.77 max=0.99 mean=0.94] theta=+0.0deg vR=0.99 cells=100/120 proc=40.8ms dist=19.4 state=NAVIGATE best=0 map=9756 icp=nan
-[a3d_node-6] [INFO] [1794299041.962682778] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_00.pkl: 3416 points, 24 sectors
-[a3d_node-6] [INFO] [1794299042.955690588] [a3d_node]: #620 h[min=0.78 max=0.99 mean=0.94] theta=+0.0deg vR=0.99 cells=98/120 proc=39.4ms dist=19.2 state=NAVIGATE best=0 map=9900 icp=nan
-[a3d_node-6] [INFO] [1794299043.981782525] [a3d_node]: #640 h[min=0.73 max=0.99 mean=0.94] theta=+0.0deg vR=0.99 cells=99/120 proc=39.8ms dist=18.9 state=NAVIGATE best=0 map=10111 icp=nan
-[a3d_node-6] [INFO] [1794299044.961694892] [a3d_node]: #660 h[min=0.71 max=0.99 mean=0.92] theta=+0.0deg vR=0.98 cells=104/120 proc=39.8ms dist=18.7 state=NAVIGATE best=0 map=10333 icp=nan
-[a3d_node-6] [INFO] [1794299045.954511410] [a3d_node]: #680 h[min=0.75 max=0.99 mean=0.93] theta=+0.0deg vR=0.99 cells=103/120 proc=34.7ms dist=18.4 state=NAVIGATE best=0 map=10491 icp=nan
-[a3d_node-6] [INFO] [1794299046.963945279] [a3d_node]: #700 h[min=0.73 max=0.99 mean=0.93] theta=+0.0deg vR=0.99 cells=107/120 proc=40.9ms dist=18.2 state=NAVIGATE best=0 map=10624 icp=nan
-[a3d_node-6] [INFO] [1794299047.972937554] [a3d_node]: #720 h[min=0.76 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=109/120 proc=39.9ms dist=17.9 state=NAVIGATE best=0 map=10764 icp=nan
-[a3d_node-6] [INFO] [1794299048.968188339] [a3d_node]: #740 h[min=0.75 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=108/120 proc=38.0ms dist=17.7 state=NAVIGATE best=0 map=10870 icp=nan
-[a3d_node-6] [INFO] [1794299050.020558184] [a3d_node]: #760 h[min=0.71 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=111/120 proc=47.8ms dist=17.5 state=NAVIGATE best=0 map=11001 icp=nan
-[a3d_node-6] [INFO] [1794299051.016756041] [a3d_node]: #780 h[min=0.69 max=1.00 mean=0.91] theta=+0.0deg vR=1.00 cells=107/120 proc=43.9ms dist=17.3 state=NAVIGATE best=0 map=11119 icp=nan
-[a3d_node-6] [INFO] [1794299052.167699147] [a3d_node]: #800 h[min=0.70 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=109/120 proc=44.9ms dist=17.0 state=NAVIGATE best=0 map=11217 icp=nan
-[a3d_node-6] [INFO] [1794299053.346389373] [a3d_node]: #820 h[min=0.75 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=112/120 proc=61.5ms dist=16.7 state=NAVIGATE best=0 map=11330 icp=nan
-[a3d_node-6] [INFO] [1794299054.725835252] [a3d_node]: #840 h[min=0.64 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=107/120 proc=67.4ms dist=16.4 state=NAVIGATE best=0 map=11352 icp=nan
-[a3d_node-6] [INFO] [1794299056.217505105] [a3d_node]: #860 h[min=0.65 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=111/120 proc=59.8ms dist=16.0 state=NAVIGATE best=0 map=11402 icp=nan
-[a3d_node-6] [INFO] [1794299057.614466101] [a3d_node]: #880 h[min=0.63 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=112/120 proc=54.3ms dist=15.6 state=NAVIGATE best=0 map=11437 icp=nan
-[a3d_node-6] [INFO] [1794299058.823845587] [a3d_node]: #900 h[min=0.64 max=1.00 mean=0.90] theta=+0.0deg vR=1.00 cells=112/120 proc=48.0ms dist=15.3 state=NAVIGATE best=0 map=11521 icp=nan
-[a3d_node-6] [INFO] [1794299060.165255083] [a3d_node]: #920 h[min=0.68 max=1.00 mean=0.90] theta=+0.0deg vR=1.00 cells=111/120 proc=51.8ms dist=15.0 state=NAVIGATE best=0 map=11479 icp=nan
-[a3d_node-6] [INFO] [1794299061.285179957] [a3d_node]: #940 h[min=0.56 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=112/120 proc=42.2ms dist=14.6 state=NAVIGATE best=0 map=11585 icp=nan
-[a3d_node-6] [INFO] [1794299062.283965855] [a3d_node]: #960 h[min=0.50 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=112/120 proc=43.9ms dist=14.4 state=NAVIGATE best=0 map=11594 icp=nan
-[a3d_node-6] [INFO] [1794299063.337617261] [a3d_node]: #980 h[min=0.50 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=112/120 proc=43.3ms dist=14.2 state=NAVIGATE best=0 map=11485 icp=nan
-[a3d_node-6] [INFO] [1794299064.397902560] [a3d_node]: #1000 h[min=0.65 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=112/120 proc=38.2ms dist=13.9 state=NAVIGATE best=0 map=11559 icp=nan
-[a3d_node-6] [INFO] [1794299065.409517734] [a3d_node]: #1020 h[min=0.67 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=111/120 proc=40.1ms dist=13.6 state=NAVIGATE best=0 map=11564 icp=nan
-[a3d_node-6] [INFO] [1794299066.448261077] [a3d_node]: #1040 h[min=0.59 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=111/120 proc=44.7ms dist=13.4 state=NAVIGATE best=0 map=11530 icp=nan
-[a3d_node-6] [INFO] [1794299067.463402370] [a3d_node]: #1060 h[min=0.59 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=111/120 proc=40.9ms dist=13.2 state=NAVIGATE best=0 map=11503 icp=nan
-[a3d_node-6] [INFO] [1794299068.513421236] [a3d_node]: #1080 h[min=0.61 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=109/120 proc=48.8ms dist=12.8 state=NAVIGATE best=0 map=11530 icp=nan
-[a3d_node-6] [INFO] [1794299069.559753616] [a3d_node]: #1100 h[min=0.59 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=108/120 proc=49.9ms dist=12.6 state=NAVIGATE best=0 map=11574 icp=nan
-[a3d_node-6] [INFO] [1794299070.791063943] [a3d_node]: #1120 h[min=0.52 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=109/120 proc=63.3ms dist=12.4 state=NAVIGATE best=0 map=11527 icp=nan
-[a3d_node-6] [INFO] [1794299072.034011922] [a3d_node]: #1140 h[min=0.61 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=110/120 proc=53.5ms dist=12.1 state=NAVIGATE best=0 map=11554 icp=nan
-[a3d_node-6] [INFO] [1794299073.143211788] [a3d_node]: #1160 h[min=0.58 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=110/120 proc=41.3ms dist=11.8 state=NAVIGATE best=0 map=11499 icp=nan
-[a3d_node-6] [INFO] [1794299074.503709605] [a3d_node]: #1180 h[min=0.75 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=109/120 proc=66.1ms dist=11.5 state=NAVIGATE best=0 map=11592 icp=nan
-[a3d_node-6] [INFO] [1794299075.799114553] [a3d_node]: #1200 h[min=0.63 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=112/120 proc=56.9ms dist=11.2 state=NAVIGATE best=0 map=11446 icp=nan
-[a3d_node-6] [INFO] [1794299075.862298969] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_01.pkl: 3808 points, 24 sectors
-[a3d_node-6] [INFO] [1794299077.175894685] [a3d_node]: #1220 h[min=0.80 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=107/120 proc=45.1ms dist=10.8 state=NAVIGATE best=0 map=11453 icp=nan
-[a3d_node-6] [INFO] [1794299078.272821551] [a3d_node]: #1240 h[min=0.65 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=111/120 proc=45.9ms dist=10.5 state=NAVIGATE best=0 map=11504 icp=nan
-[a3d_node-6] [INFO] [1794299079.424189908] [a3d_node]: #1260 h[min=0.63 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=113/120 proc=45.9ms dist=10.3 state=NAVIGATE best=0 map=11409 icp=nan
-[a3d_node-6] [INFO] [1794299080.772569577] [a3d_node]: #1280 h[min=0.64 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=111/120 proc=49.1ms dist=9.9 state=NAVIGATE best=0 map=11421 icp=nan
-[a3d_node-6] [INFO] [1794299082.129900261] [a3d_node]: #1300 h[min=0.70 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=111/120 proc=50.1ms dist=9.6 state=NAVIGATE best=0 map=11408 icp=nan
-[a3d_node-6] [INFO] [1794299083.395320757] [a3d_node]: #1320 h[min=0.64 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=111/120 proc=66.3ms dist=9.3 state=NAVIGATE best=0 map=11418 icp=nan
-[a3d_node-6] [INFO] [1794299085.091265418] [a3d_node]: #1340 h[min=0.65 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=112/120 proc=86.4ms dist=8.9 state=NAVIGATE best=0 map=11469 icp=nan
-[a3d_node-6] [INFO] [1794299086.427483984] [a3d_node]: #1360 h[min=0.76 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=111/120 proc=62.8ms dist=8.5 state=NAVIGATE best=0 map=11439 icp=nan
-[a3d_node-6] [INFO] [1794299087.619639093] [a3d_node]: #1380 h[min=0.76 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=111/120 proc=53.0ms dist=8.3 state=NAVIGATE best=0 map=11457 icp=nan
-[a3d_node-6] [INFO] [1794299088.703352611] [a3d_node]: #1400 h[min=0.49 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=111/120 proc=40.2ms dist=8.0 state=NAVIGATE best=0 map=11453 icp=nan
-[a3d_node-6] [INFO] [1794299089.770796949] [a3d_node]: #1420 h[min=0.65 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=112/120 proc=51.4ms dist=7.7 state=NAVIGATE best=0 map=11547 icp=nan
-[a3d_node-6] [INFO] [1794299090.802584543] [a3d_node]: #1440 h[min=0.65 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=113/120 proc=51.9ms dist=7.5 state=NAVIGATE best=0 map=11515 icp=nan
-[a3d_node-6] [INFO] [1794299092.104613214] [a3d_node]: #1460 h[min=0.58 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=112/120 proc=47.8ms dist=7.2 state=NAVIGATE best=0 map=11494 icp=nan
-[a3d_node-6] [INFO] [1794299093.535696573] [a3d_node]: #1480 h[min=0.60 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=113/120 proc=48.9ms dist=6.8 state=NAVIGATE best=0 map=11497 icp=nan
-[a3d_node-6] [INFO] [1794299095.009835368] [a3d_node]: #1500 h[min=0.59 max=0.99 mean=0.87] theta=+0.0deg vR=0.99 cells=112/120 proc=76.9ms dist=6.5 state=NAVIGATE best=0 map=11549 icp=nan
-[a3d_node-6] [INFO] [1794299096.221496163] [a3d_node]: #1520 h[min=0.63 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=111/120 proc=57.4ms dist=6.2 state=NAVIGATE best=0 map=11500 icp=nan
-[a3d_node-6] [INFO] [1794299097.586581253] [a3d_node]: #1540 h[min=0.59 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=110/120 proc=62.0ms dist=5.9 state=NAVIGATE best=0 map=11452 icp=nan
-[a3d_node-6] [INFO] [1794299099.801498439] [a3d_node]: #1560 h[min=0.52 max=0.99 mean=0.87] theta=+0.0deg vR=0.99 cells=111/120 proc=90.8ms dist=5.5 state=NAVIGATE best=0 map=11520 icp=nan
-[a3d_node-6] [INFO] [1794299101.367988418] [a3d_node]: #1580 h[min=0.63 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=110/120 proc=46.6ms dist=5.1 state=NAVIGATE best=0 map=11422 icp=nan
-[a3d_node-6] [INFO] [1794299102.783188363] [a3d_node]: #1600 h[min=0.63 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=108/120 proc=40.6ms dist=4.8 state=NAVIGATE best=0 map=11420 icp=nan
-[a3d_node-6] [INFO] [1794299103.769949188] [a3d_node]: #1620 h[min=0.58 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=108/120 proc=40.9ms dist=4.5 state=NAVIGATE best=0 map=11377 icp=nan
-[a3d_node-6] [INFO] [1794299105.821527829] [a3d_node]: #1640 h[min=0.63 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=107/120 proc=111.6ms dist=4.1 state=NAVIGATE best=0 map=11468 icp=nan
-[a3d_node-6] [INFO] [1794299107.828914297] [a3d_node]: #1660 h[min=0.59 max=0.99 mean=0.88] theta=+15.0deg vR=0.97 cells=109/120 proc=65.3ms dist=3.7 state=NAVIGATE best=1 map=11474 icp=nan
-[a3d_node-6] [INFO] [1794299109.564697050] [a3d_node]: #1680 h[min=0.66 max=0.99 mean=0.91] theta=+15.0deg vR=0.97 cells=108/120 proc=88.2ms dist=3.3 state=NAVIGATE best=1 map=11394 icp=nan
-[a3d_node-6] [INFO] [1794299110.776654466] [a3d_node]: #1700 h[min=0.66 max=0.99 mean=0.90] theta=+15.0deg vR=0.97 cells=109/120 proc=43.0ms dist=3.0 state=NAVIGATE best=1 map=11385 icp=nan
-[a3d_node-6] [INFO] [1794299111.845020883] [a3d_node]: #1720 h[min=0.63 max=0.99 mean=0.91] theta=+15.0deg vR=0.97 cells=108/120 proc=43.9ms dist=2.8 state=NAVIGATE best=1 map=11407 icp=nan
-[a3d_node-6] [INFO] [1794299112.847717906] [a3d_node]: #1740 h[min=0.65 max=0.99 mean=0.91] theta=+15.0deg vR=0.96 cells=110/120 proc=36.2ms dist=2.6 state=NAVIGATE best=1 map=11392 icp=nan
-[a3d_node-6] [INFO] [1794299113.914014667] [a3d_node]: #1760 h[min=0.57 max=0.99 mean=0.88] theta=+15.0deg vR=0.96 cells=110/120 proc=94.0ms dist=2.3 state=NAVIGATE best=1 map=11427 icp=nan
-[a3d_node-6] [INFO] [1794299115.276987834] [a3d_node]: #1780 h[min=0.60 max=0.99 mean=0.87] theta=+15.0deg vR=0.96 cells=113/120 proc=41.6ms dist=2.1 state=NAVIGATE best=1 map=11491 icp=nan
-[a3d_node-6] [INFO] [1794299116.835197763] [a3d_node]: #1800 h[min=0.65 max=0.99 mean=0.87] theta=+15.0deg vR=0.96 cells=113/120 proc=118.2ms dist=1.8 state=NAVIGATE best=1 map=11696 icp=nan
-[a3d_node-6] [INFO] [1794299116.941804382] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_02.pkl: 3815 points, 24 sectors
-[a3d_node-6] [INFO] [1794299118.641096206] [a3d_node]: #1820 h[min=0.65 max=0.99 mean=0.88] theta=+15.0deg vR=0.95 cells=113/120 proc=54.8ms dist=1.4 state=NAVIGATE best=1 map=11452 icp=nan
-[a3d_node-6] [INFO] [1794299120.558390094] [a3d_node]: #1840 h[min=0.62 max=0.99 mean=0.88] theta=+30.0deg vR=0.84 cells=113/120 proc=77.9ms dist=1.1 state=NAVIGATE best=2 map=11369 icp=nan
-[a3d_node-6] [INFO] [1794299122.251749234] [a3d_node]: #1860 h[min=0.68 max=0.99 mean=0.90] theta=+30.0deg vR=0.82 cells=112/120 proc=39.8ms dist=0.8 state=NAVIGATE best=2 map=11290 icp=nan
-[a3d_node-6] [INFO] [1794299123.430709808] [a3d_node]: #1880 h[min=0.64 max=0.99 mean=0.90] theta=+45.0deg vR=0.82 cells=111/120 proc=42.4ms dist=0.7 state=NAVIGATE best=3 map=11223 icp=nan
-[a3d_node-6] [INFO] [1794299124.473712736] [a3d_node]: #1900 h[min=0.68 max=0.99 mean=0.91] theta=+60.0deg vR=0.82 cells=109/120 proc=40.4ms dist=0.6 state=NAVIGATE best=4 map=11248 icp=nan
-[a3d_node-6] [INFO] [1794299125.497407982] [a3d_node]: #1920 h[min=0.67 max=1.00 mean=0.90] theta=+75.0deg vR=0.84 cells=110/120 proc=45.2ms dist=0.5 state=NAVIGATE best=5 map=11250 icp=nan
-[a3d_node-6] [INFO] [1794299126.536925384] [a3d_node]: #1940 h[min=0.65 max=0.99 mean=0.90] theta=+75.0deg vR=0.81 cells=109/120 proc=42.3ms dist=0.5 state=NAVIGATE best=5 map=11201 icp=nan
-[a3d_node-6] [INFO] [1794299127.702900332] [a3d_node]: #1960 h[min=0.45 max=0.95 mean=0.76] theta=+120.0deg vR=0.71 cells=112/120 proc=57.4ms dist=0.5 state=NAVIGATE best=8 map=11534 icp=nan
-[a3d_node-6] [INFO] [1794299128.811721450] [a3d_node]: #1980 h[min=0.30 max=0.95 mean=0.62] theta=+105.0deg vR=0.60 cells=115/120 proc=43.0ms dist=0.5 state=NAVIGATE best=7 map=11790 icp=nan
-[a3d_node-6] [INFO] [1794299129.810842076] [a3d_node]: #2000 h[min=0.35 max=0.90 mean=0.63] theta=+150.0deg vR=0.51 cells=113/120 proc=51.9ms dist=0.5 state=NAVIGATE best=10 map=11651 icp=nan
-[a3d_node-6] [INFO] [1794299130.988771557] [a3d_node]: #2020 h[min=0.33 max=0.95 mean=0.60] theta=+150.0deg vR=0.62 cells=113/120 proc=39.4ms dist=0.5 state=NAVIGATE best=10 map=11520 icp=nan
-[a3d_node-6] [INFO] [1794299132.030773469] [a3d_node]: #2040 h[min=0.39 max=0.91 mean=0.60] theta=+150.0deg vR=0.51 cells=113/120 proc=47.8ms dist=0.5 state=NAVIGATE best=10 map=11396 icp=nan
-[a3d_node-6] [INFO] [1794299132.995236058] [a3d_node]: #2060 h[min=0.32 max=0.84 mean=0.55] theta=+165.0deg vR=0.47 cells=114/120 proc=41.2ms dist=0.5 state=NAVIGATE best=11 map=11499 icp=nan
-[a3d_node-6] [INFO] [1794299134.007897820] [a3d_node]: #2080 h[min=0.18 max=0.82 mean=0.41] theta=+210.0deg vR=0.59 cells=115/120 proc=43.2ms dist=0.5 state=NAVIGATE best=14 map=11661 icp=nan
-[a3d_node-6] [INFO] [1794299135.026505601] [a3d_node]: #2100 h[min=0.18 max=0.74 mean=0.44] theta=+165.0deg vR=0.30 cells=114/120 proc=59.5ms dist=0.5 state=NAVIGATE best=11 map=11829 icp=nan
-[a3d_node-6] [INFO] [1794299136.014780710] [a3d_node]: #2120 h[min=0.16 max=0.71 mean=0.44] theta=+165.0deg vR=0.45 cells=114/120 proc=41.2ms dist=0.5 state=NAVIGATE best=11 map=11708 icp=nan
-[a3d_node-6] [INFO] [1794299137.031064325] [a3d_node]: #2140 h[min=0.16 max=0.68 mean=0.45] theta=+165.0deg vR=0.38 cells=114/120 proc=41.8ms dist=0.5 state=NAVIGATE best=11 map=11605 icp=nan
-[a3d_node-6] [INFO] [1794299138.094919491] [a3d_node]: #2160 h[min=0.20 max=0.66 mean=0.44] theta=+195.0deg vR=0.41 cells=113/120 proc=42.8ms dist=0.5 state=NAVIGATE best=13 map=11484 icp=nan
-[a3d_node-6] [INFO] [1794299139.068114596] [a3d_node]: #2180 h[min=0.20 max=0.82 mean=0.47] theta=+180.0deg vR=0.43 cells=114/120 proc=42.9ms dist=0.5 state=NAVIGATE best=12 map=11410 icp=nan
-[a3d_node-6] [INFO] [1794299140.095824338] [a3d_node]: #2200 h[min=0.32 max=0.69 mean=0.50] theta=+165.0deg vR=0.37 cells=111/120 proc=48.8ms dist=0.5 state=NAVIGATE best=11 map=11366 icp=nan
-[a3d_node-6] [INFO] [1794299141.115442249] [a3d_node]: #2220 h[min=0.30 max=0.71 mean=0.48] theta=+195.0deg vR=0.37 cells=114/120 proc=41.4ms dist=0.5 state=NAVIGATE best=13 map=11222 icp=nan
-[a3d_node-6] [INFO] [1794299142.134792990] [a3d_node]: #2240 h[min=0.29 max=0.73 mean=0.54] theta=+165.0deg vR=0.47 cells=113/120 proc=44.6ms dist=0.5 state=NAVIGATE best=11 map=11035 icp=nan
-[a3d_node-6] [INFO] [1794299143.165167553] [a3d_node]: #2260 h[min=0.31 max=0.73 mean=0.53] theta=+165.0deg vR=0.61 cells=111/120 proc=41.4ms dist=0.5 state=NAVIGATE best=11 map=10924 icp=nan
-[a3d_node-6] [INFO] [1794299144.145163133] [a3d_node]: #2280 h[min=0.31 max=0.71 mean=0.47] theta=+195.0deg vR=0.53 cells=112/120 proc=45.6ms dist=0.5 state=NAVIGATE best=13 map=10792 icp=nan
-[a3d_node-6] [INFO] [1794299145.143924947] [a3d_node]: #2300 h[min=0.27 max=0.62 mean=0.45] theta=+210.0deg vR=0.49 cells=112/120 proc=40.8ms dist=0.5 state=NAVIGATE best=14 map=10617 icp=nan
-[a3d_node-6] [INFO] [1794299146.155860242] [a3d_node]: #2320 h[min=0.29 max=0.66 mean=0.45] theta=+195.0deg vR=0.31 cells=113/120 proc=45.6ms dist=0.5 state=NAVIGATE best=13 map=10479 icp=nan
-[a3d_node-6] [INFO] [1794299147.201814630] [a3d_node]: #2340 h[min=0.26 max=0.66 mean=0.46] theta=+195.0deg vR=0.35 cells=113/120 proc=39.5ms dist=0.5 state=NAVIGATE best=13 map=10283 icp=nan
-[a3d_node-6] [INFO] [1794299148.222593351] [a3d_node]: #2360 h[min=0.24 max=0.59 mean=0.43] theta=+195.0deg vR=0.48 cells=113/120 proc=43.4ms dist=0.5 state=NAVIGATE best=13 map=10187 icp=nan
-[a3d_node-6] [INFO] [1794299149.233137043] [a3d_node]: #2380 h[min=0.25 max=0.61 mean=0.43] theta=+195.0deg vR=0.50 cells=113/120 proc=39.9ms dist=0.5 state=NAVIGATE best=13 map=9956 icp=nan
-[a3d_node-6] [INFO] [1794299150.242622630] [a3d_node]: #2400 h[min=0.25 max=0.60 mean=0.43] theta=+195.0deg vR=0.50 cells=113/120 proc=40.2ms dist=0.5 state=NAVIGATE best=13 map=9799 icp=nan
-[a3d_node-6] [INFO] [1794299150.304936861] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_03.pkl: 3608 points, 24 sectors
-[a3d_node-6] [INFO] [1794299151.261060321] [a3d_node]: #2420 h[min=0.25 max=0.59 mean=0.43] theta=+165.0deg vR=0.55 cells=113/120 proc=39.7ms dist=0.5 state=NAVIGATE best=11 map=9653 icp=nan
-[a3d_node-6] [INFO] [1794299152.264237539] [a3d_node]: #2440 h[min=0.25 max=0.59 mean=0.43] theta=+165.0deg vR=0.50 cells=113/120 proc=39.5ms dist=0.5 state=NAVIGATE best=11 map=9493 icp=nan
-[a3d_node-6] [INFO] [1794299153.276362334] [a3d_node]: #2460 h[min=0.28 max=0.63 mean=0.45] theta=+150.0deg vR=0.55 cells=114/120 proc=42.7ms dist=0.5 state=NAVIGATE best=10 map=9365 icp=nan
-[a3d_node-6] [INFO] [1794299154.356006610] [a3d_node]: #2480 h[min=0.28 max=0.70 mean=0.51] theta=+135.0deg vR=0.56 cells=113/120 proc=54.1ms dist=0.5 state=NAVIGATE best=9 map=9279 icp=nan
-[a3d_node-6] [INFO] [1794299155.519226752] [a3d_node]: #2500 h[min=0.27 max=0.70 mean=0.50] theta=+135.0deg vR=0.55 cells=114/120 proc=32.8ms dist=0.5 state=NAVIGATE best=9 map=9132 icp=nan
-[a3d_node-6] [INFO] [1794299156.502706573] [a3d_node]: #2520 h[min=0.27 max=0.70 mean=0.49] theta=+150.0deg vR=0.40 cells=112/120 proc=39.1ms dist=0.5 state=NAVIGATE best=10 map=9064 icp=nan
-[a3d_node-6] [INFO] [1794299157.511647149] [a3d_node]: #2540 h[min=0.28 max=0.73 mean=0.48] theta=+180.0deg vR=0.31 cells=113/120 proc=38.4ms dist=0.5 state=NAVIGATE best=12 map=8951 icp=nan
-[a3d_node-6] [INFO] [1794299158.649448554] [a3d_node]: #2560 h[min=0.29 max=0.69 mean=0.52] theta=+180.0deg vR=0.50 cells=112/120 proc=39.8ms dist=0.5 state=NAVIGATE best=12 map=8936 icp=nan
-[a3d_node-6] [INFO] [1794299159.655692368] [a3d_node]: #2580 h[min=0.27 max=0.77 mean=0.54] theta=+180.0deg vR=0.50 cells=113/120 proc=38.0ms dist=0.5 state=NAVIGATE best=12 map=8824 icp=nan
-[a3d_node-6] [INFO] [1794299160.667016513] [a3d_node]: #2600 h[min=0.30 max=0.77 mean=0.52] theta=+180.0deg vR=0.47 cells=113/120 proc=39.9ms dist=0.5 state=NAVIGATE best=12 map=8758 icp=nan
-[a3d_node-6] [INFO] [1794299161.677314079] [a3d_node]: #2620 h[min=0.28 max=0.73 mean=0.48] theta=+165.0deg vR=0.28 cells=113/120 proc=38.4ms dist=0.5 state=NAVIGATE best=11 map=8724 icp=nan
-[a3d_node-6] [INFO] [1794299162.708411424] [a3d_node]: #2640 h[min=0.31 max=0.74 mean=0.50] theta=+195.0deg vR=0.52 cells=112/120 proc=45.1ms dist=0.5 state=NAVIGATE best=13 map=8683 icp=nan
-[a3d_node-6] [INFO] [1794299163.722007134] [a3d_node]: #2660 h[min=0.28 max=0.73 mean=0.50] theta=+165.0deg vR=0.28 cells=112/120 proc=39.4ms dist=0.5 state=NAVIGATE best=11 map=8667 icp=nan
-[a3d_node-6] [INFO] [1794299164.721983475] [a3d_node]: #2680 h[min=0.27 max=0.73 mean=0.50] theta=+165.0deg vR=0.27 cells=113/120 proc=39.4ms dist=0.5 state=NAVIGATE best=11 map=8646 icp=nan
-[a3d_node-6] [INFO] [1794299165.756535463] [a3d_node]: #2700 h[min=0.27 max=0.73 mean=0.52] theta=+180.0deg vR=0.49 cells=112/120 proc=50.7ms dist=0.5 state=NAVIGATE best=12 map=8625 icp=nan
-[a3d_node-6] [INFO] [1794299166.746229425] [a3d_node]: #2720 h[min=0.34 max=0.75 mean=0.52] theta=+165.0deg vR=0.47 cells=112/120 proc=40.3ms dist=0.5 state=NAVIGATE best=11 map=8610 icp=nan
-[a3d_node-6] [INFO] [1794299167.754062342] [a3d_node]: #2740 h[min=0.28 max=0.73 mean=0.52] theta=+180.0deg vR=0.51 cells=113/120 proc=44.2ms dist=0.5 state=NAVIGATE best=12 map=8560 icp=nan
-[a3d_node-6] [INFO] [1794299168.811476901] [a3d_node]: #2760 h[min=0.32 max=0.73 mean=0.53] theta=+180.0deg vR=0.54 cells=108/120 proc=37.5ms dist=0.5 state=NAVIGATE best=12 map=8477 icp=nan
-[a3d_node-6] [INFO] [1794299169.820911630] [a3d_node]: #2780 h[min=0.42 max=0.67 mean=0.55] theta=+180.0deg vR=0.46 cells=99/120 proc=36.3ms dist=0.5 state=NAVIGATE best=12 map=8242 icp=nan
-[a3d_node-6] [INFO] [1794299170.832898509] [a3d_node]: #2800 h[min=0.36 max=0.73 mean=0.55] theta=+165.0deg vR=0.65 cells=99/120 proc=34.4ms dist=0.5 state=NAVIGATE best=11 map=8231 icp=nan
-[a3d_node-6] [INFO] [1794299171.859684875] [a3d_node]: #2820 h[min=0.35 max=0.69 mean=0.53] theta=+180.0deg vR=0.54 cells=100/120 proc=42.6ms dist=0.5 state=NAVIGATE best=12 map=8227 icp=nan
-[a3d_node-6] [INFO] [1794299172.880722271] [a3d_node]: #2840 h[min=0.41 max=0.78 mean=0.55] theta=+180.0deg vR=0.45 cells=98/120 proc=40.7ms dist=0.5 state=NAVIGATE best=12 map=8234 icp=nan
-[a3d_node-6] [INFO] [1794299173.882281547] [a3d_node]: #2860 h[min=0.35 max=0.75 mean=0.54] theta=+180.0deg vR=0.48 cells=96/120 proc=39.0ms dist=0.5 state=NAVIGATE best=12 map=8099 icp=nan
-[a3d_node-6] [INFO] [1794299174.880997769] [a3d_node]: #2880 h[min=0.38 max=0.69 mean=0.53] theta=+180.0deg vR=0.47 cells=96/120 proc=33.2ms dist=0.5 state=NAVIGATE best=12 map=8051 icp=nan
-[a3d_node-6] [INFO] [1794299175.906996493] [a3d_node]: #2900 h[min=0.00 max=0.69 mean=0.54] theta=+180.0deg vR=0.46 cells=95/120 proc=37.6ms dist=0.5 state=NAVIGATE best=12 map=7950 icp=nan
-[a3d_node-6] [INFO] [1794299176.908297050] [a3d_node]: #2920 h[min=0.00 max=0.70 mean=0.49] theta=+180.0deg vR=0.49 cells=94/120 proc=33.3ms dist=0.5 state=NAVIGATE best=12 map=7884 icp=nan
-[a3d_node-6] [INFO] [1794299177.912303227] [a3d_node]: #2940 h[min=0.41 max=0.69 mean=0.55] theta=+180.0deg vR=0.55 cells=96/120 proc=34.9ms dist=0.5 state=NAVIGATE best=12 map=7878 icp=nan
-[a3d_node-6] [INFO] [1794299178.928482545] [a3d_node]: #2960 h[min=0.37 max=0.69 mean=0.54] theta=+180.0deg vR=0.56 cells=96/120 proc=38.6ms dist=0.5 state=NAVIGATE best=12 map=7871 icp=nan
-[a3d_node-6] [INFO] [1794299179.932145406] [a3d_node]: #2980 h[min=0.41 max=0.68 mean=0.52] theta=+180.0deg vR=0.56 cells=95/120 proc=39.8ms dist=0.5 state=NAVIGATE best=12 map=7719 icp=nan
-[a3d_node-6] [INFO] [1794299180.938237189] [a3d_node]: #3000 h[min=0.00 max=0.69 mean=0.50] theta=+180.0deg vR=0.49 cells=91/120 proc=38.4ms dist=0.5 state=NAVIGATE best=12 map=7596 icp=nan
-[a3d_node-6] [INFO] [1794299181.947614284] [a3d_node]: #3020 h[min=0.00 max=0.72 mean=0.54] theta=+180.0deg vR=0.64 cells=93/120 proc=36.0ms dist=0.5 state=NAVIGATE best=12 map=7534 icp=nan
-[a3d_node-6] [INFO] [1794299182.974922108] [a3d_node]: #3040 h[min=0.00 max=0.71 mean=0.50] theta=+180.0deg vR=0.49 cells=91/120 proc=42.4ms dist=0.5 state=NAVIGATE best=12 map=7235 icp=nan
-[a3d_node-6] [INFO] [1794299183.979570541] [a3d_node]: #3060 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.60 cells=87/120 proc=35.0ms dist=0.5 state=NAVIGATE best=11 map=6952 icp=nan
-[a3d_node-6] [INFO] [1794299184.994582842] [a3d_node]: #3080 h[min=0.00 max=0.67 mean=0.50] theta=+180.0deg vR=0.57 cells=88/120 proc=32.9ms dist=0.5 state=NAVIGATE best=12 map=6411 icp=nan
-[a3d_node-6] [INFO] [1794299186.003718900] [a3d_node]: #3100 h[min=0.00 max=0.69 mean=0.48] theta=+180.0deg vR=0.44 cells=85/120 proc=31.2ms dist=0.5 state=NAVIGATE best=12 map=6118 icp=nan
-[a3d_node-6] [INFO] [1794299187.005288785] [a3d_node]: #3120 h[min=0.00 max=0.68 mean=0.48] theta=+180.0deg vR=0.53 cells=86/120 proc=29.8ms dist=0.5 state=NAVIGATE best=12 map=6109 icp=nan
-[a3d_node-6] [INFO] [1794299188.023718809] [a3d_node]: #3140 h[min=0.00 max=0.64 mean=0.47] theta=+180.0deg vR=0.50 cells=85/120 proc=35.9ms dist=0.5 state=NAVIGATE best=12 map=6101 icp=nan
-[a3d_node-6] [INFO] [1794299189.031053250] [a3d_node]: #3160 h[min=0.00 max=0.67 mean=0.48] theta=+180.0deg vR=0.51 cells=86/120 proc=33.7ms dist=0.5 state=NAVIGATE best=12 map=6092 icp=nan
-[a3d_node-6] [INFO] [1794299190.035605274] [a3d_node]: #3180 h[min=0.00 max=0.65 mean=0.47] theta=+180.0deg vR=0.44 cells=86/120 proc=30.7ms dist=0.5 state=NAVIGATE best=12 map=6087 icp=nan
-[a3d_node-6] [INFO] [1794299191.054157187] [a3d_node]: #3200 h[min=0.00 max=0.65 mean=0.49] theta=+180.0deg vR=0.50 cells=86/120 proc=35.3ms dist=0.5 state=NAVIGATE best=12 map=6086 icp=nan
-[a3d_node-6] [INFO] [1794299192.068731600] [a3d_node]: #3220 h[min=0.00 max=0.65 mean=0.48] theta=+180.0deg vR=0.41 cells=85/120 proc=29.8ms dist=0.5 state=NAVIGATE best=12 map=6087 icp=nan
-[a3d_node-6] [INFO] [1794299193.085625458] [a3d_node]: #3240 h[min=0.00 max=0.68 mean=0.49] theta=+180.0deg vR=0.44 cells=85/120 proc=29.0ms dist=0.5 state=NAVIGATE best=12 map=6085 icp=nan
-[a3d_node-6] [INFO] [1794299194.099220491] [a3d_node]: #3260 h[min=0.00 max=0.66 mean=0.49] theta=+180.0deg vR=0.51 cells=86/120 proc=30.5ms dist=0.5 state=NAVIGATE best=12 map=6035 icp=nan
-[a3d_node-6] [INFO] [1794299195.105459283] [a3d_node]: #3280 h[min=0.00 max=0.64 mean=0.46] theta=+180.0deg vR=0.50 cells=85/120 proc=31.2ms dist=0.5 state=NAVIGATE best=12 map=5991 icp=nan
-[a3d_node-6] [INFO] [1794299196.115162025] [a3d_node]: #3300 h[min=0.00 max=0.63 mean=0.46] theta=+180.0deg vR=0.49 cells=84/120 proc=32.0ms dist=0.5 state=NAVIGATE best=12 map=5813 icp=nan
-[a3d_node-6] [INFO] [1794299197.126234309] [a3d_node]: #3320 h[min=0.00 max=0.62 mean=0.48] theta=+210.0deg vR=0.60 cells=85/120 proc=35.8ms dist=0.5 state=NAVIGATE best=14 map=5739 icp=nan
-[a3d_node-6] [INFO] [1794299198.130594017] [a3d_node]: #3340 h[min=0.00 max=0.67 mean=0.46] theta=+210.0deg vR=0.58 cells=75/120 proc=25.9ms dist=0.5 state=NAVIGATE best=14 map=5294 icp=nan
-[a3d_node-6] [INFO] [1794299199.147460774] [a3d_node]: #3360 h[min=0.00 max=0.67 mean=0.46] theta=+210.0deg vR=0.49 cells=73/120 proc=26.4ms dist=0.5 state=NAVIGATE best=14 map=5245 icp=nan
-[a3d_node-6] [INFO] [1794299200.151886745] [a3d_node]: #3380 h[min=0.00 max=0.68 mean=0.43] theta=+210.0deg vR=0.55 cells=66/120 proc=29.0ms dist=0.5 state=NAVIGATE best=14 map=5162 icp=nan
-[a3d_node-6] [INFO] [1794299201.155605658] [a3d_node]: #3400 h[min=0.00 max=0.67 mean=0.44] theta=+210.0deg vR=0.53 cells=68/120 proc=30.5ms dist=0.5 state=NAVIGATE best=14 map=5089 icp=nan
-[a3d_node-6] [INFO] [1794299202.163655096] [a3d_node]: #3420 h[min=0.00 max=0.67 mean=0.41] theta=+210.0deg vR=0.54 cells=68/120 proc=30.3ms dist=0.5 state=NAVIGATE best=14 map=4880 icp=nan
-[a3d_node-6] [INFO] [1794299203.164107872] [a3d_node]: #3440 h[min=0.00 max=0.67 mean=0.43] theta=+210.0deg vR=0.55 cells=68/120 proc=26.1ms dist=0.5 state=NAVIGATE best=14 map=4874 icp=nan
-[a3d_node-6] [INFO] [1794299204.173527711] [a3d_node]: #3460 h[min=0.00 max=0.66 mean=0.43] theta=+210.0deg vR=0.51 cells=66/120 proc=26.5ms dist=0.5 state=NAVIGATE best=14 map=4864 icp=nan
-[a3d_node-6] [INFO] [1794299205.183862276] [a3d_node]: #3480 h[min=0.00 max=0.67 mean=0.42] theta=+210.0deg vR=0.54 cells=67/120 proc=27.1ms dist=0.5 state=NAVIGATE best=14 map=4868 icp=nan
-[a3d_node-6] [INFO] [1794299206.182061779] [a3d_node]: #3500 h[min=0.00 max=0.69 mean=0.42] theta=+210.0deg vR=0.57 cells=67/120 proc=25.2ms dist=0.5 state=NAVIGATE best=14 map=4869 icp=nan
-[a3d_node-6] [INFO] [1794299207.182821791] [a3d_node]: #3520 h[min=0.00 max=0.69 mean=0.42] theta=+210.0deg vR=0.56 cells=67/120 proc=26.1ms dist=0.5 state=NAVIGATE best=14 map=4862 icp=nan
-[a3d_node-6] [INFO] [1794299208.186950061] [a3d_node]: #3540 h[min=0.00 max=0.68 mean=0.45] theta=+165.0deg vR=0.68 cells=68/120 proc=28.1ms dist=0.5 state=NAVIGATE best=11 map=4831 icp=nan
-[a3d_node-6] [INFO] [1794299209.203195698] [a3d_node]: #3560 h[min=0.00 max=0.68 mean=0.45] theta=+165.0deg vR=0.68 cells=67/120 proc=33.3ms dist=0.5 state=NAVIGATE best=11 map=4732 icp=nan
-[a3d_node-6] [INFO] [1794299210.213154665] [a3d_node]: #3580 h[min=0.00 max=0.68 mean=0.45] theta=+165.0deg vR=0.68 cells=67/120 proc=29.0ms dist=0.5 state=NAVIGATE best=11 map=4672 icp=nan
-[a3d_node-6] [INFO] [1794299211.213489610] [a3d_node]: #3600 h[min=0.00 max=0.69 mean=0.42] theta=+210.0deg vR=0.56 cells=66/120 proc=29.9ms dist=0.5 state=NAVIGATE best=14 map=4653 icp=nan
-[a3d_node-6] [INFO] [1794299212.214587046] [a3d_node]: #3620 h[min=0.00 max=0.68 mean=0.43] theta=+165.0deg vR=0.68 cells=64/120 proc=29.2ms dist=0.5 state=NAVIGATE best=11 map=4519 icp=nan
-[a3d_node-6] [INFO] [1794299213.214593662] [a3d_node]: #3640 h[min=0.00 max=0.76 mean=0.45] theta=+165.0deg vR=0.68 cells=63/120 proc=26.3ms dist=0.5 state=NAVIGATE best=11 map=4376 icp=nan
-[a3d_node-6] [INFO] [1794299214.215890163] [a3d_node]: #3660 h[min=0.00 max=0.71 mean=0.42] theta=+165.0deg vR=0.71 cells=59/120 proc=22.5ms dist=0.5 state=NAVIGATE best=11 map=4056 icp=nan
-[a3d_node-6] [INFO] [1794299215.215893216] [a3d_node]: #3680 h[min=0.00 max=0.69 mean=0.39] theta=+210.0deg vR=0.55 cells=57/120 proc=23.2ms dist=0.5 state=NAVIGATE best=14 map=3996 icp=nan
-[a3d_node-6] [INFO] [1794299216.236027410] [a3d_node]: #3700 h[min=0.00 max=0.67 mean=0.39] theta=+210.0deg vR=0.55 cells=58/120 proc=33.1ms dist=0.5 state=NAVIGATE best=14 map=3880 icp=nan
-[a3d_node-6] [INFO] [1794299217.223173094] [a3d_node]: #3720 h[min=0.00 max=0.68 mean=0.42] theta=+210.0deg vR=0.55 cells=56/120 proc=20.0ms dist=0.5 state=NAVIGATE best=14 map=3573 icp=nan
-[a3d_node-6] [INFO] [1794299218.232982528] [a3d_node]: #3740 h[min=0.00 max=0.68 mean=0.42] theta=+210.0deg vR=0.55 cells=56/120 proc=21.2ms dist=0.5 state=NAVIGATE best=14 map=3474 icp=nan
-[a3d_node-6] [INFO] [1794299219.235480255] [a3d_node]: #3760 h[min=0.00 max=0.68 mean=0.42] theta=+210.0deg vR=0.55 cells=56/120 proc=21.5ms dist=0.5 state=NAVIGATE best=14 map=3441 icp=nan
-[a3d_node-6] [INFO] [1794299220.246477904] [a3d_node]: #3780 h[min=0.00 max=0.67 mean=0.41] theta=+210.0deg vR=0.55 cells=54/120 proc=26.8ms dist=0.5 state=NAVIGATE best=14 map=3372 icp=nan
-[a3d_node-6] [INFO] [1794299221.242466531] [a3d_node]: #3800 h[min=0.00 max=0.67 mean=0.41] theta=+210.0deg vR=0.52 cells=53/120 proc=18.9ms dist=0.5 state=NAVIGATE best=14 map=3341 icp=nan
-[a3d_node-6] [INFO] [1794299222.245518853] [a3d_node]: #3820 h[min=0.00 max=0.73 mean=0.38] theta=+210.0deg vR=0.50 cells=54/120 proc=21.9ms dist=0.5 state=NAVIGATE best=14 map=3345 icp=nan
-[a3d_node-6] [INFO] [1794299223.241741482] [a3d_node]: #3840 h[min=0.00 max=0.73 mean=0.36] theta=+210.0deg vR=0.60 cells=51/120 proc=18.1ms dist=0.5 state=NAVIGATE best=14 map=3372 icp=nan
-[a3d_node-6] [INFO] [1794299224.242147580] [a3d_node]: #3860 h[min=0.00 max=0.73 mean=0.41] theta=+150.0deg vR=0.59 cells=52/120 proc=18.7ms dist=0.5 state=NAVIGATE best=10 map=3479 icp=nan
-[a3d_node-6] [INFO] [1794299225.241865989] [a3d_node]: #3880 h[min=0.00 max=0.73 mean=0.35] theta=+210.0deg vR=0.53 cells=43/120 proc=18.1ms dist=0.5 state=NAVIGATE best=14 map=3078 icp=nan
-[a3d_node-6] [INFO] [1794299226.244382106] [a3d_node]: #3900 h[min=0.00 max=0.75 mean=0.36] theta=+210.0deg vR=0.51 cells=47/120 proc=20.7ms dist=0.5 state=NAVIGATE best=14 map=3363 icp=nan
-[a3d_node-6] [INFO] [1794299227.251364914] [a3d_node]: #3920 h[min=0.00 max=0.68 mean=0.43] theta=+135.0deg vR=0.58 cells=61/120 proc=24.1ms dist=0.5 state=NAVIGATE best=9 map=4063 icp=nan
-[a3d_node-6] [INFO] [1794299228.249590516] [a3d_node]: #3940 h[min=0.00 max=0.71 mean=0.45] theta=+195.0deg vR=0.61 cells=67/120 proc=23.5ms dist=0.5 state=NAVIGATE best=13 map=4897 icp=nan
-[a3d_node-6] [INFO] [1794299229.255956065] [a3d_node]: #3960 h[min=0.00 max=0.69 mean=0.44] theta=+195.0deg vR=0.61 cells=67/120 proc=26.1ms dist=0.5 state=NAVIGATE best=13 map=4980 icp=nan
-[a3d_node-6] [INFO] [1794299230.258152173] [a3d_node]: #3980 h[min=0.00 max=0.84 mean=0.49] theta=+150.0deg vR=0.46 cells=75/120 proc=26.3ms dist=0.5 state=NAVIGATE best=10 map=5241 icp=nan
-[a3d_node-6] [INFO] [1794299231.271878069] [a3d_node]: #4000 h[min=0.00 max=0.70 mean=0.48] theta=+165.0deg vR=0.45 cells=80/120 proc=32.0ms dist=0.5 state=NAVIGATE best=11 map=5357 icp=nan
-[a3d_node-6] [INFO] [1794299232.278181102] [a3d_node]: #4020 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.45 cells=79/120 proc=28.6ms dist=0.5 state=NAVIGATE best=11 map=5356 icp=nan
-[a3d_node-6] [INFO] [1794299233.284266648] [a3d_node]: #4040 h[min=0.00 max=0.70 mean=0.48] theta=+180.0deg vR=0.60 cells=80/120 proc=28.0ms dist=0.5 state=NAVIGATE best=12 map=5353 icp=nan
-[a3d_node-6] [INFO] [1794299234.290988294] [a3d_node]: #4060 h[min=0.00 max=0.70 mean=0.46] theta=+165.0deg vR=0.45 cells=80/120 proc=28.0ms dist=0.5 state=NAVIGATE best=11 map=5355 icp=nan
-[a3d_node-6] [INFO] [1794299235.305643935] [a3d_node]: #4080 h[min=0.00 max=0.70 mean=0.46] theta=+165.0deg vR=0.44 cells=80/120 proc=35.1ms dist=0.5 state=NAVIGATE best=11 map=5349 icp=nan
-[a3d_node-6] [INFO] [1794299236.307566017] [a3d_node]: #4100 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.44 cells=80/120 proc=26.6ms dist=0.5 state=NAVIGATE best=11 map=5313 icp=nan
-[a3d_node-6] [INFO] [1794299237.315035090] [a3d_node]: #4120 h[min=0.00 max=0.70 mean=0.48] theta=+165.0deg vR=0.45 cells=75/120 proc=28.1ms dist=0.5 state=NAVIGATE best=11 map=5158 icp=nan
-[a3d_node-6] [INFO] [1794299238.313814219] [a3d_node]: #4140 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=25.0ms dist=0.5 state=NAVIGATE best=11 map=5019 icp=nan
-[a3d_node-6] [INFO] [1794299239.323911858] [a3d_node]: #4160 h[min=0.00 max=0.70 mean=0.44] theta=+165.0deg vR=0.46 cells=70/120 proc=26.3ms dist=0.5 state=NAVIGATE best=11 map=5014 icp=nan
-[a3d_node-6] [INFO] [1794299240.326746645] [a3d_node]: #4180 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.0ms dist=0.5 state=NAVIGATE best=11 map=5011 icp=nan
-[a3d_node-6] [INFO] [1794299241.336721467] [a3d_node]: #4200 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.1ms dist=0.5 state=NAVIGATE best=11 map=5006 icp=nan
-[a3d_node-6] [INFO] [1794299242.339614352] [a3d_node]: #4220 h[min=0.00 max=0.71 mean=0.48] theta=+210.0deg vR=0.70 cells=70/120 proc=25.1ms dist=0.5 state=NAVIGATE best=14 map=4990 icp=nan
-[a3d_node-6] [INFO] [1794299243.340596497] [a3d_node]: #4240 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.1ms dist=0.5 state=NAVIGATE best=11 map=4990 icp=nan
-[a3d_node-6] [INFO] [1794299244.349562325] [a3d_node]: #4260 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.2ms dist=0.5 state=NAVIGATE best=11 map=4989 icp=nan
-[a3d_node-6] [INFO] [1794299245.371480139] [a3d_node]: #4280 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=31.8ms dist=0.5 state=NAVIGATE best=11 map=4987 icp=nan
-[a3d_node-6] [INFO] [1794299246.373535461] [a3d_node]: #4300 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.7ms dist=0.5 state=NAVIGATE best=11 map=4983 icp=nan
-[a3d_node-6] [INFO] [1794299247.371554831] [a3d_node]: #4320 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=25.1ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299248.378548629] [a3d_node]: #4340 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=28.9ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299249.378155103] [a3d_node]: #4360 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=25.2ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299250.383978053] [a3d_node]: #4380 h[min=0.00 max=0.71 mean=0.48] theta=+210.0deg vR=0.70 cells=70/120 proc=28.7ms dist=0.5 state=NAVIGATE best=14 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299251.395713061] [a3d_node]: #4400 h[min=0.00 max=0.71 mean=0.47] theta=+210.0deg vR=0.70 cells=70/120 proc=30.5ms dist=0.5 state=NAVIGATE best=14 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299252.390170878] [a3d_node]: #4420 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=25.2ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299253.393621334] [a3d_node]: #4440 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=24.3ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299254.399993963] [a3d_node]: #4460 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=30.5ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299255.396291046] [a3d_node]: #4480 h[min=0.00 max=0.71 mean=0.47] theta=+210.0deg vR=0.70 cells=70/120 proc=27.1ms dist=0.5 state=NAVIGATE best=14 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299256.400910361] [a3d_node]: #4500 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=25.5ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299257.411119518] [a3d_node]: #4520 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=28.4ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299258.411822661] [a3d_node]: #4540 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=27.1ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299259.425234420] [a3d_node]: #4560 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=26.9ms dist=0.5 state=NAVIGATE best=11 map=4982 icp=nan
-[a3d_node-6] [INFO] [1794299260.429440683] [a3d_node]: #4580 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=26.2ms dist=0.5 state=NAVIGATE best=11 map=4981 icp=nan
-[a3d_node-6] [INFO] [1794299261.434484870] [a3d_node]: #4600 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=24.7ms dist=0.5 state=NAVIGATE best=11 map=4975 icp=nan
-[a3d_node-6] [INFO] [1794299262.436438181] [a3d_node]: #4620 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=25.7ms dist=0.5 state=NAVIGATE best=11 map=4964 icp=nan
-[a3d_node-6] [INFO] [1794299263.441767300] [a3d_node]: #4640 h[min=0.00 max=0.70 mean=0.45] theta=+165.0deg vR=0.46 cells=70/120 proc=24.7ms dist=0.5 state=NAVIGATE best=11 map=4942 icp=nan
-[a3d_node-6] [INFO] [1794299264.452050373] [a3d_node]: #4660 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=72/120 proc=24.5ms dist=0.5 state=NAVIGATE best=11 map=4903 icp=nan
-[a3d_node-6] [INFO] [1794299265.453547246] [a3d_node]: #4680 h[min=0.00 max=0.71 mean=0.48] theta=+210.0deg vR=0.70 cells=70/120 proc=26.3ms dist=0.5 state=NAVIGATE best=14 map=4890 icp=nan
-[a3d_node-6] [INFO] [1794299266.454693211] [a3d_node]: #4700 h[min=0.00 max=0.71 mean=0.47] theta=+210.0deg vR=0.70 cells=70/120 proc=26.6ms dist=0.5 state=NAVIGATE best=14 map=4850 icp=nan
-[a3d_node-6] [INFO] [1794299267.463302724] [a3d_node]: #4720 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=71/120 proc=24.1ms dist=0.5 state=NAVIGATE best=11 map=4680 icp=nan
-[a3d_node-6] [INFO] [1794299268.476518988] [a3d_node]: #4740 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.46 cells=71/120 proc=24.2ms dist=0.5 state=NAVIGATE best=11 map=4565 icp=nan
-[a3d_node-6] [INFO] [1794299269.492716694] [a3d_node]: #4760 h[min=0.00 max=0.70 mean=0.44] theta=+165.0deg vR=0.46 cells=69/120 proc=28.7ms dist=0.5 state=NAVIGATE best=11 map=4481 icp=nan
-[a3d_node-6] [INFO] [1794299270.496500310] [a3d_node]: #4780 h[min=0.00 max=0.67 mean=0.46] theta=+165.0deg vR=0.44 cells=68/120 proc=24.5ms dist=0.5 state=NAVIGATE best=11 map=4219 icp=nan
-[a3d_node-6] [INFO] [1794299271.498357288] [a3d_node]: #4800 h[min=0.00 max=0.71 mean=0.39] theta=+210.0deg vR=0.54 cells=52/120 proc=24.9ms dist=0.5 state=NAVIGATE best=14 map=3047 icp=nan
-[a3d_node-6] [INFO] [1794299272.487240319] [a3d_node]: #4820 h[min=0.00 max=0.77 mean=0.13] theta=+255.0deg vR=0.65 cells=26/120 proc=13.0ms dist=0.5 state=NAVIGATE best=17 map=1287 icp=nan
-[a3d_node-6] [INFO] [1794299273.492576857] [a3d_node]: #4840 h[min=0.00 max=0.75 mean=0.15] theta=+255.0deg vR=0.62 cells=28/120 proc=16.3ms dist=0.5 state=NAVIGATE best=17 map=1165 icp=nan
-[a3d_node-6] [INFO] [1794299274.489080231] [a3d_node]: #4860 h[min=0.00 max=0.78 mean=0.15] theta=+255.0deg vR=0.59 cells=27/120 proc=13.3ms dist=0.5 state=NAVIGATE best=17 map=1235 icp=nan
-[a3d_node-6] [INFO] [1794299275.505341990] [a3d_node]: #4880 h[min=0.00 max=0.74 mean=0.36] theta=+210.0deg vR=0.53 cells=41/120 proc=23.1ms dist=0.5 state=NAVIGATE best=14 map=2296 icp=nan
-[a3d_node-6] [INFO] [1794299276.552055559] [a3d_node]: #4900 h[min=0.00 max=0.71 mean=0.47] theta=+135.0deg vR=0.46 cells=77/120 proc=30.9ms dist=0.5 state=NAVIGATE best=9 map=4251 icp=nan
-[a3d_node-6] [INFO] [1794299277.560286094] [a3d_node]: #4920 h[min=0.00 max=0.68 mean=0.44] theta=+150.0deg vR=0.44 cells=72/120 proc=29.6ms dist=0.5 state=NAVIGATE best=10 map=4542 icp=nan
-[a3d_node-6] [INFO] [1794299278.588355478] [a3d_node]: #4940 h[min=0.00 max=0.74 mean=0.45] theta=+150.0deg vR=0.40 cells=73/120 proc=29.5ms dist=0.5 state=NAVIGATE best=10 map=4593 icp=nan
-[a3d_node-6] [INFO] [1794299279.591043520] [a3d_node]: #4960 h[min=0.00 max=0.72 mean=0.47] theta=+150.0deg vR=0.51 cells=77/120 proc=27.2ms dist=0.5 state=NAVIGATE best=10 map=4632 icp=nan
-[a3d_node-6] [INFO] [1794299280.598621938] [a3d_node]: #4980 h[min=0.00 max=0.79 mean=0.48] theta=+150.0deg vR=0.46 cells=76/120 proc=27.7ms dist=0.5 state=NAVIGATE best=10 map=4690 icp=nan
-[a3d_node-6] [INFO] [1794299281.608597828] [a3d_node]: #5000 h[min=0.00 max=0.73 mean=0.50] theta=+165.0deg vR=0.48 cells=75/120 proc=27.9ms dist=0.5 state=NAVIGATE best=11 map=4739 icp=nan
-[a3d_node-6] [INFO] [1794299282.624078419] [a3d_node]: #5020 h[min=0.00 max=0.68 mean=0.47] theta=+165.0deg vR=0.47 cells=76/120 proc=31.8ms dist=0.5 state=NAVIGATE best=11 map=4784 icp=nan
-[a3d_node-6] [INFO] [1794299283.639697142] [a3d_node]: #5040 h[min=0.00 max=0.80 mean=0.47] theta=+165.0deg vR=0.48 cells=78/120 proc=29.9ms dist=0.5 state=NAVIGATE best=11 map=4809 icp=nan
-[a3d_node-6] [INFO] [1794299284.644751920] [a3d_node]: #5060 h[min=0.00 max=0.70 mean=0.47] theta=+165.0deg vR=0.50 cells=79/120 proc=27.4ms dist=0.5 state=NAVIGATE best=11 map=4824 icp=nan
-[a3d_node-6] [INFO] [1794299285.652078607] [a3d_node]: #5080 h[min=0.00 max=0.72 mean=0.47] theta=+165.0deg vR=0.46 cells=79/120 proc=28.6ms dist=0.5 state=NAVIGATE best=11 map=4862 icp=nan
-[a3d_node-6] [INFO] [1794299286.663805386] [a3d_node]: #5100 h[min=0.00 max=0.74 mean=0.48] theta=+165.0deg vR=0.47 cells=79/120 proc=27.9ms dist=0.5 state=NAVIGATE best=11 map=4911 icp=nan
-[a3d_node-6] [INFO] [1794299287.675199233] [a3d_node]: #5120 h[min=0.00 max=0.71 mean=0.46] theta=+165.0deg vR=0.48 cells=78/120 proc=27.6ms dist=0.5 state=NAVIGATE best=11 map=4952 icp=nan
-[a3d_node-6] [INFO] [1794299288.696374336] [a3d_node]: #5140 h[min=0.00 max=0.76 mean=0.47] theta=+165.0deg vR=0.43 cells=80/120 proc=27.5ms dist=0.5 state=NAVIGATE best=11 map=4995 icp=nan
-[a3d_node-6] [INFO] [1794299289.702593596] [a3d_node]: #5160 h[min=0.00 max=0.71 mean=0.46] theta=+150.0deg vR=0.51 cells=80/120 proc=26.6ms dist=0.5 state=NAVIGATE best=10 map=5028 icp=nan
-[a3d_node-6] [INFO] [1794299290.722508212] [a3d_node]: #5180 h[min=0.00 max=0.64 mean=0.47] theta=+165.0deg vR=0.49 cells=80/120 proc=34.7ms dist=0.5 state=NAVIGATE best=11 map=5055 icp=nan
-[a3d_node-6] [INFO] [1794299291.731809497] [a3d_node]: #5200 h[min=0.00 max=0.68 mean=0.47] theta=+165.0deg vR=0.46 cells=81/120 proc=29.9ms dist=0.5 state=NAVIGATE best=11 map=5092 icp=nan
-[a3d_node-6] [INFO] [1794299292.744521728] [a3d_node]: #5220 h[min=0.00 max=0.67 mean=0.45] theta=+210.0deg vR=0.61 cells=81/120 proc=30.2ms dist=0.5 state=NAVIGATE best=14 map=5159 icp=nan
-[a3d_node-6] [INFO] [1794299293.749513845] [a3d_node]: #5240 h[min=0.00 max=0.71 mean=0.47] theta=+165.0deg vR=0.41 cells=82/120 proc=29.5ms dist=0.5 state=NAVIGATE best=11 map=5171 icp=nan
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 0.5
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
+[gz-1] (2026-11-12 13:12:46.149) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
+[gz-1] (2026-11-12 13:12:46.155) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
+[gz-1] (2026-11-12 13:12:46.157) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
+[gz-1] (2026-11-12 13:12:46.157) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead.
+[gz-1] (2026-11-12 13:12:46.158) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead.
+[INFO] [create-9]: process has finished cleanly [pid 232]
+[gz-1] (2026-11-12 13:12:52.861) [info] [Ogre2Heightmap.cc:387] Loading heightmap: scene::Heightmap(65517)
+[gz-1] (2026-11-12 13:12:52.861) [info] [Ogre2Heightmap.cc:390] Heightmap loaded. Process took 0 ms.
+[gz-1] (2026-11-12 13:12:52.865) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead.
+[a3d_node-6] [INFO] [1794460374.989159120] [a3d_node]: #20 h[min=0.00 max=0.00 mean=0.00] theta=+0.0deg vR=0.00 cells=15/120 proc=12.6ms dist=26.0 state=LOW_FORCE best=-1 map=839 icp=nan
+[a3d_node-6] [INFO] [1794460376.002129005] [a3d_node]: #40 h[min=0.00 max=0.00 mean=0.00] theta=+0.0deg vR=0.00 cells=15/120 proc=8.7ms dist=26.0 state=STALLED best=-1 map=940 icp=nan
+[a3d_node-6] [INFO] [1794460376.999545129] [a3d_node]: #60 h[min=0.00 max=0.98 mean=0.23] theta=+30.0deg vR=0.95 cells=24/120 proc=8.9ms dist=25.9 state=NAVIGATE best=2 map=1359 icp=nan
+[a3d_node-6] [INFO] [1794460378.002115037] [a3d_node]: #80 h[min=0.00 max=0.99 mean=0.54] theta=+30.0deg vR=0.94 cells=43/120 proc=11.3ms dist=25.7 state=NAVIGATE best=2 map=1934 icp=nan
+[a3d_node-6] [INFO] [1794460379.002619945] [a3d_node]: #100 h[min=0.00 max=0.99 mean=0.51] theta=+30.0deg vR=0.97 cells=46/120 proc=11.9ms dist=25.5 state=NAVIGATE best=2 map=2505 icp=nan
+[a3d_node-6] [INFO] [1794460380.013143801] [a3d_node]: #120 h[min=0.00 max=0.98 mean=0.54] theta=+45.0deg vR=0.95 cells=49/120 proc=21.5ms dist=25.3 state=NAVIGATE best=3 map=2966 icp=nan
+[a3d_node-6] [INFO] [1794460381.022092085] [a3d_node]: #140 h[min=0.00 max=0.98 mean=0.51] theta=+45.0deg vR=0.97 cells=47/120 proc=22.2ms dist=25.2 state=NAVIGATE best=3 map=3366 icp=nan
+[a3d_node-6] [INFO] [1794460382.016586685] [a3d_node]: #160 h[min=0.00 max=0.98 mean=0.81] theta=+0.0deg vR=0.98 cells=74/120 proc=18.9ms dist=25.0 state=NAVIGATE best=0 map=3853 icp=nan
+[a3d_node-6] [INFO] [1794460383.024747455] [a3d_node]: #180 h[min=0.00 max=0.98 mean=0.82] theta=+0.0deg vR=0.97 cells=74/120 proc=23.3ms dist=24.7 state=NAVIGATE best=0 map=4194 icp=nan
+[a3d_node-6] [INFO] [1794460384.034978752] [a3d_node]: #200 h[min=0.00 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=80/120 proc=26.8ms dist=24.5 state=NAVIGATE best=0 map=4570 icp=nan
+[a3d_node-6] [INFO] [1794460385.042958611] [a3d_node]: #220 h[min=0.00 max=0.98 mean=0.81] theta=+0.0deg vR=0.98 cells=78/120 proc=24.7ms dist=24.2 state=NAVIGATE best=0 map=4922 icp=nan
+[a3d_node-6] [INFO] [1794460386.045166627] [a3d_node]: #240 h[min=0.00 max=0.98 mean=0.81] theta=+0.0deg vR=0.98 cells=80/120 proc=25.1ms dist=24.0 state=NAVIGATE best=0 map=5308 icp=nan
+[a3d_node-6] [INFO] [1794460387.039891681] [a3d_node]: #260 h[min=0.00 max=0.97 mean=0.80] theta=+0.0deg vR=0.97 cells=81/120 proc=19.7ms dist=23.8 state=NAVIGATE best=0 map=5569 icp=nan
+[a3d_node-6] [INFO] [1794460388.053166202] [a3d_node]: #280 h[min=0.00 max=0.98 mean=0.81] theta=+0.0deg vR=0.98 cells=81/120 proc=25.8ms dist=23.5 state=NAVIGATE best=0 map=5854 icp=nan
+[a3d_node-6] [INFO] [1794460389.049689438] [a3d_node]: #300 h[min=0.00 max=0.98 mean=0.85] theta=+0.0deg vR=0.98 cells=83/120 proc=22.2ms dist=23.3 state=NAVIGATE best=0 map=6119 icp=nan
+[a3d_node-6] [INFO] [1794460390.051043243] [a3d_node]: #320 h[min=0.00 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=86/120 proc=23.5ms dist=23.1 state=NAVIGATE best=0 map=6340 icp=nan
+[a3d_node-6] [INFO] [1794460391.052096849] [a3d_node]: #340 h[min=0.85 max=0.98 mean=0.93] theta=+0.0deg vR=0.98 cells=87/120 proc=24.4ms dist=22.9 state=NAVIGATE best=0 map=6578 icp=nan
+[a3d_node-6] [INFO] [1794460392.123176816] [a3d_node]: #360 h[min=0.87 max=0.98 mean=0.93] theta=+0.0deg vR=0.98 cells=93/120 proc=25.3ms dist=22.6 state=NAVIGATE best=0 map=6791 icp=nan
+[a3d_node-6] [INFO] [1794460393.118788240] [a3d_node]: #380 h[min=0.84 max=0.99 mean=0.93] theta=+0.0deg vR=0.98 cells=93/120 proc=23.4ms dist=22.4 state=NAVIGATE best=0 map=7059 icp=nan
+[a3d_node-6] [INFO] [1794460394.138810985] [a3d_node]: #400 h[min=0.87 max=0.99 mean=0.94] theta=+0.0deg vR=0.97 cells=93/120 proc=36.7ms dist=22.2 state=NAVIGATE best=0 map=7297 icp=nan
+[a3d_node-6] [INFO] [1794460395.132837470] [a3d_node]: #420 h[min=0.87 max=0.99 mean=0.93] theta=+0.0deg vR=0.98 cells=95/120 proc=31.1ms dist=21.9 state=NAVIGATE best=0 map=7535 icp=nan
+[a3d_node-6] [INFO] [1794460396.143865669] [a3d_node]: #440 h[min=0.87 max=0.99 mean=0.94] theta=+0.0deg vR=0.98 cells=95/120 proc=37.3ms dist=21.7 state=NAVIGATE best=0 map=7763 icp=nan
+[a3d_node-6] [INFO] [1794460397.301479949] [a3d_node]: #460 h[min=0.80 max=0.98 mean=0.93] theta=+0.0deg vR=0.98 cells=93/120 proc=31.1ms dist=21.5 state=NAVIGATE best=0 map=7966 icp=nan
+[a3d_node-6] [INFO] [1794460398.307789408] [a3d_node]: #480 h[min=0.87 max=0.99 mean=0.94] theta=+0.0deg vR=0.98 cells=95/120 proc=27.6ms dist=21.2 state=NAVIGATE best=0 map=8247 icp=nan
+[a3d_node-6] [INFO] [1794460399.306161231] [a3d_node]: #500 h[min=0.76 max=0.99 mean=0.93] theta=+0.0deg vR=0.98 cells=95/120 proc=28.9ms dist=21.0 state=NAVIGATE best=0 map=8470 icp=nan
+[a3d_node-6] [INFO] [1794460400.309018186] [a3d_node]: #520 h[min=0.84 max=0.99 mean=0.93] theta=+0.0deg vR=0.98 cells=96/120 proc=31.6ms dist=20.7 state=NAVIGATE best=0 map=8700 icp=nan
+[a3d_node-6] [INFO] [1794460401.315442372] [a3d_node]: #540 h[min=0.79 max=0.99 mean=0.93] theta=+0.0deg vR=0.99 cells=97/120 proc=31.1ms dist=20.5 state=NAVIGATE best=0 map=8916 icp=nan
+[a3d_node-6] [INFO] [1794460402.316060635] [a3d_node]: #560 h[min=0.84 max=0.99 mean=0.93] theta=+0.0deg vR=0.99 cells=96/120 proc=30.1ms dist=20.3 state=NAVIGATE best=0 map=9106 icp=nan
+[a3d_node-6] [INFO] [1794460403.318442385] [a3d_node]: #580 h[min=0.87 max=0.98 mean=0.94] theta=+0.0deg vR=0.98 cells=95/120 proc=30.4ms dist=20.0 state=NAVIGATE best=0 map=9316 icp=nan
+[a3d_node-6] [INFO] [1794460404.320241108] [a3d_node]: #600 h[min=0.85 max=0.98 mean=0.93] theta=+0.0deg vR=0.98 cells=94/120 proc=31.0ms dist=19.8 state=NAVIGATE best=0 map=9510 icp=nan
+[a3d_node-6] [INFO] [1794460404.375973230] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_00.pkl: 3371 points, 24 sectors
+[a3d_node-6] [INFO] [1794460405.334746180] [a3d_node]: #620 h[min=0.86 max=0.99 mean=0.94] theta=+0.0deg vR=0.99 cells=96/120 proc=34.5ms dist=19.6 state=NAVIGATE best=0 map=9708 icp=nan
+[a3d_node-6] [INFO] [1794460406.340602650] [a3d_node]: #640 h[min=0.86 max=0.98 mean=0.93] theta=+0.0deg vR=0.98 cells=98/120 proc=29.0ms dist=19.3 state=NAVIGATE best=0 map=9914 icp=nan
+[a3d_node-6] [INFO] [1794460407.346472423] [a3d_node]: #660 h[min=0.80 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=98/120 proc=32.5ms dist=19.1 state=NAVIGATE best=0 map=10075 icp=nan
+[a3d_node-6] [INFO] [1794460408.363337335] [a3d_node]: #680 h[min=0.74 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=102/120 proc=37.6ms dist=18.9 state=NAVIGATE best=0 map=10227 icp=nan
+[a3d_node-6] [INFO] [1794460409.369157867] [a3d_node]: #700 h[min=0.71 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=97/120 proc=39.3ms dist=18.6 state=NAVIGATE best=0 map=10407 icp=nan
+[a3d_node-6] [INFO] [1794460410.366703867] [a3d_node]: #720 h[min=0.69 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=100/120 proc=31.5ms dist=18.4 state=NAVIGATE best=0 map=10570 icp=nan
+[a3d_node-6] [INFO] [1794460411.381253119] [a3d_node]: #740 h[min=0.69 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=98/120 proc=36.2ms dist=18.1 state=NAVIGATE best=0 map=10702 icp=nan
+[a3d_node-6] [INFO] [1794460412.387838221] [a3d_node]: #760 h[min=0.66 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=99/120 proc=38.4ms dist=17.9 state=NAVIGATE best=0 map=10843 icp=nan
+[a3d_node-6] [INFO] [1794460413.396378672] [a3d_node]: #780 h[min=0.64 max=0.99 mean=0.89] theta=+0.0deg vR=0.98 cells=104/120 proc=34.3ms dist=17.7 state=NAVIGATE best=0 map=10975 icp=nan
+[a3d_node-6] [INFO] [1794460414.402322811] [a3d_node]: #800 h[min=0.67 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=104/120 proc=32.5ms dist=17.4 state=NAVIGATE best=0 map=11082 icp=nan
+[a3d_node-6] [INFO] [1794460415.419876267] [a3d_node]: #820 h[min=0.64 max=0.99 mean=0.88] theta=+0.0deg vR=0.98 cells=105/120 proc=33.9ms dist=17.2 state=NAVIGATE best=0 map=11213 icp=nan
+[a3d_node-6] [INFO] [1794460416.433741396] [a3d_node]: #840 h[min=0.72 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=99/120 proc=35.9ms dist=17.0 state=NAVIGATE best=0 map=11295 icp=nan
+[a3d_node-6] [INFO] [1794460417.510751944] [a3d_node]: #860 h[min=0.58 max=0.98 mean=0.87] theta=+0.0deg vR=0.98 cells=107/120 proc=63.9ms dist=16.7 state=NAVIGATE best=0 map=11366 icp=nan
+[a3d_node-6] [INFO] [1794460419.018967796] [a3d_node]: #880 h[min=0.63 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=102/120 proc=47.4ms dist=16.4 state=NAVIGATE best=0 map=11419 icp=nan
+[a3d_node-6] [INFO] [1794460420.011785335] [a3d_node]: #900 h[min=0.72 max=0.99 mean=0.89] theta=+0.0deg vR=0.99 cells=102/120 proc=34.8ms dist=16.1 state=NAVIGATE best=0 map=11369 icp=nan
+[a3d_node-6] [INFO] [1794460421.004635997] [a3d_node]: #920 h[min=0.58 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=105/120 proc=33.1ms dist=15.8 state=NAVIGATE best=0 map=11396 icp=nan
+[a3d_node-6] [INFO] [1794460422.008855935] [a3d_node]: #940 h[min=0.70 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=104/120 proc=34.6ms dist=15.6 state=NAVIGATE best=0 map=11395 icp=nan
+[a3d_node-6] [INFO] [1794460423.018259413] [a3d_node]: #960 h[min=0.71 max=0.99 mean=0.92] theta=+0.0deg vR=0.98 cells=105/120 proc=33.4ms dist=15.4 state=NAVIGATE best=0 map=11374 icp=nan
+[a3d_node-6] [INFO] [1794460424.040133169] [a3d_node]: #980 h[min=0.69 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=103/120 proc=31.2ms dist=15.1 state=NAVIGATE best=0 map=11361 icp=nan
+[a3d_node-6] [INFO] [1794460425.054097323] [a3d_node]: #1000 h[min=0.70 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=105/120 proc=31.7ms dist=14.9 state=NAVIGATE best=0 map=11338 icp=nan
+[a3d_node-6] [INFO] [1794460426.073699979] [a3d_node]: #1020 h[min=0.72 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=103/120 proc=33.0ms dist=14.7 state=NAVIGATE best=0 map=11317 icp=nan
+[a3d_node-6] [INFO] [1794460427.141341544] [a3d_node]: #1040 h[min=0.72 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=100/120 proc=61.1ms dist=14.5 state=NAVIGATE best=0 map=11267 icp=nan
+[a3d_node-6] [INFO] [1794460428.348514992] [a3d_node]: #1060 h[min=0.67 max=0.99 mean=0.89] theta=+0.0deg vR=0.98 cells=102/120 proc=51.4ms dist=14.3 state=NAVIGATE best=0 map=11333 icp=nan
+[a3d_node-6] [INFO] [1794460429.685729741] [a3d_node]: #1080 h[min=0.73 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=100/120 proc=48.8ms dist=13.9 state=NAVIGATE best=0 map=11290 icp=nan
+[a3d_node-6] [INFO] [1794460430.698360746] [a3d_node]: #1100 h[min=0.72 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=99/120 proc=36.5ms dist=13.6 state=NAVIGATE best=0 map=11389 icp=nan
+[a3d_node-6] [INFO] [1794460431.835471616] [a3d_node]: #1120 h[min=0.69 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=104/120 proc=40.7ms dist=13.4 state=NAVIGATE best=0 map=11435 icp=nan
+[a3d_node-6] [INFO] [1794460432.845011569] [a3d_node]: #1140 h[min=0.73 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=100/120 proc=36.8ms dist=13.1 state=NAVIGATE best=0 map=11382 icp=nan
+[a3d_node-6] [INFO] [1794460433.854996355] [a3d_node]: #1160 h[min=0.77 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=104/120 proc=43.6ms dist=12.8 state=NAVIGATE best=0 map=11373 icp=nan
+[a3d_node-6] [INFO] [1794460434.857137661] [a3d_node]: #1180 h[min=0.74 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=104/120 proc=39.6ms dist=12.6 state=NAVIGATE best=0 map=11353 icp=nan
+[a3d_node-6] [INFO] [1794460435.856816978] [a3d_node]: #1200 h[min=0.74 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=104/120 proc=34.6ms dist=12.4 state=NAVIGATE best=0 map=11375 icp=nan
+[a3d_node-6] [INFO] [1794460435.906610392] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_01.pkl: 3815 points, 24 sectors
+[a3d_node-6] [INFO] [1794460436.862129810] [a3d_node]: #1220 h[min=0.67 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=101/120 proc=31.4ms dist=12.1 state=NAVIGATE best=0 map=11361 icp=nan
+[a3d_node-6] [INFO] [1794460437.871860222] [a3d_node]: #1240 h[min=0.65 max=0.99 mean=0.89] theta=+0.0deg vR=0.98 cells=104/120 proc=35.1ms dist=11.9 state=NAVIGATE best=0 map=11341 icp=nan
+[a3d_node-6] [INFO] [1794460438.888827647] [a3d_node]: #1260 h[min=0.67 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=99/120 proc=35.3ms dist=11.7 state=NAVIGATE best=0 map=11333 icp=nan
+[a3d_node-6] [INFO] [1794460439.898106696] [a3d_node]: #1280 h[min=0.74 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=101/120 proc=34.6ms dist=11.4 state=NAVIGATE best=0 map=11310 icp=nan
+[a3d_node-6] [INFO] [1794460440.926951992] [a3d_node]: #1300 h[min=0.72 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=101/120 proc=38.4ms dist=11.2 state=NAVIGATE best=0 map=11304 icp=nan
+[a3d_node-6] [INFO] [1794460441.925375783] [a3d_node]: #1320 h[min=0.71 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=104/120 proc=33.0ms dist=11.0 state=NAVIGATE best=0 map=11293 icp=nan
+[a3d_node-6] [INFO] [1794460442.944813068] [a3d_node]: #1340 h[min=0.74 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=101/120 proc=32.3ms dist=10.7 state=NAVIGATE best=0 map=11306 icp=nan
+[a3d_node-6] [INFO] [1794460443.956858377] [a3d_node]: #1360 h[min=0.69 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=97/120 proc=32.9ms dist=10.5 state=NAVIGATE best=0 map=11279 icp=nan
+[a3d_node-6] [INFO] [1794460444.971504313] [a3d_node]: #1380 h[min=0.65 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=104/120 proc=33.2ms dist=10.3 state=NAVIGATE best=0 map=11304 icp=nan
+[a3d_node-6] [INFO] [1794460445.982981321] [a3d_node]: #1400 h[min=0.73 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=99/120 proc=33.5ms dist=10.0 state=NAVIGATE best=0 map=11291 icp=nan
+[a3d_node-6] [INFO] [1794460446.990047603] [a3d_node]: #1420 h[min=0.73 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=104/120 proc=36.7ms dist=9.8 state=NAVIGATE best=0 map=11271 icp=nan
+[a3d_node-6] [INFO] [1794460447.996550284] [a3d_node]: #1440 h[min=0.67 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=104/120 proc=32.4ms dist=9.6 state=NAVIGATE best=0 map=11299 icp=nan
+[a3d_node-6] [INFO] [1794460449.010890645] [a3d_node]: #1460 h[min=0.73 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=100/120 proc=35.6ms dist=9.3 state=NAVIGATE best=0 map=11295 icp=nan
+[a3d_node-6] [INFO] [1794460450.021906190] [a3d_node]: #1480 h[min=0.65 max=0.99 mean=0.88] theta=+0.0deg vR=0.99 cells=104/120 proc=35.2ms dist=9.1 state=NAVIGATE best=0 map=11312 icp=nan
+[a3d_node-6] [INFO] [1794460451.026204037] [a3d_node]: #1500 h[min=0.70 max=0.99 mean=0.90] theta=+0.0deg vR=0.99 cells=104/120 proc=33.2ms dist=8.9 state=NAVIGATE best=0 map=11277 icp=nan
+[a3d_node-6] [INFO] [1794460452.037890635] [a3d_node]: #1520 h[min=0.73 max=0.99 mean=0.92] theta=+0.0deg vR=0.99 cells=102/120 proc=35.8ms dist=8.6 state=NAVIGATE best=0 map=11303 icp=nan
+[a3d_node-6] [INFO] [1794460453.034127361] [a3d_node]: #1540 h[min=0.72 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=102/120 proc=32.0ms dist=8.4 state=NAVIGATE best=0 map=11281 icp=nan
+[a3d_node-6] [INFO] [1794460454.053905590] [a3d_node]: #1560 h[min=0.72 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=102/120 proc=36.1ms dist=8.2 state=NAVIGATE best=0 map=11293 icp=nan
+[a3d_node-6] [INFO] [1794460455.062198748] [a3d_node]: #1580 h[min=0.68 max=0.99 mean=0.88] theta=+0.0deg vR=0.98 cells=103/120 proc=31.5ms dist=7.9 state=NAVIGATE best=0 map=11285 icp=nan
+[a3d_node-6] [INFO] [1794460456.077354076] [a3d_node]: #1600 h[min=0.69 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=101/120 proc=36.6ms dist=7.7 state=NAVIGATE best=0 map=11294 icp=nan
+[a3d_node-6] [INFO] [1794460457.085929325] [a3d_node]: #1620 h[min=0.61 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=101/120 proc=33.8ms dist=7.5 state=NAVIGATE best=0 map=11302 icp=nan
+[a3d_node-6] [INFO] [1794460458.099754551] [a3d_node]: #1640 h[min=0.75 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=103/120 proc=33.7ms dist=7.2 state=NAVIGATE best=0 map=11282 icp=nan
+[a3d_node-6] [INFO] [1794460459.104740472] [a3d_node]: #1660 h[min=0.76 max=0.98 mean=0.92] theta=+0.0deg vR=0.98 cells=99/120 proc=33.8ms dist=7.0 state=NAVIGATE best=0 map=11331 icp=nan
+[a3d_node-6] [INFO] [1794460460.103879001] [a3d_node]: #1680 h[min=0.72 max=0.99 mean=0.91] theta=+0.0deg vR=0.98 cells=98/120 proc=32.8ms dist=6.7 state=NAVIGATE best=0 map=11312 icp=nan
+[a3d_node-6] [INFO] [1794460461.115826131] [a3d_node]: #1700 h[min=0.72 max=0.97 mean=0.90] theta=+0.0deg vR=0.97 cells=101/120 proc=32.5ms dist=6.5 state=NAVIGATE best=0 map=11278 icp=nan
+[a3d_node-6] [INFO] [1794460462.119316324] [a3d_node]: #1720 h[min=0.71 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=99/120 proc=31.4ms dist=6.3 state=NAVIGATE best=0 map=11272 icp=nan
+[a3d_node-6] [INFO] [1794460463.120705099] [a3d_node]: #1740 h[min=0.70 max=0.98 mean=0.91] theta=+0.0deg vR=0.98 cells=100/120 proc=32.2ms dist=6.0 state=NAVIGATE best=0 map=11268 icp=nan
+[a3d_node-6] [INFO] [1794460464.129945150] [a3d_node]: #1760 h[min=0.69 max=0.98 mean=0.92] theta=+0.0deg vR=0.98 cells=98/120 proc=31.7ms dist=5.8 state=NAVIGATE best=0 map=11288 icp=nan
+[a3d_node-6] [INFO] [1794460465.131954932] [a3d_node]: #1780 h[min=0.68 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=99/120 proc=33.5ms dist=5.6 state=NAVIGATE best=0 map=11249 icp=nan
+[a3d_node-6] [INFO] [1794460466.145227058] [a3d_node]: #1800 h[min=0.69 max=0.98 mean=0.89] theta=+0.0deg vR=0.98 cells=103/120 proc=46.9ms dist=5.3 state=NAVIGATE best=0 map=11252 icp=nan
+[a3d_node-6] [INFO] [1794460466.194834036] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_02.pkl: 3759 points, 24 sectors
+[a3d_node-6] [INFO] [1794460467.146153051] [a3d_node]: #1820 h[min=0.74 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=101/120 proc=33.7ms dist=5.1 state=NAVIGATE best=0 map=11234 icp=nan
+[a3d_node-6] [INFO] [1794460468.148682401] [a3d_node]: #1840 h[min=0.73 max=0.98 mean=0.90] theta=+0.0deg vR=0.98 cells=100/120 proc=32.3ms dist=4.9 state=NAVIGATE best=0 map=11247 icp=nan
+[a3d_node-6] [INFO] [1794460469.157914016] [a3d_node]: #1860 h[min=0.74 max=0.99 mean=0.90] theta=+0.0deg vR=0.98 cells=102/120 proc=32.0ms dist=4.6 state=NAVIGATE best=0 map=11224 icp=nan
+[a3d_node-6] [INFO] [1794460470.162795738] [a3d_node]: #1880 h[min=0.73 max=0.99 mean=0.91] theta=+0.0deg vR=0.99 cells=102/120 proc=32.2ms dist=4.4 state=NAVIGATE best=0 map=11233 icp=nan
+[a3d_node-6] [INFO] [1794460471.174308177] [a3d_node]: #1900 h[min=0.68 max=0.99 mean=0.90] theta=+15.0deg vR=0.93 cells=103/120 proc=33.8ms dist=4.2 state=NAVIGATE best=1 map=11200 icp=nan
+[a3d_node-6] [INFO] [1794460472.188617741] [a3d_node]: #1920 h[min=0.70 max=0.99 mean=0.91] theta=+15.0deg vR=0.95 cells=99/120 proc=32.0ms dist=4.0 state=NAVIGATE best=1 map=11204 icp=nan
+[a3d_node-6] [INFO] [1794460473.197980386] [a3d_node]: #1940 h[min=0.70 max=0.99 mean=0.90] theta=+15.0deg vR=0.92 cells=101/120 proc=32.1ms dist=3.8 state=NAVIGATE best=1 map=11155 icp=nan
+[a3d_node-6] [INFO] [1794460474.197363855] [a3d_node]: #1960 h[min=0.71 max=0.98 mean=0.90] theta=+15.0deg vR=0.93 cells=106/120 proc=32.1ms dist=3.6 state=NAVIGATE best=1 map=11154 icp=nan
+[a3d_node-6] [INFO] [1794460475.197546876] [a3d_node]: #1980 h[min=0.73 max=0.99 mean=0.90] theta=+15.0deg vR=0.93 cells=104/120 proc=32.0ms dist=3.3 state=NAVIGATE best=1 map=11140 icp=nan
+[a3d_node-6] [INFO] [1794460476.200291898] [a3d_node]: #2000 h[min=0.72 max=0.98 mean=0.91] theta=+15.0deg vR=0.91 cells=102/120 proc=32.2ms dist=3.2 state=NAVIGATE best=1 map=11131 icp=nan
+[a3d_node-6] [INFO] [1794460477.205908761] [a3d_node]: #2020 h[min=0.72 max=0.98 mean=0.90] theta=+15.0deg vR=0.92 cells=102/120 proc=32.9ms dist=3.0 state=NAVIGATE best=1 map=11119 icp=nan
+[a3d_node-6] [INFO] [1794460478.211854876] [a3d_node]: #2040 h[min=0.72 max=0.99 mean=0.92] theta=+15.0deg vR=0.93 cells=102/120 proc=33.9ms dist=2.8 state=NAVIGATE best=1 map=11088 icp=nan
+[a3d_node-6] [INFO] [1794460479.213988554] [a3d_node]: #2060 h[min=0.71 max=0.99 mean=0.89] theta=+15.0deg vR=0.92 cells=106/120 proc=33.7ms dist=2.5 state=NAVIGATE best=1 map=11093 icp=nan
+[a3d_node-6] [INFO] [1794460480.214756196] [a3d_node]: #2080 h[min=0.73 max=0.99 mean=0.90] theta=+15.0deg vR=0.93 cells=105/120 proc=30.9ms dist=2.3 state=NAVIGATE best=1 map=11077 icp=nan
+[a3d_node-6] [INFO] [1794460481.224805641] [a3d_node]: #2100 h[min=0.77 max=0.99 mean=0.90] theta=+15.0deg vR=0.92 cells=104/120 proc=32.1ms dist=2.1 state=NAVIGATE best=1 map=11076 icp=nan
+[a3d_node-6] [INFO] [1794460482.228701328] [a3d_node]: #2120 h[min=0.67 max=0.99 mean=0.91] theta=+15.0deg vR=0.92 cells=103/120 proc=35.9ms dist=1.9 state=NAVIGATE best=1 map=11073 icp=nan
+[a3d_node-6] [INFO] [1794460483.280508139] [a3d_node]: #2140 h[min=0.70 max=0.98 mean=0.89] theta=+15.0deg vR=0.93 cells=102/120 proc=50.1ms dist=1.8 state=NAVIGATE best=1 map=11032 icp=nan
+[a3d_node-6] [INFO] [1794460484.265462499] [a3d_node]: #2160 h[min=0.73 max=0.99 mean=0.90] theta=+15.0deg vR=0.92 cells=103/120 proc=40.9ms dist=1.6 state=NAVIGATE best=1 map=11027 icp=nan
+[a3d_node-6] [INFO] [1794460486.563398206] [a3d_node]: #2180 h[min=0.73 max=0.98 mean=0.90] theta=+30.0deg vR=0.86 cells=106/120 proc=79.9ms dist=1.4 state=NAVIGATE best=2 map=10989 icp=nan
+[a3d_node-6] [INFO] [1794460488.260223309] [a3d_node]: #2200 h[min=0.72 max=0.98 mean=0.88] theta=+30.0deg vR=0.84 cells=105/120 proc=45.5ms dist=1.1 state=NAVIGATE best=2 map=10954 icp=nan
+[a3d_node-6] [INFO] [1794460489.303184399] [a3d_node]: #2220 h[min=0.71 max=0.99 mean=0.89] theta=+60.0deg vR=0.99 cells=104/120 proc=43.0ms dist=0.9 state=NAVIGATE best=4 map=10915 icp=nan
+[a3d_node-6] [INFO] [1794460490.312984931] [a3d_node]: #2240 h[min=0.70 max=0.98 mean=0.89] theta=+60.0deg vR=0.98 cells=106/120 proc=45.7ms dist=0.8 state=NAVIGATE best=4 map=10900 icp=nan
+[a3d_node-6] [INFO] [1794460491.313208270] [a3d_node]: #2260 h[min=0.71 max=0.98 mean=0.90] theta=+60.0deg vR=0.98 cells=105/120 proc=39.8ms dist=0.7 state=NAVIGATE best=4 map=10847 icp=nan
+[a3d_node-6] [INFO] [1794460492.324838561] [a3d_node]: #2280 h[min=0.61 max=0.98 mean=0.89] theta=+90.0deg vR=0.95 cells=106/120 proc=41.2ms dist=0.6 state=NAVIGATE best=6 map=10835 icp=nan
+[a3d_node-6] [INFO] [1794460493.335076153] [a3d_node]: #2300 h[min=0.70 max=0.99 mean=0.90] theta=+90.0deg vR=0.94 cells=102/120 proc=36.4ms dist=0.6 state=NAVIGATE best=6 map=10793 icp=nan
+[a3d_node-6] [INFO] [1794460494.333563104] [a3d_node]: #2320 h[min=0.71 max=0.99 mean=0.86] theta=+75.0deg vR=0.94 cells=107/120 proc=30.0ms dist=0.6 state=NAVIGATE best=5 map=10781 icp=nan
+[a3d_node-6] [INFO] [1794460495.373049356] [a3d_node]: #2340 h[min=0.63 max=0.98 mean=0.81] theta=+90.0deg vR=0.82 cells=108/120 proc=35.2ms dist=0.6 state=NAVIGATE best=6 map=10831 icp=nan
+[a3d_node-6] [INFO] [1794460496.387560427] [a3d_node]: #2360 h[min=0.58 max=0.96 mean=0.75] theta=+90.0deg vR=0.64 cells=106/120 proc=36.4ms dist=0.6 state=NAVIGATE best=6 map=10849 icp=nan
+[a3d_node-6] [INFO] [1794460497.391601609] [a3d_node]: #2380 h[min=0.47 max=0.89 mean=0.59] theta=+120.0deg vR=0.52 cells=93/120 proc=35.5ms dist=0.6 state=NAVIGATE best=8 map=11034 icp=nan
+[a3d_node-6] [INFO] [1794460498.409229157] [a3d_node]: #2400 h[min=0.32 max=0.78 mean=0.54] theta=+120.0deg vR=0.48 cells=88/120 proc=37.3ms dist=0.6 state=NAVIGATE best=8 map=10976 icp=nan
+[a3d_node-6] [INFO] [1794460498.458086956] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/concave_26/debug/a3d/snapshot_03.pkl: 4170 points, 24 sectors
+[a3d_node-6] [INFO] [1794460499.412712510] [a3d_node]: #2420 h[min=0.23 max=0.67 mean=0.45] theta=+150.0deg vR=0.45 cells=80/120 proc=39.5ms dist=0.6 state=NAVIGATE best=10 map=10933 icp=nan
+[a3d_node-6] [ERROR] [1794460499.775039376] [a3d_node]: NAVIGATION FAILED: stuck: 0.48m in 10s (dist=0.59m); stopping navigation
 [WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
 [INFO] [lower_bridge-8]: sending signal 'SIGINT' to process[lower_bridge-8]
+[INFO] [gz-1]: process has finished cleanly [pid 36]
 [INFO] [lower_emulator-7]: sending signal 'SIGINT' to process[lower_emulator-7]
+[ERROR] [lower_bridge-8]: process has died [pid 43, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge --ros-args -r __node:=lower_bridge --params-file /tmp/launch_params_ke1cdpx6'].
 [INFO] [a3d_node-6]: sending signal 'SIGINT' to process[a3d_node-6]
 [INFO] [odom_tf.py-5]: sending signal 'SIGINT' to process[odom_tf.py-5]
+[ERROR] [lower_emulator-7]: process has died [pid 42, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator --ros-args -r __node:=lower_emulator --params-file /tmp/launch_params_2axullbb'].
 [INFO] [livox_clean-4]: sending signal 'SIGINT' to process[livox_clean-4]
 [INFO] [parameter_bridge-3]: sending signal 'SIGINT' to process[parameter_bridge-3]
+[ERROR] [a3d_node-6]: process has died [pid 41, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_node --ros-args -r __node:=a3d_node --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_params.yaml --params-file /tmp/launch_params_4ka267tx'].
+[ERROR] [odom_tf.py-5]: process has died [pid 40, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py --ros-args --params-file /tmp/launch_params_eor3n2mc'].
 [INFO] [robot_state_publisher-2]: sending signal 'SIGINT' to process[robot_state_publisher-2]
-[INFO] [gz-1]: sending signal 'SIGINT' to process[gz-1]
-[parameter_bridge-3] [INFO] [1794299294.656118192] [rclcpp]: signal_handler(signum=2)
-[livox_clean-4] [INFO] [1794299294.656693913] [rclcpp]: signal_handler(signum=2)
-[robot_state_publisher-2] [INFO] [1794299294.657077529] [rclcpp]: signal_handler(signum=2)
-[livox_clean-4] [INFO] [1794299294.675052330] [rclcpp]: signal_handler(signum=2)
-[parameter_bridge-3] [INFO] [1794299294.677250399] [rclcpp]: signal_handler(signum=2)
-[robot_state_publisher-2] [INFO] [1794299294.678386143] [rclcpp]: signal_handler(signum=2)
-[lower_emulator-7] Traceback (most recent call last):
-[odom_tf.py-5] Traceback (most recent call last):
-[lower_emulator-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator", line 6, in <module>
-[lower_emulator-7]     main()
-[lower_emulator-7]     ~~~~^^
-[lower_emulator-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_emulator.py", line 281, in main
-[lower_emulator-7]     node.destroy_node()
-[lower_emulator-7]     ~~~~~~~~~~~~~~~~~^^
-[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2708, in destroy_node
-[lower_emulator-7]     self.destroy_service(self._services[0])
-[lower_emulator-7]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
-[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2642, in destroy_service
-[lower_emulator-7]     service.destroy()
-[lower_emulator-7]     ~~~~~~~~~~~~~~~^^
-[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/service.py", line 129, in destroy
-[lower_emulator-7]     self._destroy()
-[lower_emulator-7]     ~~~~~~~~~~~~~^^
-[lower_emulator-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/service.py", line 132, in _destroy
-[lower_emulator-7]     self.handle.destroy_when_not_in_use()
-[lower_emulator-7]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
-[lower_emulator-7] KeyboardInterrupt
-[odom_tf.py-5]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py", line 68, in <module>
-[odom_tf.py-5]     main()
-[odom_tf.py-5]     ~~~~^^
-[odom_tf.py-5]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py", line 63, in main
-[odom_tf.py-5]     node.destroy_node()
-[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~^^
-[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2704, in destroy_node
-[odom_tf.py-5]     self.destroy_subscription(self._subscriptions[0])
-[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
-[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2620, in destroy_subscription
-[odom_tf.py-5]     subscription.destroy()
-[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~~~~^^
-[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 160, in destroy
-[odom_tf.py-5]     self._destroy()
-[odom_tf.py-5]     ~~~~~~~~~~~~~^^
-[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 345, in _destroy
-[odom_tf.py-5]     super()._destroy()
-[odom_tf.py-5]     ~~~~~~~~~~~~~~~~^^
-[odom_tf.py-5]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 163, in _destroy
-[odom_tf.py-5]     self.handle.destroy_when_not_in_use()
-[odom_tf.py-5]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
-[odom_tf.py-5] KeyboardInterrupt
-[lower_bridge-8] Traceback (most recent call last):
-[a3d_node-6] Traceback (most recent call last):
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 210, in _send
-[lower_bridge-8]     self.transport.send(line)
-[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~^^^^^^
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 52, in send
-[lower_bridge-8]     self.pub.publish(String(data=line))
-[lower_bridge-8]     ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
-[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/publisher.py", line 67, in publish
-[lower_bridge-8]     self.__publisher.publish(msg)
-[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
-[lower_bridge-8] rclpy._rclpy_pybind11.RCLError: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
-[lower_bridge-8] 
-[lower_bridge-8] During handling of the above exception, another exception occurred:
-[lower_bridge-8] 
-[lower_bridge-8] Traceback (most recent call last):
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge", line 6, in <module>
-[lower_bridge-8]     main()
-[lower_bridge-8]     ~~~~^^
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 429, in main
-[lower_bridge-8]     node.destroy_node()
-[lower_bridge-8]     ~~~~~~~~~~~~~~~~~^^
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 414, in destroy_node
-[lower_bridge-8]     self._stop()
-[lower_bridge-8]     ~~~~~~~~~~^^
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 229, in _stop
-[lower_bridge-8]     self._send('S', expect_done=False)
-[lower_bridge-8]     ~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
-[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 212, in _send
-[lower_bridge-8]     self.get_logger().error(f'send failed: {exc}')
-[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^
-[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/impl/rcutils_logger.py", line 427, in error
-[lower_bridge-8]     return self.log(message, LoggingSeverity.ERROR, **kwargs)
-[lower_bridge-8]            ~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/impl/rcutils_logger.py", line 375, in log
-[lower_bridge-8]     caller_id = CallerId()
-[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/impl/rcutils_logger.py", line 83, in __new__
-[lower_bridge-8]     frame = _find_caller(inspect.currentframe())
-[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/impl/rcutils_logger.py", line 63, in _find_caller
-[lower_bridge-8]     file_path = os.path.realpath(inspect.getframeinfo(frame).filename)
-[lower_bridge-8]                                  ~~~~~~~~~~~~~~~~~~~~^^^^^^^
-[lower_bridge-8]   File "/usr/lib/python3.14/inspect.py", line 1591, in getframeinfo
-[lower_bridge-8]     if not isframe(frame):
-[lower_bridge-8]            ~~~~~~~^^^^^^^
-[lower_bridge-8]   File "/usr/lib/python3.14/inspect.py", line 383, in isframe
-[lower_bridge-8]     def isframe(object):
-[lower_bridge-8]     
-[lower_bridge-8] KeyboardInterrupt
-[a3d_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_node", line 6, in <module>
-[a3d_node-6]     main()
-[a3d_node-6]     ~~~~^^
-[a3d_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 709, in main
-[a3d_node-6]     node.destroy_node()
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2704, in destroy_node
-[a3d_node-6]     self.destroy_subscription(self._subscriptions[0])
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2620, in destroy_subscription
-[a3d_node-6]     subscription.destroy()
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~~^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/subscription.py", line 158, in destroy
-[a3d_node-6]     self._on_destroy(self)
-[a3d_node-6]     ~~~~~~~~~~~~~~~~^^^^^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2588, in _on_destroy_subscription
-[a3d_node-6]     self._wake_executor()
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/node.py", line 2198, in _wake_executor
-[a3d_node-6]     executor.wake()
-[a3d_node-6]     ~~~~~~~~~~~~~^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 390, in wake
-[a3d_node-6]     self._guard.trigger()
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~^^
-[a3d_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/guard_condition.py", line 56, in trigger
-[a3d_node-6]     self.__gc.trigger_guard_condition()
-[a3d_node-6]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^
-[a3d_node-6] KeyboardInterrupt
-[INFO] [parameter_bridge-3]: process has finished cleanly [pid 36]
-[INFO] [livox_clean-4]: process has finished cleanly [pid 37]
-[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 35]
-[ERROR] [lower_emulator-7]: process has died [pid 40, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator --ros-args -r __node:=lower_emulator --params-file /tmp/launch_params_i2pd6g7i'].
-[ERROR] [lower_bridge-8]: process has died [pid 44, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge --ros-args -r __node:=lower_bridge --params-file /tmp/launch_params_mb7xpu9i'].
-[ERROR] [odom_tf.py-5]: process has died [pid 38, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/lib/ugv_gazebo/odom_tf.py --ros-args --params-file /tmp/launch_params_v8kkesxr'].
-[ERROR] [a3d_node-6]: process has died [pid 39, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_node --ros-args -r __node:=a3d_node --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_params.yaml --params-file /tmp/launch_params_cr3xok_p'].
-[INFO] [gz-1]: process has finished cleanly [pid 34]
+[ERROR] [livox_clean-4]: process has died [pid 39, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/livox_mid360_sim/lib/livox_mid360_sim/livox_clean --ros-args --params-file /tmp/launch_params__n4l9bp9'].
+[parameter_bridge-3] [INFO] [1794460654.875542726] [rclcpp]: signal_handler(signum=2)
+[ERROR] [robot_state_publisher-2]: process has died [pid 37, exit code -2, cmd '/opt/ros/lyrical/lib/robot_state_publisher/robot_state_publisher --ros-args --params-file /tmp/launch_params_tuyy12pk'].
+[livox_clean-4] [INFO] [1794460654.876471116] [rclcpp]: signal_handler(signum=2)
+[robot_state_publisher-2] [INFO] [1794460654.879908944] [rclcpp]: signal_handler(signum=2)
+[ERROR] [parameter_bridge-3]: process has died [pid 38, exit code -11, cmd '/opt/ros/lyrical/lib/ros_gz_bridge/parameter_bridge --ros-args --params-file /tmp/launch_params_08sb6rkz'].

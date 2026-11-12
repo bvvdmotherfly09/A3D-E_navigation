@@ -664,15 +664,16 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 
 ## 21. concave 单组 A3D/A3D-E 对照
 
-已在 `a3d_concave.sdf` 上跑 **concave_26** 一组：
+concave_26 一组（新阈值 + 截断策略）：
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径 | 25.9 m | 25.81 m |
-| 时间 | 278.7 s | 384.2 s |
-| 终点误差 | 0.52 m | 0.55 m |
-| ESCAPE/ABORT | — | 2358/1712 tick |
+| 路径 | 25.85 m | 25.9 m |
+| 时间 | 282.5 s | 290.3 s |
+| 终点误差 | 0.59 m | 0.58 m |
+| 导航状态 | **FAILED @128.1 s** | NAVIGATE 全程 |
+| ESCAPE/ABORT | — | 2167 / 0 tick |
 
-A3D 配置对齐 `7f0dfff`；两条路径几乎重合，A3D-E 触发了 ESCAPE 但最终 ABORT，
-本组不能作为逃逸增益证明。3D 路径、中途极坐标/CELL/SLAM 和数据见
-**[docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)**。
+A3D 看门狗在 128.1 s 判定 `stuck: 0.48m in 10s` 并停车；A3D-E 关闭基线看门狗，
+通过 ESCAPE 未硬失败，但终点仍 0.58 m（未进 0.5 m 容差）。3D 路径、中途极坐标/
+CELL/SLAM、watchdog 诊断见 **[docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)**。

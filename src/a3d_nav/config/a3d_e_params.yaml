@@ -2,6 +2,8 @@ a3d_e_node:
   ros__parameters:
     # ---- A3D-E escape layer (separate from A3D baseline) ----
     escape_enabled: true
+    # A3D-E owns escape/ABORT; do not let the baseline watchdog stop it
+    failure_watchdog: false
     escape_selector: sa          # sa | greedy | random | off (ablation)
     escape_csv: ''               # optional escape state CSV
 

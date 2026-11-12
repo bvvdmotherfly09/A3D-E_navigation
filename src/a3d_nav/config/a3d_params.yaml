@@ -48,6 +48,15 @@ a3d_node:
     theta_lpf: 0.6
     goal_envelope: 0.0     # disabled: path selection already gates candidates
     deadlock_v_ratio: 0.005
+    # navigation-failure watchdog (A3D baseline only; A3D-E disables this)
+    failure_watchdog: true
+    failure_window: 10.0
+    failure_displacement: 0.5
+    failure_v_ratio: 0.005
+    failure_hold: 10.0
+    failure_osc_count: 3
+    failure_osc_angle_deg: 90.0
+    failure_grace: 5.0
     # 'angle' streams small F/L/R actions to the lower controller;
     # 'velocity' keeps the old direct /cmd_vel Gazebo path.
     drive_mode: angle

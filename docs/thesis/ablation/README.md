@@ -15,16 +15,16 @@
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径长度 | 25.9 m | 25.81 m |
-| 仿真时间 | 286.6 s | 391.9 s |
-| 终点误差 | **0.52 m** | **0.55 m** |
-| ≤0.5 m | 否（差 0.02 m） | 否（差 0.05 m） |
-| ESCAPE / ABORT | — | **2358 / 1712 tick** |
-| 控制/算法 | 20 Hz, 直接 V | 20 Hz, 直接 V |
+| 路径长度 | 25.85 m | 25.9 m |
+| 仿真时间 | 282.5 s | 290.3 s |
+| 终点误差 | **0.59 m** | **0.58 m** |
+| ≤0.5 m | 否 | 否 |
+| 导航状态 | **FAILED @128.1 s** | NAVIGATE 全程 |
+| ESCAPE / ABORT | — | 2167 / 0 tick |
 
-两条路径几乎重合；A3D-E 实际触发了 ESCAPE（2358 tick）并最终进入 ABORT（1712 tick），
-但终点仍接近 A3D。本组**不能证明逃逸增益**，只能作为 A3D-E 状态机和
-“不破坏基线”的对照；A3D-E 更慢且中段反复 STALLED。
+A3D 的看门狗在 128.1 s 判定 `stuck: 0.48m in 10s (dist=0.59m)`，进入
+`FAILED` 并停车；A3D-E 关闭基线看门狗，触发 D4/D3 的 ESCAPE（2167 tick），
+最终到 0.58 m。A3D-E 没有进入 0.5 m 容差，但**没有像 A3D 那样硬失败**。
 
 ## 3. 可视化
 
@@ -33,6 +33,10 @@
 | A3D | A3D-E |
 | --- | --- |
 | ![a3d 3d](figures/path3d_concave_26_a3d.png) | ![a3de 3d](figures/path3d_concave_26_a3de.png) |
+
+### 导航失效诊断（A3D）
+
+![watchdog](figures/watchdog_concave_26_a3d.png)
 
 ### 轨迹 + 速度 + TFSH
 
@@ -69,8 +73,8 @@ data/concave_26/
     debug/a3de,snapshot_00..03.pkl
 ```
 
-- `a3d.csv` 5258 行、`a3de.csv` 7575 行；A3D-E `escape.csv` 中
-  `ESCAPE=2358`、`ABORT=1712` tick；
+- `a3d.csv` 5499 行、`a3de.csv` 5646 行；A3D-E `escape.csv` 中
+  `ESCAPE=2167`、`ABORT=0` tick；A3D `FAILED=3073` tick；
 - 中途图取 `snapshot_01.pkl`；
 - 3D 图由 `make_path3d.py` 生成；极坐标由 `plot_a3d_debug`；CELL/SLAM 由
   `make_concave_vis.py` 生成。

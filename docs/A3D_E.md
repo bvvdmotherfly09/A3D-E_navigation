@@ -13,7 +13,8 @@
 - A3D 基线只在 `a3d_node.py` 增加了一个 `evaluate_planning()` hook；默认实现仍然
   直接调用 `a3d_core.evaluate()`，**行为不变**。
 - A3D-E 通过继承 `A3DNode` 并覆盖该 hook 接入，输出结果仍由 A3D 原有 `_drive()`
-  执行；下位机/仿真器不感知 A3D-E。
+  执行；下位机/仿真器不感知 A3D-E。A3D-E 设置 `failure_watchdog=false`，
+  由自身 D1–D4/ESCAPE/ABORT 处理失效。
 - 两套参数、两套 launch、两套日志字段；实验记录可分别写 `a3d` / `a3d_e`。
 
 ## 2. 状态机与判据
