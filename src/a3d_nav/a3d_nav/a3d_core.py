@@ -90,6 +90,7 @@ class A3DResult:
     attraction: np.ndarray             # (N,) lambda_i * h_i^2
     flatness: np.ndarray               # (N,) min cell flatness on the path
     candidates: np.ndarray             # (N,) traversability hard gate
+    first_bad: np.ndarray              # (N,) first non-traversable cell index
     best_path: int                     # selected max-attraction path (-1 none)
     force: np.ndarray                  # (2,) resultant attractive force (candidates)
     sf_total: float                    # normalising force magnitude
@@ -440,17 +441,20 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                     'blocked': False,
                 }
 
-    # TFSH.  The paper averages over all M cells; with a sparse lidar large
-    # parts of a sector are simply unobserved, so the default averages over the
-    # cells that actually have enough points (at least two).  'paper' restores
-    # the original M-normalisation.
-    if params.h_mode == 'paper':
-        h = ti.mean(axis=1)
-    else:
-        valid_cells = counts >= params.min_points
-        n_valid = valid_cells.sum(axis=1)
-        h = np.where(n_valid >= 2,
-                     ti.sum(axis=1) / np.maximum(n_valid, 1), 0.0)
+    # Cell truncation.  An observed cell whose TI is zero (pitch/roll/height
+    # beyond the asymmetric limits) truncates the path: that cell and ALL FARTHER
+    # cells are excluded from h_i, flatness and attraction.  Nearer cells remain
+    # usable, so a path can still be followed up to the obstacle.
+    observed = counts >= params.min_points
+    bad = observed & (ti <= 1e-9)
+    first_bad = np.where(bad.any(axis=1), bad.argmax(axis=1), m)
+    cell_idx = np.arange(m)[None, :]
+    usable = observed & (cell_idx < first_bad[:, None])
+    n_usable = usable.sum(axis=1)
+
+    # TFSH over the truncated usable cells only.
+    h = np.where(n_usable >= 2,
+                 (ti * usable).sum(axis=1) / np.maximum(n_usable, 1), 0.0)
 
     # Steering factor, TFSF and driving parameters
     i_goal = sector_index(goal_bearing, n)
@@ -459,29 +463,20 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                            params.sigmoid_k, params.sigmoid_center_frac)
     unit = np.stack([np.cos(angles), np.sin(angles)], axis=1)
 
-    # Absolute gravity-frame flatness per observed cell.  pa/ra are fitted
-    # from the levelled cloud; a blocked cell has pa=pi/2 -> flatness 0.
-    valid = counts >= params.min_points
+    # Absolute gravity-frame flatness over the same truncated usable cells.
     cell_flat = np.zeros((n, m))
-    finite = valid & np.isfinite(pa) & np.isfinite(ra)
+    finite = usable & np.isfinite(pa) & np.isfinite(ra)
     cell_flat[finite] = np.clip(
         np.cos(pa[finite]) * np.cos(ra[finite]), 0.0, 1.0)
 
     flatness = np.zeros(n)
     for i in range(n):
-        vv = valid[i]
+        vv = usable[i]
         if np.any(vv):
             flatness[i] = float(cell_flat[i, vv].mean())
-    near_ok = valid[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
-    # A path is rejected if ANY observed cell is non-traversable (TI=0 due
-    # asymmetric pitch/roll/height).  Missing cells are not counted.
-    path_all_ok = np.zeros(n, dtype=bool)
-    for i in range(n):
-        vv = valid[i]
-        path_all_ok[i] = bool(np.any(vv) and np.all(ti[i, vv] > 0.0))
+    near_ok = usable[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
     candidates = ((flatness >= params.flatness_threshold)
-                  & path_all_ok
-                  & (valid.sum(axis=1) >= params.min_path_cells))
+                  & (n_usable >= params.min_path_cells))
     if params.require_near_cell:
         candidates &= near_ok
 
@@ -510,16 +505,19 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     for i, d in sector_debug_by_index.items():
         d['flatness'] = float(flatness[i])
         d['candidate'] = bool(candidates[i])
+        d['first_bad_cell'] = int(first_bad[i])
+        d['n_usable_cells'] = int(n_usable[i])
     for (i, k), d in cell_debug.items():
         d['flatness'] = float(cell_flat[i, k])
+        d['usable'] = bool(usable[i, k])
 
     return A3DResult(
         angles=angles, h=h, ti=ti, pa=pa, ra=ra, counts=counts, lam=lam,
         attraction=attraction, flatness=flatness, candidates=candidates,
-        best_path=best_path, force=force, sf_total=sf_total,
+        first_bad=first_bad, best_path=best_path, force=force, sf_total=sf_total,
         v_ratio=v_ratio, theta=theta,
         i_goal=i_goal, goal_bearing=goal_bearing,
-        n_valid_cells=int((counts >= params.min_points).sum()),
+        n_valid_cells=int(n_usable.sum()),
         sector_debug=sector_debug,
         cell_debug=cell_debug,
     )

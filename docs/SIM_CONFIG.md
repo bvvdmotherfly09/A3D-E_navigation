@@ -251,8 +251,10 @@ cell 不可通行条件：
 - `pitch > +20°` 或 `pitch < −12°`；
 - `roll < −10°` 或 `roll > +10°`。
 
-**path 级硬门控**：只要某候选 path 中有一个有效 cell 的 `TI=0`
-（坡度/高度超限），整条 path 不可选。
+**path 级截断**：找到该 path 上第一个有效但 `TI=0` 的 cell
+（坡度/高度超限），从该 cell 开始到更远的 cell 全部不再计入
+`h_i`、flatness 和吸引力；该 cell 之前仍可使用。截断后有效 cell 少于 2 个
+才不候选。
 
 ### 6.3 TFSI / TFSH / 空间吸引力
 
@@ -337,8 +339,9 @@ w_i=\frac{1/(1+e^{k(d_i-d_0)})}{1/(1+e^{-kd_0})},\quad
 | `min_path_cells` | 2 |
 | `require_near_cell` | **false**（近场严格门控在稀疏/DBSCAN 下会误停） |
 
-候选 path：至少 2 个有效 cell、平均 flatness ≥0.93，且**所有有效 cell 的
-TI>0**（任一 cell 超限即整条 path 淘汰）。不可通行 path 不参与吸引力比较。
+候选 path：**截断后**至少 2 个可用 cell、平均 flatness ≥0.93。超出阈值的
+cell 及其以远不参与 h/flatness/吸引力计算；近端可用时 path 仍可候选，机器人
+可以走到障碍前再停。
 
 候选 path 的空间吸引力：
 

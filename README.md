@@ -565,7 +565,9 @@ ros2 run a3d_nav lower_bridge --ros-args \
 - 6 m 点云每个 SSLAM 帧只提取一次；DBSCAN 对 path 做遮挡/断崖截断（`dbscan_enabled=true`）；
 - N=24、path 宽 0.57 m；第 0 条 path 严格沿当前车头 +x（0°），其余每 15°；
 - 每个 cell 的 SVD pitch/roll 在 **重力水平化后的点云**上计算，是重力学绝对坡度；
-- `flatness = cos(pitch)·cos(roll)`；路径平整度取所有有效 cell 的平均值；
+- `flatness = cos(pitch)·cos(roll)`；路径平整度取**截断后**可用 cell 的平均值；
+- 任一 cell 超限时，从该 cell 起到更远 cell 全部不计入 h/flatness/吸引力；
+  近端仍可走，截断后不足 2 个 cell 才不候选；
 - 候选条件：至少 2 个有效 cell、`flatness ≥ 0.93`（约 21.5°）；最近 cell 的
   硬性要求默认关闭（DBSCAN 会去掉近场稀疏点，严格近场门控反而使平地停车）；
   不满足的 path 直接不参与吸引力比较；

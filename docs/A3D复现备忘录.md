@@ -667,7 +667,8 @@ sigmoid λ、v_max=0.28，均不启动自转）：
 2. N=24 条 path，宽 0.57 m = 3×190 mm；第 0 条严格沿当前车头 0°，每 15° 一条；
 3. 每条 path 分 M=5 个径向 cell；cell 的 SVD pitch/roll 在重力水平化点云上计算，
    是**相对重力的绝对坡度**（不是相对车体姿态）；
-4. `flatness = cos(pitch)·cos(roll)`；path 的平整度 = 所有有效 cell 的平均值；
+4. `flatness = cos(pitch)·cos(roll)`；path 的平整度 = **截断后**可用 cell 的平均值；
+   任一 cell 超限时从该 cell 起截断到远端，近端仍参与；
 5. 候选条件：至少 2 个有效 cell、`flatness ≥ 0.93`（≈21.5°）；最近 cell 严格门控默认关闭；
    陡坡/高台边缘/被遮挡的 path 直接剔除；
 6. 只对候选 path 计算 `λ_i·h_i²·cos²(Δψ_goal)`（目标对齐项），选最大者；无候选则 `v_ratio=0` 停车；

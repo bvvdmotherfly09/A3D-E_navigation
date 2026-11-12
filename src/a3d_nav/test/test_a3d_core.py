@@ -107,6 +107,20 @@ def test_11deg_downhill_is_traversable():
     assert res.candidates[0]
 
 
+def test_bad_far_cell_truncates_only_farther_cells():
+    # Flat for r<4, then a 30-deg slope; near cells must remain usable.
+    xs = np.linspace(1.1, 7.9, 60)
+    ys = np.linspace(-0.2, 0.2, 8)
+    X, Y = np.meshgrid(xs, ys)
+    Z = np.where(X < 4.0, 0.0, np.tan(np.radians(30.0)) * (X - 4.0))
+    pts = np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
+    p = A3DParams()
+    res = evaluate(pts, p, 0.0)
+    assert res.h[0] > 0.9                 # near flat cells remain
+    assert res.candidates[0]
+    assert res.first_bad[0] == 3
+
+
 def test_roll_limits_are_plus_minus_10deg():
     p = A3DParams()
     ok = evaluate(roll_plane_points(9.0), p, 0.0)
