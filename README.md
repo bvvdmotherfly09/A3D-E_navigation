@@ -668,12 +668,12 @@ concave_26 一组（新阈值 + 截断策略）：
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径 | 25.85 m | 25.9 m |
-| 时间 | 282.5 s | 290.3 s |
-| 终点误差 | 0.59 m | 0.58 m |
-| 导航状态 | **FAILED @128.1 s** | NAVIGATE 全程 |
-| ESCAPE/ABORT | — | 2167 / 0 tick |
+| 路径 | 25.88 m | 26.02 m |
+| 时间 | 287.5 s | 289.7 s |
+| 终点误差 | 0.51 m | 0.65 m |
+| 导航状态 | **FAILED @132.95 s** | **NAVIGATE → ABORT** |
+| ESCAPE/ABORT | — | 2350 / 749 tick |
 
 A3D 看门狗在 128.1 s 判定 `stuck: 0.48m in 10s` 并停车；A3D-E 关闭基线看门狗，
-通过 ESCAPE 未硬失败，但终点仍 0.58 m（未进 0.5 m 容差）。3D 路径、中途极坐标/
+通过 ESCAPE 未硬失败，但终点仍 0.65 m（未进 0.5 m 容差）。3D 路径、中途极坐标/
 CELL/SLAM、watchdog 诊断见 **[docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)**。

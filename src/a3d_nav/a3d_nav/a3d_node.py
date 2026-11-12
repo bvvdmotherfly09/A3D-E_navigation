@@ -110,10 +110,10 @@ class A3DNode(Node):
             r_max=float(self.declare_parameter('r_max', 6.0).value),
             cell_size=float(self.declare_parameter('cell_size', 1.0).value),
             r_pitch_up_deg=float(
-                self.declare_parameter('r_pitch_up_deg', 20.0).value),
+                self.declare_parameter('r_pitch_up_deg', 10.0).value),
             r_pitch_down_deg=float(
-                self.declare_parameter('r_pitch_down_deg', 12.0).value),
-            r_roll_deg=float(self.declare_parameter('r_roll_deg', 10.0).value),
+                self.declare_parameter('r_pitch_down_deg', 5.0).value),
+            r_roll_deg=float(self.declare_parameter('r_roll_deg', 5.0).value),
             min_points=int(self.declare_parameter('min_points', 6).value),
             max_cell_height_range=float(
                 self.declare_parameter('max_cell_height_range', 0.45).value),

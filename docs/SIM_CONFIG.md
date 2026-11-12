@@ -241,15 +241,15 @@ ros2 launch a3d_nav a3d_demo.launch.py \
 
 **这是相对重力水平面的绝对坡度**，不是相对车体当前姿态：点云在进入
 A3D 前已由 IMU 变换到水平基座系。
-符号约定：`pitch>0` 表示沿 path 前进方向**上坡/仰角**（+20° 上限），
-`pitch<0` 表示**下坡/俯角**（−12° 下限）；`roll` 为侧向坡度（±10°）。
+符号约定：`pitch>0` 表示沿 path 前进方向**上坡/仰角**（+10° 上限），
+`pitch<0` 表示**下坡/俯角**（−5° 下限）；`roll` 为侧向坡度（±5°）。
 
 cell 不可通行条件：
 
 - 点数 `< min_points=6`；
 - 点云 z 跨度 `> max_cell_height_range=0.45 m`（垂直面/陡坎）；
-- `pitch > +20°` 或 `pitch < −12°`；
-- `roll < −10°` 或 `roll > +10°`。
+- `pitch > +10°` 或 `pitch < −5°`；
+- `roll < −5°` 或 `roll > +5°`。
 
 **path 级截断**：找到该 path 上第一个有效但 `TI=0` 的 cell
 （坡度/高度超限），从该 cell 开始到更远的 cell 全部不再计入
@@ -262,9 +262,9 @@ cell 不可通行条件：
 
 | 参数 | 值 |
 |---|---:|
-| `r_pitch_up_deg` | **+20°**（仰角/上坡） |
-| `r_pitch_down_deg` | **12°**（俯角/下坡绝对值） |
-| `r_roll_deg` | **10°**（roll ∈ [−10°, +10°]） |
+| `r_pitch_up_deg` | **+10°**（仰角/上坡） |
+| `r_pitch_down_deg` | **5°**（俯角/下坡绝对值） |
+| `r_roll_deg` | **5°**（roll ∈ [−5°, +5°]） |
 | `max_cell_height_range` | 0.45 m |
 | `min_points` | 6 |
 | `h_mode` | `valid_mean` |
@@ -289,7 +289,7 @@ RI_{i,k}=
 \qquad TI_{i,k}=PI_{i,k}RI_{i,k}
 \]
 
-这里 `R_pitch_up=20°`、`R_pitch_down=12°`、`R_roll=10°`。
+这里 `R_pitch_up=10°`、`R_pitch_down=5°`、`R_roll=5°`。
 
 扇区自由空间系数（至少 2 个有效 cell 才计算）：
 
@@ -335,7 +335,7 @@ w_i=\frac{1/(1+e^{k(d_i-d_0)})}{1/(1+e^{-kd_0})},\quad
 
 | 参数 | 值 |
 |---|---:|
-| `flatness_threshold` | **0.93**（约 21.5°；与 20°/12°/10° 稳定性门槛配套） |
+| `flatness_threshold` | **0.93**（保留；当前 10°/5°/5° 限制更严格，实际由 TFSI/截断主导） |
 | `min_path_cells` | 2 |
 | `require_near_cell` | **false**（近场严格门控在稀疏/DBSCAN 下会误停） |
 
@@ -448,9 +448,9 @@ E(i)=-\left(w_h h_i+w_{goal}\cos(\beta_i-\beta_G)+w_{fail}c_i+w_{stab}m_i\right)
 
 - \(h_i\) 一次方，避免与 TFSF 的 \(h_i^2\) 双重放大；
 - \(m_i\)：沿径向 cell 的非对称稳定性裕度：
-  上坡 \(m_{pitch}=1-pitch/20\)（pitch≥0），下坡
-  \(m_{pitch}=1+pitch/12\)（pitch<0），
-  \(m_{roll}=1-|roll|/10\)，再对所有 cell 取最小值；
+  上坡 \(m_{pitch}=1-pitch/10\)（pitch≥0），下坡
+  \(m_{pitch}=1+pitch/5\)（pitch<0），
+  \(m_{roll}=1-|roll|/5\)，再对所有 cell 取最小值；
 - 候选空间是 A3D 已有的 N=24 个离散扇区，无连续采样。
 
 | 参数 | 值 |

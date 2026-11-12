@@ -84,27 +84,34 @@ def roll_plane_points(roll_deg: float, r0: float = 1.1, r1: float = 7.9,
     return np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
 
 
-def test_15deg_uphill_pitch_is_traversable():
+def test_8deg_uphill_pitch_is_traversable():
     p = A3DParams()
-    res = evaluate(plane_points(15.0), p, 0.0)
-    assert 0.2 < res.h[0] < 0.3          # 1 - 15/20 = 0.25
-    assert abs(math.degrees(res.pa[0, 2]) - 15.0) < 1.0
+    res = evaluate(plane_points(8.0), p, 0.0)
+    assert 0.15 < res.h[0] < 0.25        # 1 - 8/10 = 0.20
+    assert abs(math.degrees(res.pa[0, 2]) - 8.0) < 1.0
     assert res.candidates[0]
 
 
-def test_13deg_downhill_is_blocked_by_12deg_limit():
+def test_11deg_uphill_is_blocked_by_10deg_limit():
     p = A3DParams()
-    res = evaluate(plane_points(-13.0), p, 0.0)
-    assert math.degrees(res.pa[0, 2]) < 0.0
+    res = evaluate(plane_points(11.0), p, 0.0)
     assert res.h[0] == 0.0
     assert not res.candidates[0]
 
 
-def test_11deg_downhill_is_traversable():
+def test_4deg_downhill_is_traversable():
     p = A3DParams()
-    res = evaluate(plane_points(-11.0), p, 0.0)
+    res = evaluate(plane_points(-4.0), p, 0.0)
     assert res.h[0] > 0.0
     assert res.candidates[0]
+
+
+def test_6deg_downhill_is_blocked_by_5deg_limit():
+    p = A3DParams()
+    res = evaluate(plane_points(-6.0), p, 0.0)
+    assert math.degrees(res.pa[0, 2]) < 0.0
+    assert res.h[0] == 0.0
+    assert not res.candidates[0]
 
 
 def test_bad_far_cell_truncates_only_farther_cells():
@@ -121,10 +128,10 @@ def test_bad_far_cell_truncates_only_farther_cells():
     assert res.first_bad[0] == 3
 
 
-def test_roll_limits_are_plus_minus_10deg():
+def test_roll_limits_are_plus_minus_5deg():
     p = A3DParams()
-    ok = evaluate(roll_plane_points(9.0), p, 0.0)
-    bad = evaluate(roll_plane_points(11.0), p, 0.0)
+    ok = evaluate(roll_plane_points(4.0), p, 0.0)
+    bad = evaluate(roll_plane_points(6.0), p, 0.0)
     assert ok.h[0] > 0.0 and ok.candidates[0]
     assert bad.h[0] == 0.0 and not bad.candidates[0]
 

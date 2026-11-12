@@ -37,9 +37,9 @@ class A3DParams:
 
     # Asymmetric gravity-frame stability limits.  pitch > 0 = terrain rises
     # along +radial (uphill / 仰角); pitch < 0 = downhill / 俯角.
-    r_pitch_up_deg: float = 20.0       # max uphill pitch
-    r_pitch_down_deg: float = 12.0     # max downhill pitch (absolute)
-    r_roll_deg: float = 10.0           # roll limit [-10, +10] deg
+    r_pitch_up_deg: float = 10.0       # max uphill pitch
+    r_pitch_down_deg: float = 5.0      # max downhill pitch (absolute)
+    r_roll_deg: float = 5.0            # roll limit [-5, +5] deg
 
     min_points: int = 6                # minimum points for a plane fit
     max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle

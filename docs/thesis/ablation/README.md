@@ -15,16 +15,16 @@
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径长度 | 25.85 m | 25.9 m |
-| 仿真时间 | 282.5 s | 290.3 s |
-| 终点误差 | **0.59 m** | **0.58 m** |
+| 路径长度 | 25.88 m | 26.02 m |
+| 仿真时间 | 287.5 s | 289.7 s |
+| 终点误差 | **0.51 m** | **0.65 m** |
 | ≤0.5 m | 否 | 否 |
-| 导航状态 | **FAILED @128.1 s** | NAVIGATE 全程 |
-| ESCAPE / ABORT | — | 2167 / 0 tick |
+| 导航状态 | **FAILED @132.95 s** | **NAVIGATE → ABORT** |
+| ESCAPE / ABORT | — | 2350 / 749 tick |
 
-A3D 的看门狗在 128.1 s 判定 `stuck: 0.48m in 10s (dist=0.59m)`，进入
-`FAILED` 并停车；A3D-E 关闭基线看门狗，触发 D4/D3 的 ESCAPE（2167 tick），
-最终到 0.58 m。A3D-E 没有进入 0.5 m 容差，但**没有像 A3D 那样硬失败**。
+A3D 的看门狗在 132.95 s 判定 `stuck: 0.49m in 10s (dist=0.51m)`，进入
+`FAILED` 并停车；A3D-E 关闭基线看门狗，触发 D4/D3 的 ESCAPE（2350 tick），
+最终到 0.65 m。A3D-E 最终 ABORT，终点 0.65 m；本次没有绕过障碍。
 
 ## 3. 可视化
 
@@ -68,13 +68,13 @@ A3D 的看门狗在 128.1 s 判定 `stuck: 0.48m in 10s (dist=0.59m)`，进入
 data/concave_26/
 ├── a3d.csv / a3d.log
 ├── a3de.csv / a3de.log
-├── escape.csv                 # A3D-E 状态（ESCAPE 2358, ABORT 1712 tick）
+├── escape.csv                 # A3D-E 状态（ESCAPE 2350, ABORT 749 tick）
 └── debug/a3d,snapshot_00..03.pkl
     debug/a3de,snapshot_00..03.pkl
 ```
 
-- `a3d.csv` 5499 行、`a3de.csv` 5646 行；A3D-E `escape.csv` 中
-  `ESCAPE=2167`、`ABORT=0` tick；A3D `FAILED=3073` tick；
+- `a3d.csv` 5593 行、`a3de.csv` 5527 行；A3D-E `escape.csv` 中
+  `ESCAPE=2350`、`ABORT=749` tick；A3D `FAILED=3070` tick；
 - 中途图取 `snapshot_01.pkl`；
 - 3D 图由 `make_path3d.py` 生成；极坐标由 `plot_a3d_debug`；CELL/SLAM 由
   `make_concave_vis.py` 生成。
