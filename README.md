@@ -149,7 +149,7 @@ ros2 launch ugv_gazebo sim.launch.py world:=flat.sdf rviz:=true spawn_z:=0.6
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
 | `world` | `terrain.sdf` | 世界文件名（在 `ugv_gazebo/worlds` 下）或绝对路径 |
-| `headless` | `false` | 只启动 gz server，使用 `--headless-rendering` |
+| `headless` | `false` | 只启动 gz server（`gz sim -s`，不用 `--headless-rendering`） |
 | `rviz` | `false` | 同时启动 RViz2（`ugv.rviz`） |
 | `spawn_x/y/z/yaw` | `0/0/0.65/0` | 机器人初始位姿；`a3d_course` 地面约 0.5 m，0.65 m 对应 base_link 离地约 0.06 m 的释放高度 |
 | `verbose` | `3` | Gazebo 日志等级 |
@@ -668,12 +668,12 @@ concave_26 一组（新阈值 + 截断策略）：
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径 | 25.88 m | 26.02 m |
-| 时间 | 287.5 s | 289.7 s |
-| 终点误差 | 0.51 m | 0.65 m |
-| 导航状态 | **FAILED @132.95 s** | **NAVIGATE → ABORT** |
-| ESCAPE/ABORT | — | 2350 / 749 tick |
+| 路径 | 25.88 m | 25.93 m |
+| 时间 | 291.0 s | 286.6 s |
+| 终点误差 | 0.53 m | 0.69 m |
+| 导航状态 | **FAILED @132.05 s** | **NAVIGATE → ABORT** |
+| ESCAPE/ABORT | — | 2206 / 523 tick |
 
 A3D 看门狗在 128.1 s 判定 `stuck: 0.48m in 10s` 并停车；A3D-E 关闭基线看门狗，
-通过 ESCAPE 未硬失败，但终点仍 0.65 m（未进 0.5 m 容差）。3D 路径、中途极坐标/
+通过 ESCAPE 未硬失败，但终点仍 0.69 m（未进 0.5 m 容差）。3D 路径、中途极坐标/
 CELL/SLAM、watchdog 诊断见 **[docs/thesis/ablation/README.md](docs/thesis/ablation/README.md)**。

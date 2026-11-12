@@ -6,8 +6,9 @@
 
 ## 1. 地形
 
-`a3d_concave.sdf` / `heightmap_concave.png`：粗糙基底 + U 形脊线（开口朝向出生点，
-背墙 x=18，两侧 y=±5）；出生高度 2.5 m，目标 (26,0)/(32,0)。
+`a3d_concave.sdf` / `heightmap_concave.png`：粗糙基底 + **加高** U 形脊线（开口朝向出生点，
+背墙 x=18 约 3.2 m，两侧 y=±5 约 2.4–2.6 m，height range 4 m）；出生高度 2.5 m，
+目标 (26,0)/(32,0)。
 
 ![terrain](figures/terrain_concave.png)
 
@@ -15,16 +16,16 @@
 
 | 指标 | A3D | A3D-E |
 | --- | ---: | ---: |
-| 路径长度 | 25.88 m | 26.02 m |
-| 仿真时间 | 287.5 s | 289.7 s |
-| 终点误差 | **0.51 m** | **0.65 m** |
+| 路径长度 | 25.94 m | 25.93 m |
+| 仿真时间 | 291.0 s | 286.6 s |
+| 终点误差 | **0.53 m** | **0.69 m** |
 | ≤0.5 m | 否 | 否 |
-| 导航状态 | **FAILED @132.95 s** | **NAVIGATE → ABORT** |
-| ESCAPE / ABORT | — | 2350 / 749 tick |
+| 导航状态 | **FAILED @132.05 s** | **NAVIGATE → ABORT** |
+| ESCAPE / ABORT | — | 2206 / 523 tick |
 
-A3D 的看门狗在 132.95 s 判定 `stuck: 0.49m in 10s (dist=0.51m)`，进入
+A3D 的看门狗在 132.05 s 判定 `stuck: 0.49m in 10s (dist=0.53m)`，进入
 `FAILED` 并停车；A3D-E 关闭基线看门狗，触发 D4/D3 的 ESCAPE（2350 tick），
-最终到 0.65 m。A3D-E 最终 ABORT，终点 0.65 m；本次没有绕过障碍。
+最终到 0.69 m。A3D-E 最终 ABORT，终点 0.69 m；本次没有绕过障碍。
 
 ## 3. 可视化
 
@@ -68,13 +69,13 @@ A3D 的看门狗在 132.95 s 判定 `stuck: 0.49m in 10s (dist=0.51m)`，进入
 data/concave_26/
 ├── a3d.csv / a3d.log
 ├── a3de.csv / a3de.log
-├── escape.csv                 # A3D-E 状态（ESCAPE 2350, ABORT 749 tick）
+├── escape.csv                 # A3D-E 状态（ESCAPE 2206, ABORT 523 tick）
 └── debug/a3d,snapshot_00..03.pkl
     debug/a3de,snapshot_00..03.pkl
 ```
 
-- `a3d.csv` 5593 行、`a3de.csv` 5527 行；A3D-E `escape.csv` 中
-  `ESCAPE=2350`、`ABORT=749` tick；A3D `FAILED=3070` tick；
+- `a3d.csv` 5480 行、`a3de.csv` 5367 行；A3D-E `escape.csv` 中
+  `ESCAPE=2206`、`ABORT=523` tick；A3D `FAILED=3170` tick；
 - 中途图取 `snapshot_01.pkl`；
 - 3D 图由 `make_path3d.py` 生成；极坐标由 `plot_a3d_debug`；CELL/SLAM 由
   `make_concave_vis.py` 生成。
