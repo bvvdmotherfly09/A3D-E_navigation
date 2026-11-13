@@ -525,7 +525,20 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(403, b'{"ok":false,"error":"remote stop disabled"}',
                         "application/json")
             return
+        # 写停机闩锁（跨进程），让 cmd_vel_uart 也停下来
+        try:
+            with open("/home/cat/work_space_A3DE/.estop", "w") as fh:
+                fh.write(str(time.time()))
+        except OSError:
+            pass
         lines = chassis_cmd("S")
+        if lines is None:      # 串口不归我管（cmd_vel_uart 占着）→ 直接写一条 S
+            try:
+                with open("/dev/ttyACM0", "wb", buffering=0) as port:
+                    port.write(b"S\n")
+                lines = ["(直接写入 S)"]
+            except OSError:
+                lines = None
         ok = lines is not None
         payload = {"ok": ok, "sent": ok, "reply": lines or [],
                    "at": time.strftime("%H:%M:%S")}

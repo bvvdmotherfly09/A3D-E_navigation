@@ -83,13 +83,16 @@ class ChassisPort:
 
 class CmdVelBridge(Node):
     def __init__(self, port: str, baud: int, dry_run: bool, step: float,
-                 max_linear: float, max_angular: float, deadman: float):
+                 max_linear: float, max_angular: float, deadman: float,
+                 estop_file: str = "", estop_hold: float = 10.0):
         super().__init__('cmd_vel_uart')
         self.dry_run = dry_run
         self.step = step
         self.max_linear = max_linear
         self.max_angular = max_angular
         self.deadman = deadman
+        self.estop_file = estop_file or "/home/cat/work_space_A3DE/.estop"
+        self.estop_hold = estop_hold
         self.port = None if dry_run else ChassisPort(port, baud)
         self.last_rx = 0.0
         self.last_emit = 0.0
@@ -129,8 +132,21 @@ class CmdVelBridge(Node):
             self.get_logger().error(f"串口写失败: {exc}")
 
     # ---------------------------------------------------------------- 主循环
+    def estop_active(self) -> bool:
+        """紧急停机闩锁：web_ui.py 点停机后会 touch 这个文件。"""
+        try:
+            return (time.time() - os.path.getmtime(self.estop_file)) < self.estop_hold
+        except OSError:
+            return False
+
     def tick(self) -> None:
         now = time.monotonic()
+        if self.estop_active():
+            if not self.stopped:
+                self.get_logger().warn("紧急停机闩锁生效，停车并忽略 cmd_vel")
+                self.send("S")
+                self.stopped = True
+            return
         with self.lock:
             v, w, last = self.v, self.w, self.last_rx
 
@@ -185,11 +201,15 @@ def main() -> int:
     ap.add_argument('--max-linear', type=float, default=0.30, help='限速 m/s')
     ap.add_argument('--max-angular', type=float, default=0.9, help='限速 rad/s')
     ap.add_argument('--deadman', type=float, default=0.8, help='收不到 cmd_vel 多久停车')
+    ap.add_argument('--estop-file', default='/home/cat/work_space_A3DE/.estop')
+    ap.add_argument('--estop-hold', type=float, default=10.0,
+                    help='紧急停机后多久内忽略 cmd_vel（秒）')
     a = ap.parse_args()
 
     rclpy.init()
     node = CmdVelBridge(a.port, a.baud, a.dry_run, a.step,
-                        a.max_linear, a.max_angular, a.deadman)
+                        a.max_linear, a.max_angular, a.deadman,
+                        a.estop_file, a.estop_hold)
     try:
         rclpy.spin(node)
     except KeyboardInterrupt:

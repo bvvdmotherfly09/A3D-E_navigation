@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # 有序启动整套导航栈（每一步都等就绪，避免 Nav2 起来时 TF 还没好）
 #
-#   ./run_stack.sh                # 正常启动（底盘真实驱动）
-#   ./run_stack.sh --dry-run      # 底盘只打印指令，不动车
-#   ./run_stack.sh --no-chassis   # 不启动底盘桥
+#   ./run_stack.sh                     # 全流程（底盘真实驱动 + 推 PC）
+#   ./run_stack.sh --dry-run           # 底盘只打印，不动车（先跑这个）
+#   ./run_stack.sh --pc 10.42.0.149    # 指定 PC 地址（默认就是这个）
+#   ./run_stack.sh --no-pc             # 不推 PC（只看本地）
+#   ./run_stack.sh --no-chassis        # 不启动底盘桥
 #
 # 全部启动完成后，用另一终端发目标：
 #   ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
@@ -11,13 +13,16 @@
 set +u      # ROS 的 setup.bash 里有未定义变量，不能开 -u
 cd "$(dirname "$0")"
 
-DRY=0; CHASSIS=1
-for a in "$@"; do
-  case "$a" in
+DRY=0; CHASSIS=1; PC=10.42.0.149; PUSH=1
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dry-run) DRY=1 ;;
     --no-chassis) CHASSIS=0 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    --no-pc) PUSH=0 ;;
+    --pc) PC="$2"; shift ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
   esac
+  shift
 done
 
 source ./env_ros.sh
@@ -98,10 +103,46 @@ else
   echo "   跳过"
 fi
 
+say "7. 状态推送到 PC（web_ui.py）"
+if [ $PUSH -eq 1 ]; then
+  start webui python3 /home/cat/work_space_A3DE/web_ui.py --push-to "http://$PC:8099/push"
+  sleep 3
+  if grep -q "本机在到 PC" "$LOGDIR/webui.log" 2>/dev/null; then
+    ok "$(grep '本机在到 PC' "$LOGDIR/webui.log" | tail -1 | sed 's/.*链路上是 //')"
+  else
+    bad "web_ui 启动异常（看 $LOGDIR/webui.log）"
+  fi
+else
+  echo "   跳过"
+fi
+
+say "8. 点云/地图/位姿推送到 PC"
+if [ $PUSH -eq 1 ]; then
+  start bridge ros2 run a3d_bringup livox_bridge_tx.py --host "$PC" --port 9099 --rate-div 1
+  sleep 6
+  if grep -q "已连接 PC" "$LOGDIR/bridge.log" 2>/dev/null; then
+    ok "已连接 PC $PC:9099"
+  else
+    bad "连不上 PC $PC:9099"
+    cur=$(ip -4 -o addr show wlan0 2>/dev/null | awk '{print $4}' | cut -d/ -f1)
+    case "$PC" in
+      10.42.*)
+        case "${cur:-}" in
+          10.42.*) echo "      板子在 $cur，与 PC 同网段；请确认 PC 上已运行 python a3d_pc_win.py 并放行防火墙" ;;
+          *) echo "      板子当前 wlan0=${cur:-无}，不在 10.42.x 热点网段"
+             echo "      先在板子执行： sudo ~/work_space_A3DE/start_hotspot.sh" ;;
+        esac ;;
+      *) echo "      请确认 PC 上已运行 a3d_pc_win.py，且与板子同网段（板子 wlan0=${cur:-无}）" ;;
+    esac
+  fi
+else
+  echo "   跳过"
+fi
+
 cat <<TIP
 
 ------------------------------------------------------------
-栈已就绪。发一个测试目标（0.8 m 正前方）：
+栈已就绪（PC=$PC）。发一个测试目标（0.8 m 正前方）：
 
   source ~/work_space_A3DE/env_ros.sh
   ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \\
@@ -113,6 +154,7 @@ cat <<TIP
 一键跑探索 + 回原点：
   ros2 run a3d_bringup explore_return.py
 
+PC 网页： http://127.0.0.1:8099/   （PC 上先跑 python a3d_pc_win.py）
 停止：Ctrl-C（会杀掉本次启动的所有进程）
 ------------------------------------------------------------
 TIP
