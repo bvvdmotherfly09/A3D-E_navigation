@@ -557,15 +557,35 @@ def _mission_handler(handler, path: str) -> bool:
     return True
 
 
+def scan_ip() -> str:
+    """兜底：找第一个非回环的 IPv4 地址。"""
+    try:
+        import subprocess
+        out = subprocess.run(["ip", "-4", "-o", "addr", "show"],
+                             capture_output=True, text=True, timeout=2).stdout
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 4 and parts[1] != "lo":
+                return parts[3].split("/")[0]
+    except Exception:  # noqa: BLE001
+        pass
+    return "127.0.0.1"
+
+
 def pusher(url: str) -> None:
     """主动把最新状态 POST 给 PC（板子开热点、PC 显示的场景）。"""
     import urllib.error
+    import urllib.parse
     import urllib.request
+
+    pc_host = urllib.parse.urlparse(url).hostname or ""
+    my_ip = board_ip(pc_host)
+    print(f"[push] 本机在到 PC({pc_host}) 的链路上是 {my_ip}", flush=True)
 
     while True:
         with LOCK:
             snap = dict(STATE)
-        snap.update({"host": socket.gethostname(), "ip": board_ip(),
+        snap.update({"host": socket.gethostname(), "ip": my_ip,
                      "web_port": WEB_PORT})
         try:
             req = urllib.request.Request(
@@ -578,13 +598,22 @@ def pusher(url: str) -> None:
         time.sleep(1.0)
 
 
-def board_ip() -> str:
-    try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
-            sk.connect(("8.8.8.8", 80))
-            return sk.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
+def board_ip(to_host: str = "") -> str:
+    """本机在"通往 to_host"这条链路上的地址。
+
+    热点模式下没有默认路由，不能靠 8.8.8.8 探测，否则会退回 127.0.0.1，
+    导致 PC 把停机/任务指令发给自己（WinError 10061）。
+    """
+    for target in ([to_host] if to_host else []) + ["8.8.8.8"]:
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+                sk.connect((target, 80))       # UDP connect 不发包，只选路由
+                ip = sk.getsockname()[0]
+                if ip and not ip.startswith("127."):
+                    return ip
+        except OSError:
+            continue
+    return scan_ip()
 
 
 # --------------------------------------------------------------------------- #

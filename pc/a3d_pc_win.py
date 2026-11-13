@@ -806,7 +806,10 @@ function drawMap(){
   const dw=w*scale, dh=h*scale;
   const dx=(W-dw)/2, dy=(H-dh)/2;
   mg.imageSmoothingEnabled=false;
-  mg.drawImage(mapImg, dx, dy, dw, dh);
+  // ROS 栅格第 0 行是地图底部，而 canvas 第 0 行在顶部 → 必须垂直翻转
+  mg.save(); mg.translate(dx, dy + dh); mg.scale(1, -1);
+  mg.drawImage(mapImg, 0, 0, dw, dh);
+  mg.restore();
   // 世界坐标 → 画布坐标（注意 y 轴翻转）
   const toPx=(x,y)=>[dx+((x-ox)/res)*scale, dy+dh-((y-oy)/res)*scale];
   // 规划路径
