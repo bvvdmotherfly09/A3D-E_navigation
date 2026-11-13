@@ -1,0 +1,591 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""A3D PC 端监视器（Windows x64 / Linux / macOS 通用，**不需要 ROS**）。
+
+一个文件搞定：
+  · 接收开发板经 TCP 转发来的 MID360s 点云 + IMU（自己解析序列化格式）
+  · 累积点云（体素去重），网页里用 WebGL 三维显示
+  · 同时显示开发板推来的 GNSS / 底盘状态，带「紧急停机」按钮
+  · 点云可保存成 PCD（CloudCompare / MeshLab 可直接打开）
+
+运行（Windows）：
+    pip install numpy
+    python a3d_pc_win.py
+    # 浏览器打开 http://127.0.0.1:8099/
+
+开发板侧对应命令：
+    ros2 run a3d_bringup livox_bridge_tx.py --host <本机IP> --port 9099 --rate-div 2
+    python3 web_ui.py --push-to http://<本机IP>:8099/push        # 状态卡 + 停机用
+
+参数：
+    --port 8099       网页端口
+    --data-port 9099  接开发板数据的端口
+    --voxel 0.12      点云去重体素（米），越大越省内存
+    --max-points 400000
+    --no-data         不监听开发板数据（只看状态页）
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import socket
+import struct
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import numpy as np
+
+LOCK = threading.Lock()
+STATE: dict = {"state": None, "board": "", "rx": 0, "last_rx": 0.0, "estop": None}
+CLOUD: dict = {"chunks": [], "keys": set(), "version": 0, "count": 0,
+               "t": 0.0, "err": ""}
+LINK: dict = {"connected": False, "peer": "", "lidar_frames": 0,
+              "imu_frames": 0, "bytes": 0, "lidar_hz": 0.0, "imu_hz": 0.0}
+
+ARGS = None
+BOARD_PORT = 8080
+BOARD_FIXED = ""
+
+
+# --------------------------------------------------------------------------- #
+# 解析：livox_ros_driver2/msg/CustomMsg 的序列化字节（CDR，小端）
+# 布局： 4B 封装头 | Header(sec,u32 nsec,frame_id) | u64 timebase | u32 point_num
+#        | u8 lidar_id | u8[3] rsvd | u32 len | len × CustomPoint(20B)
+# CustomPoint: u32 offset_time, f32 x, f32 y, f32 z, u8 reflectivity, u8 tag,
+#              u8 line, 1B 填充 → 20 字节
+# --------------------------------------------------------------------------- #
+def _align4(off: int) -> int:
+    return (off + 3) & ~3
+
+
+def parse_custom_msg(buf: bytes) -> tuple[np.ndarray, int]:
+    """返回 (Nx3 的 xyz float32, point_num)。解析失败抛异常。"""
+    off = 4                              # 跳过 CDR 封装头
+    off += 8                             # Header.stamp: sec + nanosec
+    (str_len,) = struct.unpack_from('<I', buf, off)
+    off += 4 + int(str_len)              # frame_id 字符串（含结尾 0）
+    off = _align4(off)
+    off += 8                             # u64 timebase
+    (point_num,) = struct.unpack_from('<I', buf, off)
+    off += 4 + 1 + 3                     # point_num + lidar_id + rsvd[3]
+    off = _align4(off)
+    (arr_len,) = struct.unpack_from('<I', buf, off)
+    off += 4
+    if arr_len == 0:
+        return np.zeros((0, 3), dtype=np.float32), int(point_num)
+    # 注意：CDR 序列化会省略最后一个元素末尾的填充字节，这里补齐后再解析
+    need, avail = arr_len * 20, len(buf) - off
+    if avail < need:
+        buf = buf + b"\x00" * (need - avail)
+    raw = np.frombuffer(buf, dtype=np.uint8, count=need, offset=off)
+    pts = raw.reshape(arr_len, 20)[:, 4:16].copy().view('<f4').reshape(arr_len, 3)
+    return np.asarray(pts, dtype=np.float32), int(point_num)
+
+
+# --------------------------------------------------------------------------- #
+# 点云累积
+# --------------------------------------------------------------------------- #
+def add_points(pts: np.ndarray) -> None:
+    """增量加入：只对新点做体素判重，避免每帧全量 np.unique（省 CPU）。"""
+    if pts.size == 0:
+        return
+    keys = np.floor(pts / ARGS.voxel).astype(np.int64)
+    off = 1 << 20                       # 支持 ±120 km，够用
+    enc = (((keys[:, 0] + off) << 42) | ((keys[:, 1] + off) << 21)
+           | (keys[:, 2] + off))
+    with LOCK:
+        seen = CLOUD["keys"]
+        fresh = [i for i, v in enumerate(enc.tolist()) if v not in seen]
+        if not fresh:
+            return
+        add = pts[fresh]
+        seen.update(enc[fresh].tolist())
+        CLOUD["chunks"].append(add)
+        CLOUD["count"] += int(add.shape[0])
+        # 超过上限就丢最旧的块
+        while CLOUD["count"] > ARGS.max_points and len(CLOUD["chunks"]) > 1:
+            drop = CLOUD["chunks"].pop(0)
+            CLOUD["count"] -= int(drop.shape[0])
+        CLOUD["version"] += 1
+        CLOUD["t"] = time.time()
+
+
+def cloud_xyz() -> np.ndarray | None:
+    with LOCK:
+        chunks = list(CLOUD["chunks"])
+    if not chunks:
+        return None
+    return np.concatenate(chunks, axis=0) if len(chunks) > 1 else chunks[0]
+
+
+def cloud_info() -> dict:
+    with LOCK:
+        c = {"version": CLOUD["version"], "count": CLOUD["count"],
+             "t": CLOUD["t"], "err": CLOUD["err"]}
+        l = dict(LINK)
+    return {"version": c["version"], "count": c["count"],
+            "t": round(c["t"], 1) if c["t"] else 0, "err": c["err"],
+            "link": l}
+
+
+# --------------------------------------------------------------------------- #
+# 接收开发板数据（板子主动连过来）
+# --------------------------------------------------------------------------- #
+HEADER = struct.Struct('<BI')
+KIND_LIDAR, KIND_IMU = 0, 1
+
+
+def data_server() -> None:
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("0.0.0.0", ARGS.data_port))
+    srv.listen(1)
+    print(f"[data] 监听 {ARGS.data_port}，等开发板连接…", flush=True)
+    while True:
+        conn, addr = srv.accept()
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        with LOCK:
+            LINK["connected"] = True
+            LINK["peer"] = f"{addr[0]}:{addr[1]}"
+        print(f"[data] 开发板已连接 {addr[0]}:{addr[1]}", flush=True)
+        t_last = time.time()
+        n0 = {"lidar": 0, "imu": 0}
+        try:
+            buf = b""
+            while True:
+                chunk = conn.recv(1 << 20)
+                if not chunk:
+                    break
+                buf += chunk
+                with LOCK:
+                    LINK["bytes"] += len(chunk)
+                while len(buf) >= HEADER.size:
+                    kind, length = HEADER.unpack_from(buf, 0)
+                    total = HEADER.size + length
+                    if len(buf) < total:
+                        break
+                    payload = buf[HEADER.size:total]
+                    buf = buf[total:]
+                    if kind == KIND_LIDAR:
+                        n0["lidar"] += 1
+                        try:
+                            pts, _pn = parse_custom_msg(payload)
+                            add_points(pts)
+                        except Exception as exc:  # noqa: BLE001
+                            with LOCK:
+                                CLOUD["err"] = f"点云解析失败：{exc}"
+                    elif kind == KIND_IMU:
+                        n0["imu"] += 1
+                    now = time.time()
+                    if now - t_last >= 2.0:
+                        with LOCK:
+                            LINK["lidar_frames"] += n0["lidar"]
+                            LINK["imu_frames"] += n0["imu"]
+                            LINK["lidar_hz"] = round(n0["lidar"] / (now - t_last), 1)
+                            LINK["imu_hz"] = round(n0["imu"] / (now - t_last), 1)
+                        n0 = {"lidar": 0, "imu": 0}
+                        t_last = now
+        except Exception as exc:  # noqa: BLE001
+            print(f"[data] 连接异常：{exc}", flush=True)
+        finally:
+            try:
+                conn.close()
+            except OSError:
+                pass
+            with LOCK:
+                LINK["connected"] = False
+                LINK["lidar_hz"] = LINK["imu_hz"] = 0.0
+            print("[data] 开发板断开", flush=True)
+
+
+# --------------------------------------------------------------------------- #
+# 状态 / 停机
+# --------------------------------------------------------------------------- #
+def snapshot() -> dict:
+    with LOCK:
+        age = (time.time() - STATE["last_rx"]) if STATE["last_rx"] else None
+        return {"state": STATE["state"], "board": STATE["board"],
+                "rx": STATE["rx"], "age_s": round(age, 1) if age is not None else None,
+                "online": age is not None and age < 5.0, "estop": STATE["estop"]}
+
+
+def forward_stop() -> dict:
+    snap = snapshot()
+    board = BOARD_FIXED or snap["board"]
+    web_port = ((snap["state"] or {}).get("web_port")) or BOARD_PORT
+    if not board:
+        return {"ok": False, "error": "还没收到板子状态，可用 --board <板子IP> 指定"}
+    url = f"http://{board}:{web_port}/estop"
+    try:
+        req = urllib.request.Request(url, data=b"{}",
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=3) as resp:
+            r = json.loads(resp.read().decode() or "{}")
+        r["board"] = board
+        print(f"[ESTOP] -> {url} : {r}", flush=True)
+        return r
+    except (urllib.error.URLError, socket.timeout, ValueError) as exc:
+        print(f"[ESTOP] 失败 {url}: {exc}", flush=True)
+        return {"ok": False, "error": str(exc), "board": board}
+
+
+def save_pcd() -> dict:
+    xyz = cloud_xyz()
+    if xyz is None or xyz.shape[0] == 0:
+        return {"ok": False, "error": "还没有点云"}
+    data = np.ascontiguousarray(xyz, dtype='<f4')
+    name = os.path.abspath(f"a3d_map_{time.strftime('%Y%m%d_%H%M%S')}.pcd")
+    n = data.shape[0]
+    header = ("# .PCD v0.7 - Point Cloud Data file format\nVERSION 0.7\n"
+              "FIELDS x y z\nSIZE 4 4 4\nTYPE F F F\nCOUNT 1 1 1\n"
+              f"WIDTH {n}\nHEIGHT 1\nVIEWPOINT 0 0 0 1 0 0 0\n"
+              f"POINTS {n}\nDATA binary\n")
+    with open(name, 'wb') as f:
+        f.write(header.encode('ascii'))
+        f.write(data.tobytes())
+    print(f"[save] {name} ({n} 点)", flush=True)
+    return {"ok": True, "file": name, "points": n}
+
+
+# --------------------------------------------------------------------------- #
+PAGE = r"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A3D 监视 (PC)</title><style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f1216;color:#e6edf3;font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
+.wrap{max-width:1200px;margin:0 auto;padding:14px 18px}
+h1{font-size:17px;margin:0}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:2px}
+.dot{width:9px;height:9px;border-radius:50%;background:#f85149;display:inline-block}
+.dot.on{background:#3fb950;box-shadow:0 0 8px #3fb950}
+.sub{color:#8b949e;font-size:12px;margin:0 0 12px}
+.grid{display:grid;gap:12px;grid-template-columns:1fr 1fr 1fr}
+.box{background:#171c22;border:1px solid #2a313a;border-radius:8px;padding:10px 14px}
+.box h2{font-size:11px;color:#8b949e;margin:0 0 6px;font-weight:600;letter-spacing:.5px}
+.r{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
+.r span:first-child{color:#8b949e}
+.ok{color:#3fb950}.bad{color:#f85149}.big{font-size:17px;font-weight:600}
+#stop{width:100%;padding:16px;font-size:22px;font-weight:700;letter-spacing:5px;color:#fff;
+  background:#c62828;border:none;border-radius:9px;cursor:pointer;box-shadow:0 4px 0 #7f1d1d;transition:.08s}
+#stop:hover{background:#e53935}#stop:active{transform:translateY(3px);box-shadow:0 1px 0 #7f1d1d}
+#stopmsg{margin-top:7px;font-size:12px;min-height:18px;color:#8b949e}
+#stopmsg.ok{color:#3fb950}#stopmsg.bad{color:#f85149}
+#cv{width:100%;height:520px;display:block;background:#080b0f;border-radius:8px;
+  border:1px solid #2a313a;cursor:grab}
+#cv:active{cursor:grabbing}
+.viewbar{display:flex;align-items:center;gap:12px;color:#8b949e;font-size:12px;margin:10px 0 8px;flex-wrap:wrap}
+.viewbar button{background:#222831;color:#c9d1d9;border:1px solid #2a313a;border-radius:6px;
+  padding:4px 10px;cursor:pointer;font-size:12px}
+.viewbar button:hover{background:#2d3540}
+.warn{background:#2a1a1a;border:1px solid #7f1d1d;color:#ffb4ab;padding:8px 12px;
+  border-radius:8px;margin:10px 0;font-size:12px;display:none}
+</style></head><body><div class="wrap">
+<div class="top"><h1>A3D 远程监视</h1><span class="dot" id="dot"></span>
+  <span id="conn" class="sub" style="margin:0">连接中</span></div>
+<p class="sub">板子 <b id="board">--</b> · 收包 <b id="rx">0</b> · 更新 <b id="upd">--</b></p>
+
+<div class="grid">
+  <div class="box">
+    <h2>紧急停机</h2>
+    <button id="stop">紧 急 停 机</button>
+    <div id="stopmsg">点击立即向底盘发送停止指令（S）</div>
+  </div>
+  <div class="box"><h2>GNSS</h2>
+    <div class="r"><span>定位</span><span class="big" id="fix">--</span></div>
+    <div class="r"><span>卫星 可见/使用</span><span id="sats">--</span></div>
+    <div class="r"><span>纬度 / 经度</span><span id="ll">--</span></div>
+    <div class="r"><span>海拔 / HDOP</span><span id="alt">--</span></div>
+    <div class="r"><span>天线</span><span id="ant">--</span></div>
+  </div>
+  <div class="box"><h2>底盘 / 数据链路</h2>
+    <div class="r"><span>state</span><span class="big" id="cs">--</span></div>
+    <div class="r"><span>yaw</span><span id="cyaw">--</span></div>
+    <div class="r"><span>点云帧率</span><span id="lhz">--</span></div>
+    <div class="r"><span>IMU 帧率</span><span id="ihz">--</span></div>
+  </div>
+</div>
+
+<div class="warn" id="warn"></div>
+
+<div class="viewbar">
+  <b style="color:#e6edf3">3D 点云</b>
+  <span id="cinfo">等待点云…</span>
+  <button id="btnreset">复位视角</button>
+  <button id="btntop">俯视</button>
+  <button id="btnsave">保存 PCD</button>
+  <span>拖拽旋转 · 滚轮缩放</span>
+</div>
+<canvas id="cv"></canvas>
+</div>
+
+<script>
+const $=i=>document.getElementById(i);
+const n=(v,d=2)=>(v===null||v===undefined||v==='')?'--':(typeof v==='number'?v.toFixed(d):v);
+
+async function tick(){
+  try{
+    const d=await (await fetch('/data?t='+Date.now())).json();
+    const p=d.state||{}, g=p.gnss||{}, c=p.chassis||{};
+    const ci=await (await fetch('/cloud_info?t='+Date.now())).json();
+    const lk=ci.link||{};
+    $('dot').className='dot'+(d.online?' on':'');
+    $('conn').textContent=d.online?'状态在线':'等板子状态推送';
+    $('board').textContent=d.board||'--';
+    $('rx').textContent=d.rx;
+    $('upd').textContent=d.age_s===null?'--':d.age_s+' s 前';
+    $('fix').textContent=g.fix||'--';
+    $('fix').className='big '+((g.fix&&g.fix!=='未定位'&&g.fix!=='--')?'ok':'bad');
+    $('sats').textContent=(g.sats??'--')+' / '+(g.used??'--');
+    $('ll').textContent=(g.lat===null||g.lat===undefined?'--':g.lat.toFixed(6))+' / '+
+                        (g.lon===null||g.lon===undefined?'--':g.lon.toFixed(6));
+    $('alt').textContent=n(g.alt,1)+' m / '+n(g.hdop,1);
+    $('ant').textContent=g.antenna||'--';
+    $('cs').textContent=c.state===undefined?'--':'state='+c.state;
+    $('cyaw').textContent=n(c.yaw,1)+'°';
+    $('lhz').textContent=lk.connected?(n(lk.lidar_hz,1)+' Hz'):'未连接';
+    $('ihz').textContent=lk.connected?(n(lk.imu_hz,1)+' Hz'):'--';
+  }catch(e){ $('dot').className='dot'; $('conn').textContent='与本地服务断开'; }
+}
+
+$('stop').onclick=async()=>{
+  const b=$('stop'), m=$('stopmsg');
+  b.disabled=true; m.className=''; m.textContent='正在发送停止指令…';
+  try{
+    const r=await (await fetch('/estop',{method:'POST'})).json();
+    const at=new Date().toLocaleTimeString();
+    if(r.ok){ m.className='ok';
+      m.textContent='✔ 已发送（'+at+'）底盘回复：'+((r.reply&&r.reply.join(' '))||'无回显'); }
+    else{ m.className='bad'; m.textContent='✘ 停机失败（'+at+'）：'+(r.error||JSON.stringify(r)); }
+  }catch(e){ m.className='bad'; m.textContent='✘ 请求失败：'+e; }
+  b.disabled=false;
+};
+
+const cv=$('cv'), gl=cv.getContext('webgl',{antialias:true});
+let prog=null, buf=null, count=0, viewVersion=-1;
+let cam={yaw:0.6, pitch:0.75, dist:16, target:[0,0,0]};
+
+function initGL(){
+  if(!gl) return;
+  const vs='attribute vec3 p;attribute float h;uniform mat4 m;uniform float s;'+
+    'varying float vh;void main(){vh=h;gl_Position=m*vec4(p*s,1.0);gl_PointSize=2.4;}';
+  const fs='precision mediump float;varying float vh;'+
+    'void main(){float t=clamp((vh+1.0)*0.5,0.0,1.0);'+
+    'vec3 c=mix(vec3(0.25,0.55,1.0),vec3(1.0,0.72,0.25),t);gl_FragColor=vec4(c,0.95);}';
+  function mk(t,src){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);
+    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));return sh;}
+  prog=gl.createProgram();
+  gl.attachShader(prog,mk(gl.VERTEX_SHADER,vs));
+  gl.attachShader(prog,mk(gl.FRAGMENT_SHADER,fs));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  buf=gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.clearColor(0.03,0.04,0.06,1.0);
+}
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+function perspective(fovy,aspect,near,far){
+  const f=1/Math.tan(fovy/2), nf=1/(near-far);
+  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+}
+function lookAt(eye,ctr,up){
+  const z=norm(sub(eye,ctr)), x=norm(cross(up,z)), y=cross(z,x);
+  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
+    -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
+}
+function mul4(a,b){const o=new Float32Array(16);
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;
+    for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k]; o[i*4+j]=s;} return o;}
+function draw(){
+  if(!gl||!prog) return;
+  const w=cv.clientWidth, h=cv.clientHeight;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  if(count){
+    const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+    const eye=[cam.target[0]+cam.dist*cp*Math.sin(cam.yaw),
+               cam.target[1]+cam.dist*sp,
+               cam.target[2]+cam.dist*cp*Math.cos(cam.yaw)];
+    const proj=perspective(0.9,w/h,0.1,600);
+    const view=lookAt(eye,cam.target,[0,1,0]);
+    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'m'),false,mul4(proj,view));
+    gl.uniform1f(gl.getUniformLocation(prog,'s'),1.0);
+    gl.drawArrays(gl.POINTS,0,count);
+  }
+  requestAnimationFrame(draw);
+}
+async function pullCloud(){
+  try{
+    const info=await (await fetch('/cloud_info?t='+Date.now())).json();
+    if(info.err){ $('cinfo').textContent='点云：'+info.err; return; }
+    if(info.version===viewVersion) return;
+    const ab=await (await fetch('/cloud.bin')).arrayBuffer();
+    const f=new Float32Array(ab);
+    const nPts=f.length/3;
+    if(!nPts){ $('cinfo').textContent='点云为空'; return; }
+    let zmin=1e9,zmax=-1e9;
+    for(let i=0;i<nPts;i++){const z=f[i*3+1]; if(z<zmin)zmin=z; if(z>zmax)zmax=z;}
+    const span=Math.max(0.5,zmax-zmin);
+    const arr=new Float32Array(nPts*4);
+    for(let i=0;i<nPts;i++){
+      arr[i*4]=f[i*3]; arr[i*4+1]=f[i*3+1]; arr[i*4+2]=f[i*3+2];
+      arr[i*4+3]=(f[i*3+1]-zmin)/span*2-1;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+    gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
+    const pl=gl.getAttribLocation(prog,'p'), hl=gl.getAttribLocation(prog,'h');
+    gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl,3,gl.FLOAT,false,16,0);
+    gl.enableVertexAttribArray(hl); gl.vertexAttribPointer(hl,1,gl.FLOAT,false,16,12);
+    count=nPts; viewVersion=info.version;
+    $('cinfo').textContent=nPts+' 点 · 体素去重 · 更新 '+
+      (info.t?new Date(info.t*1000).toLocaleTimeString():'--');
+  }catch(e){}
+}
+let drag=null;
+cv.addEventListener('mousedown',e=>{drag=[e.clientX,e.clientY];});
+window.addEventListener('mouseup',()=>{drag=null;});
+window.addEventListener('mousemove',e=>{
+  if(!drag)return;
+  cam.yaw-=(e.clientX-drag[0])*0.006;
+  cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch+(e.clientY-drag[1])*0.006));
+  drag=[e.clientX,e.clientY];
+});
+cv.addEventListener('wheel',e=>{e.preventDefault();
+  cam.dist=Math.max(1.5,Math.min(150,cam.dist*(1+Math.sign(e.deltaY)*0.12)));},{passive:false});
+$('btnreset').onclick=()=>{cam={yaw:0.6,pitch:0.75,dist:16,target:[0,0,0]};};
+$('btntop').onclick=()=>{cam={yaw:0.0,pitch:1.45,dist:18,target:[0,0,0]};};
+$('btnsave').onclick=async()=>{
+  const r=await (await fetch('/save_pcd',{method:'POST'})).json();
+  $('cinfo').textContent = r.ok ? ('已保存 '+r.points+' 点 → '+r.file) : ('保存失败：'+r.error);
+};
+initGL(); draw();
+tick(); setInterval(tick,1000);
+pullCloud(); setInterval(pullCloud,2000);
+</script></body></html>
+"""
+
+
+# --------------------------------------------------------------------------- #
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+    def _reply(self, code, body: bytes, ctype: str) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def do_GET(self):  # noqa: N802
+        path = self.path.split("?")[0]
+        if path == "/":
+            self._reply(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
+        elif path == "/data":
+            self._reply(200, json.dumps(snapshot(), ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
+        elif path == "/cloud_info":
+            self._reply(200, json.dumps(cloud_info(), ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
+        elif path == "/cloud.bin":
+            xyz = cloud_xyz()
+            data = b"" if xyz is None else np.ascontiguousarray(
+                xyz, dtype="<f4").tobytes()
+            self._reply(200, data, "application/octet-stream")
+        else:
+            self._reply(404, b'{"error":"not found"}', "application/json")
+
+    def do_POST(self):  # noqa: N802
+        path = self.path.split("?")[0]
+        if path == "/push":
+            try:
+                length = int(self.headers.get("Content-Length") or 0)
+                packet = json.loads(self.rfile.read(length).decode("utf-8"))
+                if not isinstance(packet, dict):
+                    raise ValueError("必须是 JSON 对象")
+            except Exception as exc:  # noqa: BLE001
+                self._reply(400, json.dumps({"error": str(exc)}).encode(),
+                            "application/json")
+                return
+            with LOCK:
+                STATE["state"] = packet
+                STATE["rx"] += 1
+                STATE["last_rx"] = time.time()
+                STATE["board"] = packet.get("ip") or self.client_address[0]
+            self._reply(200, b'{"ok":true}', "application/json")
+        elif path == "/estop":
+            r = forward_stop()
+            with LOCK:
+                STATE["estop"] = (time.strftime("%H:%M:%S")
+                                  + (" 成功" if r.get("ok") else " 失败"))
+            self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
+        elif path == "/save_pcd":
+            r = save_pcd()
+            self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
+        else:
+            self._reply(404, b'{"error":"not found"}', "application/json")
+
+
+# --------------------------------------------------------------------------- #
+def local_ip() -> str:
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except OSError:
+        return "127.0.0.1"
+
+
+def main() -> int:
+    global ARGS, BOARD_PORT, BOARD_FIXED
+    ap = argparse.ArgumentParser(
+        description="A3D PC 监视器（Windows 可用，不需要 ROS）")
+    ap.add_argument("-p", "--port", type=int, default=8099, help="网页端口")
+    ap.add_argument("--data-port", type=int, default=9099, help="接开发板数据的端口")
+    ap.add_argument("--bind", default="0.0.0.0")
+    ap.add_argument("--board", default="", help="板子 IP（默认从状态包自动学）")
+    ap.add_argument("--board-port", type=int, default=8080)
+    ap.add_argument("--voxel", type=float, default=0.12, help="点云去重体素（米）")
+    ap.add_argument("--max-points", type=int, default=400000)
+    ap.add_argument("--no-data", action="store_true", help="不监听开发板数据")
+    ARGS = ap.parse_args()
+    BOARD_PORT = ARGS.board_port
+    BOARD_FIXED = ARGS.board
+
+    ip = local_ip()
+    if not ARGS.no_data:
+        threading.Thread(target=data_server, daemon=True).start()
+
+    print(f"浏览器打开： http://127.0.0.1:{ARGS.port}/")
+    print(f"开发板上执行：")
+    print(f"  ros2 run a3d_bringup livox_bridge_tx.py --host {ip} --port {ARGS.data_port} --rate-div 2")
+    print(f"  python3 web_ui.py --push-to http://{ip}:{ARGS.port}/push")
+    print(flush=True)
+
+    httpd = ThreadingHTTPServer((ARGS.bind, ARGS.port), Handler)
+    httpd.daemon_threads = True
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        print("\n退出")
+    finally:
+        httpd.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
