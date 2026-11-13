@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""板子端：把 /livox/lidar + /livox/imu 原样转发给 PC（TCP，零反序列化）。
+
+    ros2 run a3d_bringup livox_bridge_tx.py --host 10.42.0.2 --port 9099
+
+帧格式（小端）： [1B kind][4B payload 长度][payload]
+    kind=0  livox_ros_driver2/msg/CustomMsg
+    kind=1  sensor_msgs/msg/Imu
+payload 就是 ROS 序列化字节，PC 端用 rclpy.serialization.deserialize_message 还原。
+
+带宽提示：MID360s 点云约 400 KB/帧 × 10 Hz ≈ 4 MB/s（32 Mbps）。
+WiFi 吃力时用 --rate-div 2/3 抽帧（FAST-LIO 在 PC 侧仍能跑，只是帧率降低）。
+"""
+
+import argparse
+import socket
+import struct
+import sys
+import time
+from collections import deque
+
+import rclpy
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import Imu
+
+try:
+    from livox_ros_driver2.msg import CustomMsg
+except ImportError:
+    CustomMsg = None
+
+KIND_LIDAR = 0
+KIND_IMU = 1
+HEADER = struct.Struct('<BI')
+
+
+class BridgeTx(Node):
+    def __init__(self, args):
+        super().__init__('livox_bridge_tx')
+        self.args = args
+        self.sock = None
+        self.queue = deque(maxlen=args.max_queue)
+        self.sent_frames = 0
+        self.sent_bytes = 0
+        self.dropped = 0
+        self.lidar_seen = 0
+        self.last_connect_try = 0.0
+
+        qos = qos_profile_sensor_data
+        if CustomMsg is not None:
+            self.create_subscription(CustomMsg, args.lidar_topic, self.on_lidar, qos, raw=True)
+        else:
+            self.get_logger().error('没有 livox_ros_driver2，无法订阅点云')
+        self.create_subscription(Imu, args.imu_topic, self.on_imu, qos, raw=True)
+
+        self.create_timer(0.005, self.flush)      # 200 Hz 冲刷队列
+        self.create_timer(5.0, self.report)
+        self.get_logger().info(
+            f"转发 {args.lidar_topic} + {args.imu_topic} → {args.host}:{args.port}"
+            f"（rate_div={args.rate_div}）")
+
+    # ------------------------------------------------------------ 订阅
+    def on_lidar(self, data: bytes) -> None:
+        self.lidar_seen += 1
+        if self.args.rate_div > 1 and self.lidar_seen % self.args.rate_div:
+            return
+        self.push(KIND_LIDAR, data)
+
+    def on_imu(self, data: bytes) -> None:
+        self.push(KIND_IMU, data)
+
+    def push(self, kind: int, data: bytes) -> None:
+        if len(self.queue) >= self.queue.maxlen:
+            self.dropped += 1
+            return
+        self.queue.append((kind, data))
+
+    # ------------------------------------------------------------ 发送
+    def connect(self) -> bool:
+        now = time.monotonic()
+        if now - self.last_connect_try < 2.0:
+            return False
+        self.last_connect_try = now
+        try:
+            s = socket.create_connection((self.args.host, self.args.port), timeout=3)
+            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1 << 20)
+            self.sock = s
+            self.get_logger().info(f"已连接 PC {self.args.host}:{self.args.port}")
+            return True
+        except OSError as exc:
+            self.get_logger().warn(f"连接失败（重试中）: {exc}", once=True)
+            return False
+
+    def flush(self) -> None:
+        if not self.queue:
+            return
+        if self.sock is None and not self.connect():
+            self.queue.clear()
+            return
+        try:
+            while self.queue:
+                kind, payload = self.queue.popleft()
+                self.sock.sendall(HEADER.pack(kind, len(payload)) + payload)
+                self.sent_frames += 1
+                self.sent_bytes += len(payload) + HEADER.size
+        except OSError as exc:
+            self.get_logger().warn(f"发送中断，重连: {exc}")
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+            self.sock = None
+            self.queue.clear()
+
+    def report(self) -> None:
+        mb = self.sent_bytes / 1e6
+        self.get_logger().info(
+            f"已发 {self.sent_frames} 帧 / {mb:.1f} MB，丢 {self.dropped}")
+        self.sent_bytes = 0
+
+    def destroy_node(self) -> bool:
+        if self.sock:
+            try:
+                self.sock.close()
+            except OSError:
+                pass
+        return super().destroy_node()
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description='板子→PC 转发 livox 数据')
+    ap.add_argument('--host', required=True, help='PC 的 IP')
+    ap.add_argument('--port', type=int, default=9099)
+    ap.add_argument('--lidar-topic', default='/livox/lidar')
+    ap.add_argument('--imu-topic', default='/livox/imu')
+    ap.add_argument('--rate-div', type=int, default=1,
+                    help='点云抽帧：1=每帧都发，2=隔帧发（带宽减半）')
+    ap.add_argument('--max-queue', type=int, default=20)
+    a = ap.parse_args()
+
+    rclpy.init(args=sys.argv)
+    node = BridgeTx(a)
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.shutdown()
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

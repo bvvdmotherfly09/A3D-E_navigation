@@ -635,6 +635,22 @@ ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false \
 
 ---
 
+## SLAM / 导航 / PC 侧建图（`test` 分支新增）
+
+| 路径 | 说明 |
+| --- | --- |
+| `src/a3d_bringup/` | ROS 2 集成包：FAST-LIO + slam_toolbox + 精简 Nav2 + 前沿探索 + 底盘桥 + 点云存盘 + 板子→PC 转发 |
+| `tools/SLAM_NAV.md` | 全流程：环境调优（散热/网络）→ 镜像编译 → 分步启动 → 实测数据 → 7 条踩坑 |
+| `tools/fast_lio/mid360_lite3.yaml` | 实测可用的轻量 FAST-LIO 配置（RK3588 上约 58°C） |
+| `pc/` | PC 端：接收板子数据建图 + 网页 3D 点云 + 紧急停机（离线包，含最小 livox 消息包） |
+| `tools/manual_env_ros.sh` | 统一 ROS 环境（日志写工作区、`OMP_NUM_THREADS=2`） |
+
+**链路**：`MID360s → FAST-LIO → pointcloud_to_laserscan → slam_toolbox → Nav2 → /cmd_vel → 底盘串口`，
+同时板子把 `/livox/lidar`+`/livox/imu` 经 TCP 转给 PC，PC 侧独立跑 FAST-LIO 并存点云 / 网页可视化。
+
+> FAST_LIO 源码不在仓库里，按 `tools/SLAM_NAV.md` 第 2 节从 gitcode 镜像拉取
+> （本机 github.com 直连不可用，codeload/api 与 gitcode 可用）。
+
 ## 实机侧工具（RK3588 上位机）
 
 `tools/` 目录是**实机联调**用的上位机工具集（与上面的 Gazebo 仿真相对），
