@@ -1,6 +1,10 @@
 # A3D PC 端（Windows x64 优先）
 
-开发板把雷达数据 + 状态推给 PC，PC 上网页看 **3D 点云 + 状态 + 紧急停机**。
+开发板把**已配准的三维点云** + 状态推给 PC，PC 上网页看 **3D 点云 + 状态 + 紧急停机**。
+
+> **架构**：SLAM（FAST-LIO）与导航（Nav2）全部跑在开发板上，PC 只负责接收和显示，
+> 不做任何配准计算。板子发的是 FAST-LIO 输出、已经是 world 世界坐标系下的点云，
+> 所以在 PC 上看到的就是拼好的三维地图。
 
 ## ⭐ 方案 A：Windows 直接用（推荐，不需要 ROS）
 
@@ -19,8 +23,8 @@ python a3d_pc_win.py
 然后在**开发板**上执行这两条（把 `<PC的IP>` 换成第 2 步打印出来的地址）：
 
 ```bash
-# 雷达数据：点云 + IMU（--rate-div 2 = 隔帧发，带宽减半；WiFi 好可用 1）
-ros2 run a3d_bringup livox_bridge_tx.py --host <PC的IP> --port 9099 --rate-div 2
+# 已配准点云（板子先跑 FAST-LIO；板上按 0.10 m 体素抽稀再发，约 0.7 MB/s）
+ros2 run a3d_bringup livox_bridge_tx.py --host <PC的IP> --port 9099 --rate-div 1
 
 # 状态数据：GNSS / 底盘 / 紧急停机
 python3 web_ui.py --push-to http://<PC的IP>:8099/push
@@ -35,8 +39,9 @@ python3 web_ui.py --push-to http://<PC的IP>:8099/push
 | 底盘 / 链路 | `state`、`yaw`、点云帧率、IMU 帧率 |
 | **3D 点云** | 鼠标拖拽旋转、滚轮缩放、「复位视角」「俯视」「保存 PCD」 |
 
-点云说明：工具自己解析 MID360s 的消息格式（已与 ROS 官方解析逐点比对，最大偏差 0.000e+00），
-体素去重（默认 0.12 m）后最多保留 40 万点，CPU 占用约 10% 单核。
+点云说明：接收板子发来的 float32 xyz 世界坐标点云，体素去重（默认 0.12 m）后最多保留 40 万点，
+CPU 占用很低。PC 端还保留了一个可选的 ICP 模式（`--slam icp`），只有在板子用
+`--mode raw` 发原始雷达帧时才需要。
 
 参数：
 

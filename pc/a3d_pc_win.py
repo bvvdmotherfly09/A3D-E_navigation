@@ -3,7 +3,7 @@
 """A3D PC 端监视器（Windows x64 / Linux / macOS 通用，**不需要 ROS**）。
 
 一个文件搞定：
-  · 接收开发板经 TCP 转发来的 MID360s 点云 + IMU（自己解析序列化格式）
+  · 接收开发板发来的**已配准三维点云**（SLAM 在板子上跑，PC 只显示）
   · 累积点云（体素去重），网页里用 WebGL 三维显示
   · 同时显示开发板推来的 GNSS / 底盘状态，带「紧急停机」按钮
   · 点云可保存成 PCD（CloudCompare / MeshLab 可直接打开）
@@ -13,8 +13,8 @@
     python a3d_pc_win.py
     # 浏览器打开 http://127.0.0.1:8099/
 
-开发板侧对应命令：
-    ros2 run a3d_bringup livox_bridge_tx.py --host <本机IP> --port 9099 --rate-div 2
+开发板侧对应命令（默认发 FAST-LIO 配准后的 /cloud_registered）：
+    ros2 run a3d_bringup livox_bridge_tx.py --host <本机IP> --port 9099 --rate-div 1
     python3 web_ui.py --push-to http://<本机IP>:8099/push        # 状态卡 + 停机用
 
 参数：
@@ -138,7 +138,212 @@ def cloud_info() -> dict:
 # 接收开发板数据（板子主动连过来）
 # --------------------------------------------------------------------------- #
 HEADER = struct.Struct('<BI')
-KIND_LIDAR, KIND_IMU = 0, 1
+KIND_LIDAR, KIND_IMU, KIND_POINTS = 0, 1, 2
+
+
+# --------------------------------------------------------------------------- #
+# 配准建图：IMU 先验 + 点到点 ICP（扫描→地图），纯 numpy
+#   没有 ROS/FAST-LIO 时，PC 端自己也能把多帧点云拼成正确的三维地图
+# --------------------------------------------------------------------------- #
+_KEY_OFF = 1 << 20          # 体素坐标偏移（支持 ±120 km）
+_NEIGH = np.array([[(dx << 42) + (dy << 21) + dz
+                    for dz in (-1, 0, 1)] for dy in (-1, 0, 1) for dx in (-1, 0, 1)],
+                  dtype=np.int64).ravel()
+
+
+def voxel_keys(pts: np.ndarray, voxel: float) -> np.ndarray:
+    k = np.floor(pts / voxel).astype(np.int64) + _KEY_OFF
+    return (k[:, 0] << 42) | (k[:, 1] << 21) | k[:, 2]
+
+
+def downsample(pts: np.ndarray, voxel: float) -> np.ndarray:
+    if pts.size == 0:
+        return pts
+    k = voxel_keys(pts, voxel)
+    _, idx = np.unique(k, return_index=True)
+    return pts[idx]
+
+
+class IcpMapper:
+    """扫描-地图配准：每帧把扫描帧对齐到已建地图，再把点并入地图。"""
+
+    def __init__(self, map_voxel=0.25, scan_voxel=0.30, max_iter=20,
+                 max_corr=1.0, min_fitness=0.25):
+        self.map_voxel = map_voxel
+        self.scan_voxel = scan_voxel
+        self.max_iter = max_iter
+        self.max_corr = max_corr          # 最大对应距离（米）
+        self.min_fitness = min_fitness    # 内点比例低于它就认为配准失败
+        self.mk = np.zeros(0, dtype=np.int64)   # 地图体素 key（有序）
+        self.mpts = np.zeros((0, 3), dtype=np.float32)
+        self.T = np.eye(4, dtype=np.float64)    # world <- sensor
+        self.ok_frames = 0
+        self.fail_frames = 0
+        self.last_fitness = 0.0
+        self.last_dr = 0.0
+        self.last_dt = 0.0
+
+    # ---------------------------------------------------------------- 最近邻
+    def _nearest(self, q: np.ndarray):
+        if self.mk.size == 0:
+            return None, None
+        qk = voxel_keys(q, self.map_voxel)
+        best_d = np.full(len(q), np.inf, dtype=np.float32)
+        best_i = np.full(len(q), -1, dtype=np.int64)
+        for off in _NEIGH:
+            k = qk + int(off)
+            pos = np.searchsorted(self.mk, k)
+            pos[pos >= self.mk.size] = self.mk.size - 1
+            hit = self.mk[pos] == k
+            if not hit.any():
+                continue
+            idx = np.where(hit)[0]
+            cand = self.mpts[pos[idx]]
+            d = np.linalg.norm(cand - q[idx], axis=1)
+            better = d < best_d[idx]
+            sel = idx[better]
+            best_d[sel] = d[better]
+            best_i[sel] = pos[idx[better]]
+        return best_i, best_d
+
+    # ---------------------------------------------------------------- ICP
+    def register(self, pts: np.ndarray, yaw_prior: float = 0.0):
+        """返回 (是否成功, 位移, 转角, 内点率)。yaw_prior 来自 IMU 的初始猜测。"""
+        src = downsample(pts, self.scan_voxel).astype(np.float32)
+        if src.shape[0] < 30:
+            return False, 0.0, 0.0, 0.0
+        if self.mk.size == 0:                       # 第一帧：直接当地图
+            self.T = np.eye(4)
+            self._insert(src, np.eye(4))
+            self.ok_frames += 1
+            self.last_fitness = 1.0
+            return True, 0.0, 0.0, 1.0
+
+        T = self.T.copy()
+        T[:3, 3] += 0.0
+        # IMU 给的偏航先验：绕当前位姿原点转一下，作为 ICP 初值
+        if abs(yaw_prior) > 1e-4:
+            c, s = np.cos(yaw_prior), np.sin(yaw_prior)
+            Rz = np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]], dtype=np.float64)
+            T[:3, :3] = Rz @ T[:3, :3]
+
+        fit = 0.0
+        for _ in range(self.max_iter):
+            world = (src @ T[:3, :3].T + T[:3, 3]).astype(np.float32)
+            idx, d = self._nearest(world)
+            if idx is None:
+                break
+            mask = (idx >= 0) & (d < self.max_corr)
+            n_in = int(mask.sum())
+            fit = n_in / len(src)
+            if n_in < 20:
+                break
+            a = world[mask]                      # 当前估计下的源点
+            b = self.mpts[idx[mask]]             # 对应地图点
+            ca, cb = a.mean(0), b.mean(0)
+            H = (a - ca).T @ (b - cb)
+            U, _, Vt = np.linalg.svd(H)
+            R = Vt.T @ U.T
+            if np.linalg.det(R) < 0:
+                Vt[-1] *= -1
+                R = Vt.T @ U.T
+            t = cb - R @ ca
+            # 把增量作用到 T 上（左乘世界系增量）
+            dT = np.eye(4)
+            dT[:3, :3], dT[:3, 3] = R, t
+            T = dT @ T
+            if np.linalg.norm(t) < 1e-3:
+                break
+
+        if fit < self.min_fitness:
+            self.fail_frames += 1
+            self.last_fitness = fit
+            return False, 0.0, 0.0, fit
+
+        dT = T @ np.linalg.inv(self.T)
+        dr = float(np.linalg.norm(dT[:3, 3]))
+        Rr = dT[:3, :3]
+        dth = float(np.degrees(np.arccos(np.clip((np.trace(Rr) - 1) / 2, -1, 1))))
+        self.T = T
+        self._insert(src, T)
+        self.ok_frames += 1
+        self.last_fitness, self.last_dr, self.last_dt = fit, dr, dth
+        return True, dr, dth, fit
+
+    def _insert(self, src: np.ndarray, T: np.ndarray) -> None:
+        world = (src @ T[:3, :3].T + T[:3, 3]).astype(np.float32)
+        k = voxel_keys(world, self.map_voxel)
+        known = np.isin(k, self.mk)
+        if known.all():
+            return
+        newp = world[~known]
+        newk = k[~known]
+        # 新点里也要去重
+        uk, ui = np.unique(newk, return_index=True)
+        allk = np.concatenate((self.mk, uk))
+        allp = np.concatenate((self.mpts, newp[ui]), axis=0)
+        order = np.argsort(allk, kind='stable')     # key 与点必须同步排序！
+        self.mk = allk[order]
+        self.mpts = allp[order]
+        # 限制地图规模
+        if self.mk.size > ARGS.max_points:
+            keep = int(ARGS.max_points)
+            self.mk = self.mk[-keep:]
+            self.mpts = self.mpts[-keep:]
+
+
+MAPPER: IcpMapper | None = None
+IMU_YAW = {"acc": 0.0, "t": 0.0}
+POSE = {"x": 0.0, "y": 0.0, "z": 0.0, "yaw": 0.0}
+
+
+def on_imu(payload: bytes) -> None:
+    """从 Imu 消息里取角速度 z 积分出偏航增量，给 ICP 当初值。"""
+    try:
+        off = 4 + 8                      # 封装头 + stamp
+        (slen,) = struct.unpack_from('<I', payload, off)
+        off += 4 + int(slen)
+        off = _align4(off)
+        (qx, qy, qz, qw) = struct.unpack_from('<4d', payload, off)
+        off += 32
+        (wx, wy, wz) = struct.unpack_from('<3d', payload, off)
+        now = time.time()
+        dt = (now - IMU_YAW["t"]) if IMU_YAW["t"] else 0.0
+        IMU_YAW["t"] = now
+        if 0.0 < dt < 0.2:
+            IMU_YAW["acc"] += wz * dt
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def feed_frame(pts: np.ndarray) -> None:
+    """把一帧雷达数据交给建图器（ICP）或直接堆叠。"""
+    global MAPPER
+    if ARGS.slam == "none" or MAPPER is None:
+        add_points(pts)
+        return
+    yaw_prior = IMU_YAW["acc"]
+    IMU_YAW["acc"] = 0.0
+    ok, dr, dth, fit = MAPPER.register(pts, yaw_prior)
+    if ok:
+        T = MAPPER.T
+        POSE["x"], POSE["y"], POSE["z"] = (float(T[0, 3]), float(T[1, 3]), float(T[2, 3]))
+        POSE["yaw"] = float(np.degrees(np.arctan2(T[1, 0], T[0, 0])))
+        with LOCK:
+            CLOUD["chunks"] = [MAPPER.mpts]
+            CLOUD["count"] = int(MAPPER.mpts.shape[0])
+            CLOUD["version"] += 1
+            CLOUD["t"] = time.time()
+
+
+def slam_info() -> dict:
+    m = MAPPER
+    if m is None:
+        return {"mode": ARGS.slam}
+    return {"mode": ARGS.slam, "ok": m.ok_frames, "fail": m.fail_frames,
+            "fitness": round(m.last_fitness, 2), "map": int(m.mpts.shape[0]),
+            "dr": round(m.last_dr, 3), "dth": round(m.last_dt, 1),
+            "pose": {k: round(v, 2) for k, v in POSE.items()}}
 
 
 def data_server() -> None:
@@ -172,16 +377,28 @@ def data_server() -> None:
                         break
                     payload = buf[HEADER.size:total]
                     buf = buf[total:]
-                    if kind == KIND_LIDAR:
+                    if kind == KIND_POINTS:
+                        # 板子已经用 FAST-LIO 配准好了，直接并入地图（无需 ICP）
+                        n0["lidar"] += 1
+                        try:
+                            arr = np.frombuffer(payload, dtype='<f4')
+                            if arr.size >= 3:
+                                add_points(arr[: arr.size - arr.size % 3]
+                                           .reshape(-1, 3).astype(np.float32))
+                        except Exception as exc:  # noqa: BLE001
+                            with LOCK:
+                                CLOUD["err"] = f"点云解析失败：{exc}"
+                    elif kind == KIND_LIDAR:
                         n0["lidar"] += 1
                         try:
                             pts, _pn = parse_custom_msg(payload)
-                            add_points(pts)
+                            feed_frame(pts)
                         except Exception as exc:  # noqa: BLE001
                             with LOCK:
                                 CLOUD["err"] = f"点云解析失败：{exc}"
                     elif kind == KIND_IMU:
                         n0["imu"] += 1
+                        on_imu(payload)
                     now = time.time()
                     if now - t_last >= 2.0:
                         with LOCK:
@@ -309,6 +526,9 @@ h1{font-size:17px;margin:0}
     <div class="r"><span>yaw</span><span id="cyaw">--</span></div>
     <div class="r"><span>点云帧率</span><span id="lhz">--</span></div>
     <div class="r"><span>IMU 帧率</span><span id="ihz">--</span></div>
+    <div class="r"><span>配准内点率</span><span id="sfit">--</span></div>
+    <div class="r"><span>建图帧 成功/失败</span><span id="sfrm">--</span></div>
+    <div class="r"><span>位姿 x / y / yaw</span><span id="spose">--</span></div>
   </div>
 </div>
 
@@ -351,6 +571,21 @@ async function tick(){
     $('cyaw').textContent=n(c.yaw,1)+'°';
     $('lhz').textContent=lk.connected?(n(lk.lidar_hz,1)+' Hz'):'未连接';
     $('ihz').textContent=lk.connected?(n(lk.imu_hz,1)+' Hz'):'--';
+    try{
+      const si=await (await fetch('/slam_info?t='+Date.now())).json();
+      if(si.mode==='icp'){
+        $('sfit').textContent=(si.fitness*100).toFixed(0)+' %';
+        $('sfit').className = si.fitness>0.5?'ok':(si.fitness>0.25?'':'bad');
+        $('sfrm').textContent=si.ok+' / '+si.fail;
+        const p=si.pose||{};
+        $('spose').textContent=(p.x??0).toFixed(2)+' / '+(p.y??0).toFixed(2)+' / '+(p.yaw??0).toFixed(0)+'°';
+      }else{
+        $('sfit').textContent='板端 FAST-LIO';
+        $('sfit').className='ok';
+        $('sfrm').textContent='PC 不做配准';
+        $('spose').textContent='见板端 /Odometry';
+      }
+    }catch(e){}
   }catch(e){ $('dot').className='dot'; $('conn').textContent='与本地服务断开'; }
 }
 
@@ -494,6 +729,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/data":
             self._reply(200, json.dumps(snapshot(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
+        elif path == "/slam_info":
+            self._reply(200, json.dumps(slam_info(), ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
         elif path == "/cloud_info":
             self._reply(200, json.dumps(cloud_info(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
@@ -562,11 +800,22 @@ def main() -> int:
     ap.add_argument("--voxel", type=float, default=0.12, help="点云去重体素（米）")
     ap.add_argument("--max-points", type=int, default=400000)
     ap.add_argument("--no-data", action="store_true", help="不监听开发板数据")
+    ap.add_argument("--slam", choices=["icp", "none"], default="none",
+                    help="none=直接用板子发来的已配准点云（默认）；"
+                         "icp=PC 自发配准（板子--mode raw 时才用）")
+    ap.add_argument("--map-voxel", type=float, default=0.25, help="地图体素（米）")
+    ap.add_argument("--scan-voxel", type=float, default=0.30, help="配准用降采样体素（米）")
     ARGS = ap.parse_args()
     BOARD_PORT = ARGS.board_port
     BOARD_FIXED = ARGS.board
 
     ip = local_ip()
+    global MAPPER
+    if ARGS.slam == "icp":
+        MAPPER = IcpMapper(map_voxel=ARGS.map_voxel, scan_voxel=ARGS.scan_voxel)
+        print(f"配准建图：IMU先验 + ICP（地图体素 {ARGS.map_voxel} m）")
+    else:
+        print("配准建图：关闭（原始帧直接堆叠，只适合静止观察）")
     if not ARGS.no_data:
         threading.Thread(target=data_server, daemon=True).start()
 

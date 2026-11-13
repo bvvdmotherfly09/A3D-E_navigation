@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""板子端：把 /livox/lidar + /livox/imu 原样转发给 PC（TCP，零反序列化）。
+"""板子端：把**已配准的全局点云**（FAST-LIO 的 /cloud_registered）发给 PC。
+
+SLAM 与导航都在板子上跑，PC 只负责接收显示，所以默认发 world 系点云，
+PC 端不需要任何配准算法（--mode raw 可改回发原始雷达帧）。
+
+帧格式（小端）： [1B kind][4B 长度][payload]
+    kind=2  已配准点云：N×3 个 float32（x y z，world 系）
+    kind=0  原始 CustomMsg（--mode raw）
+    kind=1  Imu（--mode raw）
 
     ros2 run a3d_bringup livox_bridge_tx.py --host 10.42.0.2 --port 9099
 
@@ -20,10 +28,12 @@ import sys
 import time
 from collections import deque
 
+import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
-from sensor_msgs.msg import Imu
+from sensor_msgs.msg import Imu, PointCloud2
+from sensor_msgs_py import point_cloud2
 
 try:
     from livox_ros_driver2.msg import CustomMsg
@@ -32,6 +42,7 @@ except ImportError:
 
 KIND_LIDAR = 0
 KIND_IMU = 1
+KIND_POINTS = 2          # 已配准点云：直接是 float32 xyz 数组
 HEADER = struct.Struct('<BI')
 
 
@@ -48,11 +59,16 @@ class BridgeTx(Node):
         self.last_connect_try = 0.0
 
         qos = qos_profile_sensor_data
-        if CustomMsg is not None:
-            self.create_subscription(CustomMsg, args.lidar_topic, self.on_lidar, qos, raw=True)
+        self.cloud_seen = 0
+        if args.mode == 'cloud':
+            self.create_subscription(PointCloud2, args.cloud_topic, self.on_cloud, qos)
+            self.get_logger().info(f"发送已配准点云 {args.cloud_topic}（voxel={args.voxel} m）")
         else:
-            self.get_logger().error('没有 livox_ros_driver2，无法订阅点云')
-        self.create_subscription(Imu, args.imu_topic, self.on_imu, qos, raw=True)
+            if CustomMsg is not None:
+                self.create_subscription(CustomMsg, args.lidar_topic, self.on_lidar, qos, raw=True)
+            else:
+                self.get_logger().error('没有 livox_ros_driver2，无法订阅点云')
+            self.create_subscription(Imu, args.imu_topic, self.on_imu, qos, raw=True)
 
         self.create_timer(0.005, self.flush)      # 200 Hz 冲刷队列
         self.create_timer(5.0, self.report)
@@ -61,6 +77,25 @@ class BridgeTx(Node):
             f"（rate_div={args.rate_div}）")
 
     # ------------------------------------------------------------ 订阅
+    def on_cloud(self, msg: PointCloud2) -> None:
+        self.cloud_seen += 1
+        if self.args.rate_div > 1 and self.cloud_seen % self.args.rate_div:
+            return
+        try:
+            pts = point_cloud2.read_points_numpy(
+                msg, field_names=('x', 'y', 'z'), skip_nans=True)
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(f"点云解析失败: {exc}", once=True)
+            return
+        if pts.size == 0:
+            return
+        arr = np.asarray(pts, dtype=np.float32)
+        if self.args.voxel > 0:                      # 板上先抽稀，省带宽
+            k = np.floor(arr / self.args.voxel).astype(np.int64)
+            _, idx = np.unique(k, axis=0, return_index=True)
+            arr = arr[idx]
+        self.push(KIND_POINTS, np.ascontiguousarray(arr, dtype='<f4').tobytes())
+
     def on_lidar(self, data: bytes) -> None:
         self.lidar_seen += 1
         if self.args.rate_div > 1 and self.lidar_seen % self.args.rate_div:
@@ -133,6 +168,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description='板子→PC 转发 livox 数据')
     ap.add_argument('--host', required=True, help='PC 的 IP')
     ap.add_argument('--port', type=int, default=9099)
+    ap.add_argument('--mode', choices=['cloud', 'raw'], default='cloud',
+                    help='cloud=发 FAST-LIO 已配准的 world 系点云（默认）；raw=发原始雷达帧')
+    ap.add_argument('--cloud-topic', default='/cloud_registered')
+    ap.add_argument('--voxel', type=float, default=0.10,
+                    help='板上点云抽稀体素（米），0=不抽稀')
     ap.add_argument('--lidar-topic', default='/livox/lidar')
     ap.add_argument('--imu-topic', default='/livox/imu')
     ap.add_argument('--rate-div', type=int, default=1,
