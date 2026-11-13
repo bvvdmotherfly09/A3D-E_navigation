@@ -45,6 +45,9 @@ LOCK = threading.Lock()
 STATE: dict = {"state": None, "board": "", "rx": 0, "last_rx": 0.0, "estop": None}
 CLOUD: dict = {"chunks": [], "keys": set(), "version": 0, "count": 0,
                "t": 0.0, "err": ""}
+MAP: dict = {"w": 0, "h": 0, "res": 0.05, "ox": 0.0, "oy": 0.0,
+             "data": None, "version": 0}
+NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
 LINK: dict = {"connected": False, "peer": "", "lidar_frames": 0,
               "imu_frames": 0, "bytes": 0, "lidar_hz": 0.0, "imu_hz": 0.0}
 
@@ -138,7 +141,7 @@ def cloud_info() -> dict:
 # 接收开发板数据（板子主动连过来）
 # --------------------------------------------------------------------------- #
 HEADER = struct.Struct('<BI')
-KIND_LIDAR, KIND_IMU, KIND_POINTS = 0, 1, 2
+KIND_LIDAR, KIND_IMU, KIND_POINTS, KIND_MAP, KIND_NAV = 0, 1, 2, 3, 4
 
 
 # --------------------------------------------------------------------------- #
@@ -396,6 +399,32 @@ def data_server() -> None:
                         except Exception as exc:  # noqa: BLE001
                             with LOCK:
                                 CLOUD["err"] = f"点云解析失败：{exc}"
+                    elif kind == KIND_MAP:
+                        try:
+                            w, h, res, ox, oy, ver = struct.unpack_from('<HHfffI', payload, 0)
+                            grid = np.frombuffer(payload, dtype=np.int8,
+                                                 count=w * h, offset=struct.calcsize('<HHfffI'))
+                            with LOCK:
+                                MAP.update({"w": w, "h": h, "res": res, "ox": ox,
+                                            "oy": oy, "data": grid.copy(),
+                                            "version": MAP["version"] + 1})
+                        except Exception as exc:  # noqa: BLE001
+                            with LOCK:
+                                CLOUD["err"] = f"地图解析失败：{exc}"
+                    elif kind == KIND_NAV:
+                        try:
+                            x, y, yaw = struct.unpack_from('<fff', payload, 0)
+                            (n,) = struct.unpack_from('<I', payload, 12)
+                            path = []
+                            if n:
+                                arr = np.frombuffer(payload, dtype='<f4', count=n * 2,
+                                                    offset=16).reshape(n, 2)
+                                path = arr.tolist()
+                            with LOCK:
+                                NAV.update({"x": x, "y": y, "yaw": yaw,
+                                            "path": path, "t": time.time()})
+                        except Exception:  # noqa: BLE001
+                            pass
                     elif kind == KIND_IMU:
                         n0["imu"] += 1
                         on_imu(payload)
@@ -451,6 +480,28 @@ def forward_stop() -> dict:
     except (urllib.error.URLError, socket.timeout, ValueError) as exc:
         print(f"[ESTOP] 失败 {url}: {exc}", flush=True)
         return {"ok": False, "error": str(exc), "board": board}
+
+
+def forward_mission(action: str) -> dict:
+    """把 开始探索/返回原点/停止 转发给板子 POST /mission。"""
+    snap = snapshot()
+    board = BOARD_FIXED or snap["board"]
+    web_port = ((snap["state"] or {}).get("web_port")) or BOARD_PORT
+    if not board:
+        return {"ok": False, "error": "还没收到板子状态，无法下发指令"}
+    url = f"http://{board}:{web_port}/mission?action={action}"
+    try:
+        req = urllib.request.Request(url, data=b"{}",
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            r = json.loads(resp.read().decode() or "{}")
+        r["board"] = board
+        print(f"[MISSION] {action} -> {url} : {r}", flush=True)
+        return r
+    except (urllib.error.URLError, socket.timeout, ValueError) as exc:
+        print(f"[MISSION] {action} 失败: {exc}", flush=True)
+        return {"ok": False, "error": str(exc)}
 
 
 def save_pcd() -> dict:
@@ -543,6 +594,17 @@ h1{font-size:17px;margin:0}
   <span>拖拽旋转 · 滚轮缩放</span>
 </div>
 <canvas id="cv"></canvas>
+
+<div class="viewbar" style="margin-top:14px">
+  <b style="color:#e6edf3">Nav2 俯视图</b>
+  <span id="minfo">等待地图…</span>
+  <button id="btnstart">▶ 开始探索</button>
+  <button id="btnhome">⌂ 返回原点</button>
+  <button id="btnstop2" style="border-color:#7f1d1d;color:#ffb4ab">■ 停止</button>
+  <span id="mmsg"></span>
+</div>
+<canvas id="mv" style="width:100%;height:460px;display:block;background:#080b0f;
+  border-radius:8px;border:1px solid #2a313a"></canvas>
 </div>
 
 <script>
@@ -699,8 +761,94 @@ $('btnsave').onclick=async()=>{
   const r=await (await fetch('/save_pcd',{method:'POST'})).json();
   $('cinfo').textContent = r.ok ? ('已保存 '+r.points+' 点 → '+r.file) : ('保存失败：'+r.error);
 };
+/* ---------------- Nav2 俯视图 ---------------- */
+const mv=$('mv'), mg=mv.getContext('2d');
+let mapVer=-1, mapMeta=null, mapData=null, mapImg=null;
+
+async function pullMap(){
+  try{
+    const m=await (await fetch('/map_data?t='+Date.now())).json();
+    if(!m.w){ return; }
+    mapMeta=m;
+    if(m.version!==mapVer){
+      const buf=await (await fetch('/map.bin')).arrayBuffer();
+      if(buf.byteLength===m.w*m.h){
+        mapData=new Int8Array(buf);
+        // 生成调色后的离屏图
+        const off=document.createElement('canvas');
+        off.width=m.w; off.height=m.h;
+        const oc=off.getContext('2d');
+        const img=oc.createImageData(m.w,m.h);
+        for(let i=0;i<mapData.length;i++){
+          const v=mapData[i];
+          let r,g,b;
+          if(v<0){ r=26;g=31;b=38; }                 // 未知
+          else if(v>=50){ r=8;g=10;b=14; }           // 障碍
+          else { const t=v/50; r=232-t*90; g=238-t*90; b=245-t*90; }  // 空闲
+          img.data[i*4]=r; img.data[i*4+1]=g; img.data[i*4+2]=b; img.data[i*4+3]=255;
+        }
+        oc.putImageData(img,0,0);
+        mapImg=off; mapVer=m.version;
+      }
+    }
+    drawMap();
+    $('minfo').textContent=`${m.w}×${m.h} @ ${m.res.toFixed(2)}m · 更新 ${new Date().toLocaleTimeString()}`;
+  }catch(e){}
+}
+
+function drawMap(){
+  const W=mv.clientWidth, H=mv.clientHeight;
+  if(mv.width!==W||mv.height!==H){mv.width=W;mv.height=H;}
+  mg.clearRect(0,0,W,H);
+  if(!mapMeta||!mapImg) return;
+  const {w,h,res,ox,oy}=mapMeta;
+  const scale=Math.min(W/w, H/h);
+  const dw=w*scale, dh=h*scale;
+  const dx=(W-dw)/2, dy=(H-dh)/2;
+  mg.imageSmoothingEnabled=false;
+  mg.drawImage(mapImg, dx, dy, dw, dh);
+  // 世界坐标 → 画布坐标（注意 y 轴翻转）
+  const toPx=(x,y)=>[dx+((x-ox)/res)*scale, dy+dh-((y-oy)/res)*scale];
+  // 规划路径
+  if(NAVC.path&&NAVC.path.length>1){
+    mg.strokeStyle='#58a6ff'; mg.lineWidth=2; mg.beginPath();
+    NAVC.path.forEach((p,i)=>{ const q=toPx(p[0],p[1]); i?mg.lineTo(q[0],q[1]):mg.moveTo(q[0],q[1]); });
+    mg.stroke();
+    const goal=toPx(NAVC.path[NAVC.path.length-1][0], NAVC.path[NAVC.path.length-1][1]);
+    mg.fillStyle='#f0b132'; mg.beginPath(); mg.arc(goal[0],goal[1],5,0,6.3); mg.fill();
+  }
+  // 机器人
+  const rp=toPx(NAVC.x, NAVC.y);
+  mg.save(); mg.translate(rp[0],rp[1]); mg.rotate(-NAVC.yaw);
+  mg.fillStyle='#3fb950'; mg.beginPath();
+  mg.moveTo(9,0); mg.lineTo(-6,6); mg.lineTo(-6,-6); mg.closePath(); mg.fill();
+  mg.restore();
+}
+function pullNav(){
+  fetch('/nav_data?t='+Date.now()).then(r=>r.json()).then(n=>{
+    const moved = (Math.abs(n.x-NAVC.x)>1e-3||Math.abs(n.y-NAVC.y)>1e-3||
+                   Math.abs(n.yaw-NAVC.yaw)>1e-3||(n.path||[]).length!==(NAVC.path||[]).length);
+    NAVC=n;
+    if(moved) drawMap();
+  }).catch(()=>{});
+}
+let NAVC={x:0,y:0,yaw:0,path:[]};
+
+async function mission(action){
+  $('mmsg').textContent='发送中…';
+  try{
+    const r=await (await fetch('/mission?action='+action,{method:'POST'})).json();
+    $('mmsg').textContent = r.ok ? ('✔ '+(r.msg||action)) : ('✘ '+(r.error||'失败'));
+  }catch(e){ $('mmsg').textContent='✘ '+e; }
+}
+$('btnstart').onclick=()=>mission('start');
+$('btnhome').onclick=()=>mission('home');
+$('btnstop2').onclick=()=>mission('stop');
+
 initGL(); draw();
 tick(); setInterval(tick,1000);
+pullMap(); setInterval(pullMap,1500);
+pullNav(); setInterval(pullNav,400);
 pullCloud(); setInterval(pullCloud,2000);
 </script></body></html>
 """
@@ -729,6 +877,20 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/data":
             self._reply(200, json.dumps(snapshot(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
+        elif path == "/map_data":
+            with LOCK:
+                m = {k: MAP[k] for k in ("w", "h", "res", "ox", "oy", "version")}
+            self._reply(200, json.dumps(m).encode(), "application/json")
+        elif path == "/map.bin":
+            with LOCK:
+                d = MAP["data"]
+            self._reply(200, b"" if d is None else d.tobytes(),
+                        "application/octet-stream")
+        elif path == "/nav_data":
+            with LOCK:
+                n = {k: NAV[k] for k in ("x", "y", "yaw", "path")}
+            self._reply(200, json.dumps(n, ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
         elif path == "/slam_info":
             self._reply(200, json.dumps(slam_info(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
@@ -744,7 +906,18 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(404, b'{"error":"not found"}', "application/json")
 
     def do_POST(self):  # noqa: N802
+        from urllib.parse import parse_qs, urlparse
         path = self.path.split("?")[0]
+        if path == "/mission":
+            action = (parse_qs(urlparse(self.path).query).get("action") or [""])[0]
+            if action not in ("start", "stop", "home"):
+                self._reply(400, b'{"ok":false,"error":"unknown action"}',
+                            "application/json")
+                return
+            r = forward_mission(action)
+            self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
+            return
         if path == "/push":
             try:
                 length = int(self.headers.get("Content-Length") or 0)

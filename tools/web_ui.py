@@ -20,6 +20,7 @@ import argparse
 import json
 import os
 import select
+import sys
 import socket
 import termios
 import threading
@@ -27,6 +28,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REMOTE_STOP = True          # 是否允许 POST /estop 远程紧急停机
+MISSION = {"proc": None, "name": ""}   # 正在运行的任务进程（探索）
 WEB_PORT = 8080             # 本机 web 端口（随数据包上报，PC 据此转发停机）
 
 SPEED = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
@@ -343,6 +345,64 @@ def lidar_watch() -> None:
             pass
 
 
+
+# --------------------------------------------------------------------------- #
+# 任务控制：从 PC 网页启停自主运动
+# --------------------------------------------------------------------------- #
+def _ros_env():
+    env = dict(os.environ)
+    env.setdefault("ROS_LOG_DIR", "/home/cat/work_space_A3DE/.ros_log")
+    env.setdefault("ROS_HOME", "/home/cat/work_space_A3DE/.ros_home")
+    return env
+
+
+def mission_stop() -> str:
+    """停探索进程 + 给底盘发 S。"""
+    p = MISSION.get("proc")
+    if p is not None and p.poll() is None:
+        p.terminate()
+        try:
+            p.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            p.kill()
+        MISSION["proc"] = None
+    chassis_cmd("S")
+    return "已停止"
+
+
+def mission_start() -> str:
+    """启动前沿探索（若已在跑则忽略）。"""
+    import subprocess
+    p = MISSION.get("proc")
+    if p is not None and p.poll() is None:
+        return "探索已在运行"
+    script = "/home/cat/work_space_A3DE/ws_lio/install/a3d_bringup/lib/a3d_bringup/explore_return.py"
+    if not os.path.exists(script):
+        return f"找不到 {script}"
+    if not os.environ.get("AMENT_PREFIX_PATH"):
+        return "板子终端没有 source ROS 环境（env_ros.sh），无法启动探索"
+    MISSION["proc"] = subprocess.Popen([sys.executable, script], env=_ros_env())
+    print("[MISSION] 已启动前沿探索", flush=True)
+    return "已启动前沿探索"
+
+
+def mission_home() -> str:
+    """取消当前任务，导航回原点。"""
+    import subprocess
+    mission_stop()
+    if not os.environ.get("AMENT_PREFIX_PATH"):
+        return "没有 source ROS 环境，无法下发导航目标"
+    cmd = ["ros2", "action", "send_goal", "/navigate_to_pose",
+           "nav2_msgs/action/NavigateToPose",
+           "{pose: {header: {frame_id: 'map'}, "
+           "pose: {position: {x: 0.0, y: 0.0}, orientation: {w: 1.0}}}}"]
+    subprocess.Popen(cmd, env=_ros_env(),
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("[MISSION] 已下发返回原点目标", flush=True)
+    return "已下发返回原点目标"
+
+
+
 # --------------------------------------------------------------------------- #
 # 页面
 # --------------------------------------------------------------------------- #
@@ -454,7 +514,10 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def do_POST(self):  # noqa: N802
-        """POST /estop —— 紧急停机：立即给底盘发 S。"""
+        """POST /estop 紧急停机；POST /mission?action=start|stop|home 任务控制。"""
+        if self.path.split("?")[0] == "/mission":
+            _mission_handler(self, self.path)
+            return
         if self.path.split("?")[0] != "/estop":
             self._reply(404, b'{"error":"not found"}', "application/json")
             return
@@ -474,6 +537,26 @@ class Handler(BaseHTTPRequestHandler):
 
 
 # --------------------------------------------------------------------------- #
+def _mission_handler(handler, path: str) -> bool:
+    """处理 POST /mission?action=start|stop|home。"""
+    from urllib.parse import parse_qs, urlparse
+    q = parse_qs(urlparse(path).query)
+    action = (q.get("action") or [""])[0]
+    fn = {"start": mission_start, "stop": mission_stop,
+          "home": mission_home}.get(action)
+    if fn is None:
+        return False
+    try:
+        msg = fn()
+        handler._reply(200, json.dumps({"ok": True, "action": action,
+                                        "msg": msg}).encode(),
+                       "application/json")
+    except Exception as exc:  # noqa: BLE001
+        handler._reply(500, json.dumps({"ok": False, "error": str(exc)}).encode(),
+                       "application/json")
+    return True
+
+
 def pusher(url: str) -> None:
     """主动把最新状态 POST 给 PC（板子开热点、PC 显示的场景）。"""
     import urllib.error

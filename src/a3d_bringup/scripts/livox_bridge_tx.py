@@ -22,6 +22,7 @@ WiFi 吃力时用 --rate-div 2/3 抽帧（FAST-LIO 在 PC 侧仍能跑，只是�
 """
 
 import argparse
+import math
 import socket
 import struct
 import sys
@@ -32,8 +33,10 @@ import numpy as np
 import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from nav_msgs.msg import OccupancyGrid, Path
 from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
+from tf2_ros import Buffer, TransformListener
 
 try:
     from livox_ros_driver2.msg import CustomMsg
@@ -43,6 +46,8 @@ except ImportError:
 KIND_LIDAR = 0
 KIND_IMU = 1
 KIND_POINTS = 2          # 已配准点云：直接是 float32 xyz 数组
+KIND_MAP = 3             # 2D 栅格地图（nav_msgs/OccupancyGrid 压缩版）
+KIND_NAV = 4             # 机器人位姿 + 规划路径
 HEADER = struct.Struct('<BI')
 
 
@@ -70,6 +75,16 @@ class BridgeTx(Node):
                 self.get_logger().error('没有 livox_ros_driver2，无法订阅点云')
             self.create_subscription(Imu, args.imu_topic, self.on_imu, qos, raw=True)
 
+        # 2D 地图 + 位姿 + 路径（只在 cloud 模式下一起发，PC 端画俯视图）
+        self.map_seen = 0
+        self.last_map_send = 0.0
+        self.path = np.zeros((0, 2), dtype=np.float32)
+        self.tf_buf = Buffer()
+        TransformListener(self.tf_buf, self)
+        self.create_subscription(OccupancyGrid, args.map_topic, self.on_map, 1)
+        self.create_subscription(Path, args.plan_topic, self.on_plan, 1)
+        self.create_timer(0.5, self.send_nav)
+
         self.create_timer(0.005, self.flush)      # 200 Hz 冲刷队列
         self.create_timer(5.0, self.report)
         self.get_logger().info(
@@ -95,6 +110,43 @@ class BridgeTx(Node):
             _, idx = np.unique(k, axis=0, return_index=True)
             arr = arr[idx]
         self.push(KIND_POINTS, np.ascontiguousarray(arr, dtype='<f4').tobytes())
+
+    def on_map(self, msg: OccupancyGrid) -> None:
+        now = time.time()
+        if now - self.last_map_send < self.args.map_period:
+            return
+        self.last_map_send = now
+        info = msg.info
+        hdr = struct.pack('<HHfffI', info.width, info.height, info.resolution,
+                          info.origin.position.x, info.origin.position.y,
+                          int(now) & 0xFFFFFFFF)
+        data = np.asarray(msg.data, dtype=np.int8).tobytes()
+        self.push(KIND_MAP, hdr + data)
+
+    def on_plan(self, msg: Path) -> None:
+        if not msg.poses:
+            self.path = np.zeros((0, 2), dtype=np.float32)
+            return
+        self.path = np.array([[p.pose.position.x, p.pose.position.y]
+                              for p in msg.poses], dtype=np.float32)
+
+    def send_nav(self) -> None:
+        """位姿（map 系）+ 当前规划路径。"""
+        if self.sock is None:
+            return
+        try:
+            tf = self.tf_buf.lookup_transform(self.args.map_frame, self.args.base_frame,
+                                              rclpy.time.Time())
+        except Exception:  # noqa: BLE001 - TF 还没建立
+            return
+        t = tf.transform.translation
+        q = tf.transform.rotation
+        yaw = math.atan2(2 * (q.w * q.z + q.x * q.y),
+                         1 - 2 * (q.y * q.y + q.z * q.z))
+        n = int(self.path.shape[0])
+        payload = struct.pack('<fff', float(t.x), float(t.y), float(yaw))
+        payload += struct.pack('<I', n) + self.path.tobytes()
+        self.push(KIND_NAV, payload)
 
     def on_lidar(self, data: bytes) -> None:
         self.lidar_seen += 1
@@ -171,6 +223,12 @@ def main() -> int:
     ap.add_argument('--mode', choices=['cloud', 'raw'], default='cloud',
                     help='cloud=发 FAST-LIO 已配准的 world 系点云（默认）；raw=发原始雷达帧')
     ap.add_argument('--cloud-topic', default='/cloud_registered')
+    ap.add_argument('--map-topic', default='/map')
+    ap.add_argument('--plan-topic', default='/plan')
+    ap.add_argument('--map-frame', default='map')
+    ap.add_argument('--base-frame', default='base_link')
+    ap.add_argument('--map-period', type=float, default=1.0,
+                    help='地图最快多久发一次（秒）')
     ap.add_argument('--voxel', type=float, default=0.10,
                     help='板上点云抽稀体素（米），0=不抽稀')
     ap.add_argument('--lidar-topic', default='/livox/lidar')
