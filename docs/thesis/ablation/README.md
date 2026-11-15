@@ -7,7 +7,9 @@
 > 20/12/10 稳定域 + 后半球逃逸见
 > **[data/concave_26_bypass/README.md](data/concave_26_bypass/README.md)**；
 > 随机后向两侧点 + 距离窗口 SSLAM 见
-> **[data/concave_26_point/README.md](data/concave_26_point/README.md)**。
+> **[data/concave_26_point/README.md](data/concave_26_point/README.md)**；
+> **30° 相位链成功绕过并到达**见
+> **[data/concave_26_chain30/README.md](data/concave_26_chain30/README.md)**。
 
 > 任务太多，先只跑 **concave_26** 一组。A3D 配置严格对齐 `7f0dfff`：
 > N=24、r_max=6 m、sigmoid λ、flatness 0.93、DBSCAN、20 Hz、direct V、v_max=0.28。

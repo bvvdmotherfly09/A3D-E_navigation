@@ -112,13 +112,13 @@ ros2 launch a3d_nav a3d_e_demo.launch.py ... escape_selector:=sa
   见 `thesis/ablation/data/concave_26_bypass/README.md`。
 - **随机点 + 侧面链（2026-11-15）**：`concave_26_point` 中 A3D-E 连续 5 次
   采样到后向侧点并到点恢复；`concave_26_chain`（2°）前三次在相位差
-  4.6°/3.8°/3.7° 恢复，第四次链 3 点后超时。`concave_26_chain10` 把阈值
-  提到 10° 后，链成功走 3 个同侧点到相位 **13.2°** 才恢复原目标；但机器人
-  仍在 x≈11.4 m 再次触发 D4——脊线左端在 G 的 ~153°，相对 A 需要 ~27°，
-  因此 10° 仍不够。**下一步把 `phase_stop_deg` 提到 30°**，并相应放宽
-  `chain_max_points`/`max_escape_time`。距离窗口（10 m）使 map 在失败时仍有
-  ~10k cells，不再被时间窗清空；见 `thesis/ablation/data/concave_26_point/`、
-  `concave_26_chain/`、`concave_26_chain10/`。
+  4.6°/3.8°/3.7° 恢复，仍回到同一 trap；`concave_26_chain10`（10°）链 3 点
+  到 13.2° 后恢复，仍在 x≈11.4 m 再触发 D4；**`concave_26_chain30`（30°）
+  链 8 个右侧点到相位 30.9°，随后绕过脊线右端，0.353 m 到达（ARRIVED）**。
+  结论：阈值要与障碍角宽度匹配；本场景 30° 有效。距离窗口（10 m）使 map
+  在失败/绕行时仍有 ~10k–15k cells，不再被时间窗清空；见
+  `thesis/ablation/data/concave_26_point/`、`concave_26_chain/`、
+  `concave_26_chain10/`、`concave_26_chain30/`。
 - **尚未完成**：真正“从一旁绕过”。下一步需在 SSLAM 边界/外侧方向采样点，
   或改成“侧面 waypoint 链”，而不是每次回到原目标；
 - 简化：

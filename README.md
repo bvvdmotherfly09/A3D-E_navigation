@@ -653,6 +653,11 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 ```
 
 消融：`escape_selector:=off|greedy|random|sa`；A3D 基线仍用 `a3d_demo.launch.py`。
+
+**2026-11-15 concave 验证**：`phase_stop_deg=30°` 的侧面 waypoint 链从右侧绕过
+脊线，**0.353 m 到达（ARRIVED）**；同参数 A3D 在凹口 FAILED。详见
+**[chain30](docs/thesis/ablation/data/concave_26_chain30/README.md)**；
+2°/10° 的失败对照见 `concave_26_chain/`、`concave_26_chain10/`。
 详见 **[docs/A3D_E.md](docs/A3D_E.md)**。
 
 ---

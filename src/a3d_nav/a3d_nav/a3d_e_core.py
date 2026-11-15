@@ -78,9 +78,9 @@ class EscapeParams:
     # Side waypoint chain: after ESCAPE is triggered at A, keep chaining points
     # on the same side of the goal until the phase of the current point B around
     # the goal G differs from A by phase_stop_deg; then resume the original goal.
-    phase_stop_deg: float = 2.0
-    chain_step_deg: float = 0.5
-    chain_max_points: int = 10
+    phase_stop_deg: float = 30.0
+    chain_step_deg: float = 2.0
+    chain_max_points: int = 20
     w_h: float = 1.0
     w_goal: float = 2.0
     # Rear-hemisphere bias.  The escape must back out of the concave first;
