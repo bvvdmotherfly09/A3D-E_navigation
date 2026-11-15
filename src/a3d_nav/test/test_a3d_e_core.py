@@ -41,10 +41,26 @@ def test_d4_forward_free_space_collapse():
     fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
                            for a in res.angles])) <= math.pi / 2
     res.h[fwd] = 0.0
+    # D4 is a deadlock detector: it needs the force collapse too.
+    res.v_ratio = 0.05
     esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d4_time=0.05))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
+
+
+def test_d4_needs_force_collapse_while_making_progress():
+    """A transient h_forward dip on rough ground must not trigger an escape."""
+    p, res = make_result()
+    fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
+                           for a in res.angles])) <= math.pi / 2
+    res.h[fwd] = 0.2
+    res.v_ratio = 0.5
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d4_time=0.05))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    esc.update(res, np.zeros(4), 10.0, 0.4)
+    assert esc.mode == 'NAVIGATE'
 
 
 def test_selector_off_is_identity():

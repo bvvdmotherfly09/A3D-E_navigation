@@ -1,0 +1,65 @@
+{
+  "a3d": {
+    "n_sectors": 24,
+    "robot_width": 0.57,
+    "robot_length": 0.28,
+    "r_min": 1.0,
+    "r_max": 6.0,
+    "cell_size": 1.0,
+    "r_pitch_up_deg": 10.0,
+    "r_pitch_down_deg": 5.0,
+    "r_roll_deg": 5.0,
+    "min_points": 6,
+    "max_cell_height_range": 0.45,
+    "slope_mode": "directional",
+    "steering_mode": "sigmoid",
+    "lambda_min": 0.2,
+    "lambda_max": 2.0,
+    "sigmoid_k": 1.2,
+    "sigmoid_center_frac": 0.06,
+    "flatness_threshold": 0.93,
+    "min_path_cells": 2,
+    "require_near_cell": true,
+    "h_mode": "valid_mean",
+    "dbscan_enabled": true,
+    "dbscan_eps": 0.35,
+    "dbscan_min_samples": 3,
+    "gap_threshold": 0.4
+  },
+  "controller": {
+    "v_max": 0.28,
+    "v_min": 0.18,
+    "lookahead": 1.0,
+    "theta_lpf": 0.6,
+    "goal_envelope": 0.0,
+    "goal_tolerance": 0.5,
+    "deadlock_v_ratio": 0.02,
+    "max_yaw_rate": 0.8,
+    "turn_in_place_angle": 1.1,
+    "drive_mode": "angle",
+    "startup_spin": false,
+    "use_odom_twist": false
+  },
+  "map": {
+    "enabled": true,
+    "used_for_a3d": true,
+    "res": 0.15,
+    "half_extent": 60.0,
+    "radius": 15.0,
+    "window": 40.0,
+    "icp_iters": 6,
+    "icp_mode": "none",
+    "min_point_range": 0.5,
+    "max_point_range": 13.0
+  },
+  "topics": {
+    "cloud": "/livox/lidar/points",
+    "imu": "/livox/imu",
+    "odom": "/odom_true",
+    "base_frame": "base_link"
+  },
+  "goal": [
+    26.0,
+    0.0
+  ]
+}

@@ -1,5 +1,11 @@
 # concave 内凹陷阱：A3D / A3D-E 单组对照
 
+> **⚠️ 本页数据作废（2026-11-15 复核）**：`spawn_z=2.5` 会把履带埋入地形约 5 cm，
+> 机器人物理上停在出生点；Gazebo `TrackedVehicle` 的 `/odom` 仍按指令积到 25.9 m，
+> 3D 图上的“翻脊线”是指令里程漂移的产物，不是真实轨迹。真值 `/odom_true` 重跑见
+> **[data/concave_26_true/README.md](data/concave_26_true/README.md)**：A3D 最远
+> 只到 x=10.52 m，停在凹口，不再穿越脊线。
+
 > 任务太多，先只跑 **concave_26** 一组。A3D 配置严格对齐 `7f0dfff`：
 > N=24、r_max=6 m、sigmoid λ、flatness 0.93、DBSCAN、20 Hz、direct V、v_max=0.28。
 > 仿真使用 `headless:=true`（server-only，无 Gazebo GUI）。

@@ -38,6 +38,7 @@ def generate_launch_description() -> LaunchDescription:
             'spawn_y': LaunchConfiguration('spawn_y'),
             'spawn_z': LaunchConfiguration('spawn_z'),
             'spawn_yaw': LaunchConfiguration('spawn_yaw'),
+            'odom_tf_topic': LaunchConfiguration('odom_topic'),
         }.items(),
     )
 
@@ -86,6 +87,9 @@ def generate_launch_description() -> LaunchDescription:
                 'icp_mode': LaunchConfiguration('icp_mode'),
                 'map_window': ParameterValue(LaunchConfiguration('map_window'),
                                              value_type=float),
+                'odom_topic': LaunchConfiguration('odom_topic'),
+                'use_odom_twist': ParameterValue(
+                    LaunchConfiguration('use_odom_twist'), value_type=bool),
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool),
             },
@@ -157,6 +161,12 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
         DeclareLaunchArgument('spawn_z', default_value='0.65'),
         DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
+        DeclareLaunchArgument('odom_topic', default_value='/odom',
+                              description='Odometry topic: /odom (track integration) or '
+                                          '/odom_true (Gazebo ground truth).'),
+        DeclareLaunchArgument('use_odom_twist', default_value='true',
+                              description='Integrate the odom twist instead of using '
+                                          'the odom pose directly.'),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser('~/.ros/a3d_run.csv')),
         DeclareLaunchArgument('dump_npy', default_value=''),
         DeclareLaunchArgument('debug_dir', default_value=''),

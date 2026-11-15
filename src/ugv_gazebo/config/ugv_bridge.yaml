@@ -35,6 +35,14 @@
   gz_type_name: "gz.msgs.Odometry"
   direction: GZ_TO_ROS
 
+# Ground-truth odometry (model world pose, not track integration).  Opt in with
+# odom_topic:=/odom_true on the A3D/A3D-E launch; the default /odom is unchanged.
+- ros_topic_name: "/odom_true"
+  gz_topic_name: "/odom_true"
+  ros_type_name: "nav_msgs/msg/Odometry"
+  gz_type_name: "gz.msgs.Odometry"
+  direction: GZ_TO_ROS
+
 - ros_topic_name: "/cmd_vel"
   gz_topic_name: "/model/ugv/cmd_vel"
   ros_type_name: "geometry_msgs/msg/Twist"

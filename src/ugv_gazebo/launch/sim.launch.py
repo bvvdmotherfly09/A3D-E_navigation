@@ -123,7 +123,10 @@ def _setup(context):
         package='ugv_gazebo',
         executable='odom_tf.py',
         output='screen',
-        parameters=[{'use_sim_time': True}],
+        parameters=[{
+            'use_sim_time': True,
+            'odom_topic': LaunchConfiguration('odom_tf_topic'),
+        }],
     )
 
     rviz = Node(
@@ -166,5 +169,7 @@ def generate_launch_description() -> LaunchDescription:
                               description='Lidar height above base_link [m].'),
         DeclareLaunchArgument('lidar_pitch', default_value='0.0872665',
                               description='Lidar pitch [rad]; negative = tilted down.'),
+        DeclareLaunchArgument('odom_tf_topic', default_value='/odom',
+                              description='Odometry topic used for the odom->base_link TF.'),
         OpaqueFunction(function=_setup),
     ])

@@ -42,6 +42,10 @@ class EscapeParams:
     # D4 forward free-space collapse
     d4_forward_h: float = 0.25
     d4_time: float = 1.0
+    # D4 must also see the force collapse: on rough ground h_forward can dip
+    # transiently while the robot is still making progress.  A3D-E must not
+    # abandon a corridor it can still traverse.
+    d4_v_ratio: float = 0.10
     detect_grace: float = 3.0
 
     # virtual-target selection
@@ -226,7 +230,7 @@ class A3DEscape:
         fwd = delta <= math.pi / 2.0
         h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
         self.debug.h_forward = h_fwd
-        if h_fwd < self.p.d4_forward_h:
+        if h_fwd < self.p.d4_forward_h and result.v_ratio < self.p.d4_v_ratio:
             if self.d4_since is None:
                 self.d4_since = now
             if now - self.d4_since >= self.p.d4_time:

@@ -418,6 +418,21 @@
       <frame_id>odom</frame_id>
       <child_frame_id>base_link</child_frame_id>
     </plugin>
+    <!-- Ground-truth odometry for simulation evaluation.
+
+         TrackedVehicle's /model/ugv/odometry is integrated from the *track
+         velocities*: it keeps advancing while the tracks spin against an
+         obstacle, so it cannot be used as a progress/arrival ground truth.
+         This publisher reads the model's world pose and is exposed as a
+         separate /odom_true topic; the default /odom path is unchanged. -->
+    <plugin filename="gz-sim-odometry-publisher-system"
+            name="gz::sim::systems::OdometryPublisher">
+      <odom_topic>/odom_true</odom_topic>
+      <odom_frame>odom</odom_frame>
+      <robot_base_frame>base_link</robot_base_frame>
+      <dimensions>2</dimensions>
+      <odom_publish_frequency>50</odom_publish_frequency>
+    </plugin>
     <!-- Measured no-load limits: left 2.0 rps, right 1.9 rps (50 mm wheel).
          Left/right asymmetry is intentional: the real chassis is ~5-7% faster
          on the left at saturation. -->
