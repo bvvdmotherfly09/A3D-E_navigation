@@ -258,15 +258,13 @@ class A3DEscape:
         x, y = float(pose[0]), float(pose[1])
         if self._frame < self._grace_until:
             return ''
-        # forward half-plane free space (D4 pre-warning + diagnostics)
-        delta = np.abs(np.array([wrap_angle(a - result.goal_bearing)
-                                 for a in result.angles]))
-        fwd = delta <= math.pi / 2.0
-        h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
+        # D4: the 0-deg (straight-ahead) path candidacy, not a +-34/+-90
+        # aggregate.  "Forward collapse" = the 0-deg path is not a candidate
+        # or its TFSH is below d4_forward_h.
+        h_fwd = float(result.h[0])
+        fwd_ok = bool(result.candidates[0]) and h_fwd >= self.p.d4_forward_h
         self.debug.h_forward = h_fwd
-        # D4: forward collapse AND no frame/odometry progress (both required,
-        # otherwise slow-but-healthy goal navigation is misread as a trap).
-        if (self.progress_stalled and h_fwd < self.p.d4_forward_h
+        if (self.progress_stalled and (not fwd_ok)
                 and result.v_ratio < self.p.d4_v_ratio):
             self.d4_count += 1
             if self.d4_count >= self.p.d4_frames:
