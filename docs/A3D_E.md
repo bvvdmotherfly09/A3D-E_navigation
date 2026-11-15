@@ -58,10 +58,16 @@ E(i) = -( w_h h_i + w_goal cos(β_i-β_G) - w_rear cos(β_i-β_G) + w_fail c_i +
 
 ## 3. 退出与安全
 
-- 到达虚拟点（`vp_arrive=0.8 m`）→ 清除虚拟点，回到 NAVIGATE，继续原目标；
+- 到达虚拟点（`vp_arrive=0.8 m`）后：若相位差 < `phase_stop_deg`，继续同侧链；
+  达到阈值才清除虚拟点、回到 NAVIGATE 继续原目标；
 - 没有虚拟点时的兜底：真实目标扇区 ±2 邻域的 `h` 全大于 `h_free=0.30` 持续 2 s，
   **且有距离进展** → 回到 NAVIGATE；
-- ESCAPE 每 5 s 可按当前 h/失败记忆重新选虚拟扇区；
+- **侧面 waypoint 链**：ESCAPE 进入时记录 A 与目标 G 的相位
+  `phase0=atan2(Ay-Gy, Ax-Gx)`；每到一个点 B 检查 `|phase(B)-phase0|`：
+  小于 `phase_stop_deg`（默认 2°）就继续在 GA 直线同一侧选下一个点，
+  达到阈值才回到 NAVIGATE（恢复原目标）。链步长 `chain_step_deg`、
+  上限 `chain_max_points` 可调；
+- ESCAPE 每 5 s 可按当前 h/失败记忆重新选虚拟扇区（没有虚拟点时的兜底）；
 - 找不到任何 `h>=h_min` 扇区时保持 NAVIGATE/停车等待下一帧，不立即锁死 ABORT；
 - ESCAPE 期间不放松 TFSI/坡度门控；
 - 超过 `max_escape_time=120 s` → ABORT，速度置零。
@@ -104,11 +110,14 @@ ros2 launch a3d_nav a3d_e_demo.launch.py ... escape_selector:=sa
   A3D 震荡 FAILED；A3D-E 在凹口 D4 触发、初始虚拟扇区 12=180°，但**6 m A3D 场的
   后向 h 几乎为 0**，重规划只能选到前向扇区，机器人退到 x≈5.7 m 后 ABORT。
   见 `thesis/ablation/data/concave_26_bypass/README.md`。
-- **随机点 + 到点恢复（2026-11-15）**：`concave_26_point` 中 A3D-E 连续 5 次
-  采样到后向侧点（如 (3.60,4.05)、(7.20,−4.05)），全部到达并恢复原目标；
-  **但随机点仍被限制在脊线近侧自由区（|y|≲4.5 m），没有完成绕行**。SAM 的
-  距离窗口（10 m）使 map 在失败时仍有 ~10k cells，不再被时间窗清空；
-  见 `thesis/ablation/data/concave_26_point/README.md`。
+- **随机点 + 侧面链（2026-11-15）**：`concave_26_point` 中 A3D-E 连续 5 次
+  采样到后向侧点并到点恢复；`concave_26_chain` 加入相位链后，前三次在
+  相位差 4.6°/3.8°/3.7°（≥2°）恢复原目标，第四次链 3 点后超时 ABORT。
+  **2° 阈值不足以避开同一个 trap**（trap 的角宽度约 15–20°），机器人仍回到
+  脊线正后方 ~180° 相位；建议把 `phase_stop_deg` 提到 10–20°。距离窗口
+  （10 m）使 map 在失败时仍有 ~10k cells，不再被时间窗清空；
+  见 `thesis/ablation/data/concave_26_point/README.md` 与
+  `thesis/ablation/data/concave_26_chain/README.md`。
 - **尚未完成**：真正“从一旁绕过”。下一步需在 SSLAM 边界/外侧方向采样点，
   或改成“侧面 waypoint 链”，而不是每次回到原目标；
 - 简化：

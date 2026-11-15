@@ -86,11 +86,13 @@ class A3DENode(A3DNode):
 
     # ------------------------------------------------------- rear-side points
     def _sample_rear_point(self):
-        """Random traversable point in the rear-left/rear-right SSLAM region.
+        """Random rear-side point, then same-side chain points.
 
-        The 6 m A3D field has almost no free space behind the robot at a
-        concave mouth, so the escape point must come from the 15 m SSLAM.  The
-        two rear-side lobes are in the body frame (110-170 deg and 190-250 deg).
+        First point: random free point in the body rear-side lobes of the 15 m
+        SSLAM.  After it is reached, the core checks the phase of the current
+        point around the goal G against the ESCAPE anchor A; if < phase_stop
+        (2 deg) the node samples the next free point on the SAME side of the
+        GA line with a slightly larger phase, and so on.
         """
         if self.map is None or not self.escape.p.rear_point:
             return None
@@ -108,26 +110,59 @@ class A3DENode(A3DNode):
         dx = pts[:, 0] - x
         dy = pts[:, 1] - y
         r = np.hypot(dx, dy)
-        beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
         p = self.escape.p
-        in_lobe = (((beta >= p.vp_angle_lo) & (beta <= p.vp_angle_hi)) |
-                   ((beta >= p.vp_angle_lo2 - 360.0) &
-                    (beta <= p.vp_angle_hi2 - 360.0)))
-        # body-frame lateral/forward components; require a real side offset
-        bx = np.cos(yaw) * dx + np.sin(yaw) * dy
-        by = -np.sin(yaw) * dx + np.cos(yaw) * dy
-        m = ((r >= p.vp_dist_min) & (r <= p.vp_dist_max) & in_lobe
-             & (np.abs(by) >= p.vp_lateral_min) & (bx <= 1.0))
+        goal = self.escape.goal
+        anchor = self.escape.escape_anchor
+        if goal is None or anchor is None:
+            return None
+        dphi = np.arctan2(pts[:, 1] - goal[1], pts[:, 0] - goal[0]) \
+            - self.escape.escape_phase0
+        dphi = (dphi + np.pi) % (2.0 * np.pi) - np.pi
+        prog = np.abs(dphi)
+        cross = ((goal[0] - anchor[0]) * (pts[:, 1] - anchor[1])
+                 - (goal[1] - anchor[1]) * (pts[:, 0] - anchor[0]))
+        if self.escape.chain_side == 0:
+            # first point: body rear-side lobes, away from the rear corridor
+            beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
+            in_lobe = (((beta >= p.vp_angle_lo) & (beta <= p.vp_angle_hi)) |
+                       ((beta >= p.vp_angle_lo2 - 360.0) &
+                        (beta <= p.vp_angle_hi2 - 360.0)))
+            by = -np.sin(yaw) * dx + np.cos(yaw) * dy
+            bx = np.cos(yaw) * dx + np.sin(yaw) * dy
+            m = ((r >= p.vp_dist_min) & (r <= p.vp_dist_max) & in_lobe
+                 & (bx <= 1.0))
+            idx = np.where(m)[0]
+            if idx.size == 0:
+                m = ((r >= max(1.5, p.vp_dist_min - 1.0))
+                     & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0))
+                idx = np.where(m)[0]
+            if idx.size == 0:
+                return None
+            # Start the chain close to the GA line (small phase step); the
+            # same-side chain then walks the phase up to phase_stop_deg.
+            order = idx[np.argsort(prog[idx])]
+            j = int(order[int(self.escape.rng.integers(
+                max(1, min(len(order), max(1, len(order) // 4)))) )])
+            self.escape.chain_side = 1 if cross[j] >= 0.0 else -1
+            if abs(cross[j]) < 1e-6:
+                self.escape.chain_side = 1
+            return float(pts[j, 0]), float(pts[j, 1])
+        # chain: same side of the GA line, slightly larger phase
+        cur = self.escape.phase_progress(self.pose)
+        same = np.sign(cross) == self.escape.chain_side
+        m = (same & (r >= 2.0) & (r <= p.vp_dist_max)
+             & (prog >= cur + np.radians(p.chain_step_deg)))
         idx = np.where(m)[0]
         if idx.size == 0:
-            # fallback: any traversable point in the rear half
-            m = ((r >= max(1.5, p.vp_dist_min - 1.0)) & (r <= p.vp_dist_max)
-                 & (np.abs(beta) >= 90.0))
+            m = same & (r >= 2.0) & (r <= p.vp_dist_max) & (prog > cur + 1e-3)
             idx = np.where(m)[0]
         if idx.size == 0:
             return None
-        k = int(self.escape.rng.integers(idx.size))
-        return float(pts[idx[k], 0]), float(pts[idx[k], 1])
+        # gradual chain: prefer the smallest phase advance above the step
+        order = idx[np.argsort(prog[idx])]
+        pick = int(order[min(len(order) - 1,
+                             int(self.escape.rng.integers(max(1, len(order) // 4))))])
+        return float(pts[pick, 0]), float(pts[pick, 1])
 
     # ------------------------------------------------------------- planning
     def evaluate_planning(self, points, bearing):
@@ -138,6 +173,7 @@ class A3DENode(A3DNode):
             return result
         x, y = float(self.pose[0]), float(self.pose[1])
         dist = math.hypot(self.goal_x - x, self.goal_y - y)
+        self.escape.goal = (float(self.goal_x), float(self.goal_y))
         now = time.monotonic()
         self.escape.tick_debug_time(now)
         result = self.escape.update(result, self.pose, dist, now)

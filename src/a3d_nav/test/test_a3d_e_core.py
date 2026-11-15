@@ -61,17 +61,20 @@ def test_virtual_point_sets_rear_sector():
     assert esc.virtual_sector == p.n_sectors // 2
 
 
-def test_virtual_point_arrival_resumes_original_goal():
+def test_virtual_point_arrival_with_phase_shift_resumes_goal():
     p, res = make_result()
     res.v_ratio = 0.0
     esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
-                                    d1_time=0.05, vp_arrive=0.8))
-    esc.update(res, np.zeros(4), 10.0, 0.0)
-    esc.update(res, np.zeros(4), 10.0, 0.2)
-    esc.set_virtual_point((-3.0, 0.0), res, np.zeros(4))
-    # robot has reached the virtual point -> back to NAVIGATE
-    pose = np.array([-2.5, 0.0, 0.0, 0.0])
-    esc.update(res, pose, 10.0, 0.4)
+                                    d1_time=0.05, vp_arrive=0.8,
+                                    phase_stop_deg=2.0))
+    esc.goal = (0.0, 0.0)
+    a = np.array([10.0, 0.0, 0.0, 0.0])
+    esc.update(res, a, 10.0, 0.0)
+    esc.update(res, a, 10.0, 0.2)
+    # point B is 5.7 deg around the goal from A -> phase stop reached
+    b = np.array([10.0, 1.0, 0.0, 0.0])
+    esc.set_virtual_point((10.0, 1.0), res, a)
+    esc.update(res, b, 10.0, 0.4)
     assert esc.mode == 'NAVIGATE'
     assert esc.virtual_point is None
 
@@ -144,3 +147,28 @@ def test_escape_timeout_aborts():
     esc.update(res, np.zeros(4), 10.0, 0.3)
     assert esc.mode == 'ABORT'
     assert res.v_ratio == 0.0
+
+
+def test_phase_chain_requires_phase_shift_around_goal():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
+                                    d1_time=0.05, phase_stop_deg=2.0,
+                                    vp_arrive=0.8))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([11.0, 0.0, 0.0, 0.0])       # A: phase = pi around G
+    esc.update(res, pose, 15.0, 0.0)
+    esc.update(res, pose, 15.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    assert abs(esc.escape_phase0 - math.pi) < 1e-6
+    # point at the same phase (straight back): chain must continue
+    esc.set_virtual_point((11.0, 0.0), res, pose)
+    esc.update(res, pose, 15.0, 0.4)
+    assert esc.mode == 'ESCAPE'
+    assert esc.chain_count == 1
+    # point 3 deg around G at r=15: phase moved enough -> resume goal
+    b = (26.0 + 15.0 * math.cos(math.pi - math.radians(3.0)),
+         15.0 * math.sin(math.pi - math.radians(3.0)))
+    esc.set_virtual_point(b, res, pose)
+    esc.update(res, np.array([b[0], b[1], 0.0, 0.0]), 15.0, 0.6)
+    assert esc.mode == 'NAVIGATE'

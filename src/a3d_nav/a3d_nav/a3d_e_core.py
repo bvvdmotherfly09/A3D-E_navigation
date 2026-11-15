@@ -75,6 +75,12 @@ class EscapeParams:
     # SIDES instead of the rear corridor (which just walks the robot back/forth)
     vp_lateral_min: float = 3.0
     vp_arrive: float = 0.8
+    # Side waypoint chain: after ESCAPE is triggered at A, keep chaining points
+    # on the same side of the goal until the phase of the current point B around
+    # the goal G differs from A by phase_stop_deg; then resume the original goal.
+    phase_stop_deg: float = 2.0
+    chain_step_deg: float = 0.5
+    chain_max_points: int = 10
     w_h: float = 1.0
     w_goal: float = 2.0
     # Rear-hemisphere bias.  The escape must back out of the concave first;
@@ -115,6 +121,11 @@ class A3DEscape:
         self.virtual_sector = -1
         self.virtual_point = None      # (x, y) world frame, rear-side escape point
         self._last_pose = None
+        self.goal = None               # (x, y) real goal, set by the node
+        self.escape_anchor = None      # A: pose at ESCAPE entry
+        self.escape_phase0 = 0.0       # phase of A around the goal G
+        self.chain_side = 0            # +1/-1, side of the GA line kept by the chain
+        self.chain_count = 0
         self.real_goal_sector = -1
         self.escape_start = None
         self.escape_start_dist = None
@@ -275,6 +286,14 @@ class A3DEscape:
                      dist: float = float('nan')) -> None:
         self.real_goal_sector = int(result.i_goal)
         self.virtual_point = None
+        if self._last_pose is not None and self.goal is not None:
+            self.escape_anchor = (float(self._last_pose[0]), float(self._last_pose[1]))
+            self.escape_phase0 = self.phase_of(self._last_pose)
+        else:
+            self.escape_anchor = None
+            self.escape_phase0 = 0.0
+        self.chain_side = 0
+        self.chain_count = 0
         if self.last_escape_sector is not None:
             self.fail_counts[self.last_escape_sector] += 1
         allowed = np.asarray(result.candidates, dtype=bool) & (result.h >= self.p.h_min)
@@ -332,6 +351,19 @@ class A3DEscape:
         result.i_goal = lv
 
     # ------------------------------------------------------- virtual point API
+    def phase_of(self, pose) -> float:
+        """Phase of a point around the real goal: atan2(y-Gy, x-Gx)."""
+        if self.goal is None:
+            return 0.0
+        return math.atan2(float(pose[1]) - self.goal[1],
+                          float(pose[0]) - self.goal[0])
+
+    def phase_progress(self, pose) -> float:
+        """Absolute phase change from the ESCAPE anchor A to this pose."""
+        if self.escape_anchor is None or self.goal is None:
+            return 0.0
+        return abs(wrap_angle(self.phase_of(pose) - self.escape_phase0))
+
     def set_virtual_point(self, point, result: A3DResult | None = None,
                           pose: np.ndarray | None = None) -> None:
         """Set a world-frame escape point; recompute its sector each tick."""
@@ -432,14 +464,28 @@ class A3DEscape:
                 # then hand control back to the original goal.  The goal-free
                 # exit is intentionally skipped while the point is active.
                 if self.point_distance(self._last_pose) <= self.p.vp_arrive:
-                    self.mode = 'NAVIGATE'
+                    dphi = math.degrees(self.phase_progress(self._last_pose))
+                    if (dphi >= self.p.phase_stop_deg
+                            or self.chain_count >= self.p.chain_max_points):
+                        self.mode = 'NAVIGATE'
+                        self.virtual_point = None
+                        self.virtual_sector = -1
+                        self._event(f'chain phase {dphi:.1f} deg >= '
+                                    f'{self.p.phase_stop_deg} deg; resume original goal')
+                        self.d1_since = None
+                        self.d4_since = None
+                        self.exit_since = None
+                        self.last_escape_sector = None
+                        self.chain_side = 0
+                        self.chain_count = 0
+                        self.debug = self._make_debug(result, dist)
+                        return result
+                    # Phase still too close to the trap: keep the chain on the
+                    # same side and let the node sample the next point.
                     self.virtual_point = None
-                    self.virtual_sector = -1
-                    self._event('virtual goal reached; resume original goal')
-                    self.d1_since = None
-                    self.d4_since = None
-                    self.exit_since = None
-                    self.last_escape_sector = None
+                    self.chain_count += 1
+                    self._event(f'chain point reached (phase {dphi:.1f} < '
+                                f'{self.p.phase_stop_deg} deg); next same-side point')
                     self.debug = self._make_debug(result, dist)
                     return result
                 self.apply_point(result)
