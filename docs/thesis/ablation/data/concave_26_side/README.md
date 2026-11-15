@@ -23,6 +23,13 @@
 
 ![path](../../figures/side/path3d_a3de.png)
 
+| 支撑图（`figures/side/`） | 文件 |
+| --- | --- |
+| A3D 凹口 TFSH / SSLAM / CELL | `tfsf_a3d.png`、`slam_a3d.png`、`cell_a3d.png` |
+| A3D-E 逃逸 TFSH / SSLAM / CELL | `tfsf_a3de.png`、`slam_a3de.png`、`cell_a3de.png` |
+| A3D-E 虚拟点极坐标 | `virtual_point_a3de.png` |
+| 3D 路径（含 2 个链点） | `path3d_a3de.png` |
+
 ## 2. 四组对比（同 20/12/10、真值里程计、距离窗口、spawn 2.75）
 
 | 方案 | 链点 | 终止相位 | 路径 | 结果 |
