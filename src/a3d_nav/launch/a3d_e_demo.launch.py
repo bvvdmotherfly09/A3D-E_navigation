@@ -60,6 +60,8 @@ def generate_launch_description() -> LaunchDescription:
                 'escape_enabled': ParameterValue(
                     LaunchConfiguration('escape_enabled'), value_type=bool),
                 'escape_selector': LaunchConfiguration('escape_selector'),
+                'rear_point': ParameterValue(LaunchConfiguration('rear_point'),
+                                             value_type=bool),
                 'escape_csv': LaunchConfiguration('escape_csv'),
                 'goal_x': ParameterValue(LaunchConfiguration('goal_x'), value_type=float),
                 'goal_y': ParameterValue(LaunchConfiguration('goal_y'), value_type=float),
@@ -196,6 +198,9 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('control_mode', default_value='direct'),
         DeclareLaunchArgument('escape_enabled', default_value='true'),
         DeclareLaunchArgument('escape_selector', default_value='sa'),
+        DeclareLaunchArgument('rear_point', default_value='true',
+                              description='Use random rear-side point chain (V1.2); '
+                                          'false = sector-only E2 ablation'),
         DeclareLaunchArgument('escape_csv', default_value=''),
         DeclareLaunchArgument('startup_spin', default_value='true'),
         DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
