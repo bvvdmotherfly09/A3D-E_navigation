@@ -27,7 +27,7 @@ def make_result(**over):
 def test_d1_enters_escape_and_selects_candidate():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.05))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy', d1_frames=2))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
@@ -40,8 +40,8 @@ def test_escape_virtual_target_prefers_rear_hemisphere():
     p, res = make_result()
     res.v_ratio = 0.0
     res.goal_bearing = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
-                                    d1_time=0.05, w_goal=2.0, w_rear=2.5))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy',
+                                    d1_frames=2, w_goal=2.0, w_rear=2.5))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
@@ -53,7 +53,7 @@ def test_escape_virtual_target_prefers_rear_hemisphere():
 def test_virtual_point_sets_rear_sector():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.05))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy', d1_frames=2))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.2)
     assert esc.mode == 'ESCAPE'
@@ -64,8 +64,8 @@ def test_virtual_point_sets_rear_sector():
 def test_virtual_point_arrival_with_phase_shift_resumes_goal():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
-                                    d1_time=0.05, vp_arrive=0.8,
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy',
+                                    d1_frames=2, vp_arrive=0.8,
                                     phase_stop_deg=2.0))
     esc.goal = (0.0, 0.0)
     res.h[0:3] = 1.0
@@ -81,37 +81,32 @@ def test_virtual_point_arrival_with_phase_shift_resumes_goal():
     assert esc.virtual_point is None
 
 
-def test_d4_forward_free_space_collapse():
+def test_progress_gate_fires_without_3m():
     p, res = make_result()
-    fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
-                           for a in res.angles])) <= math.pi / 2
-    res.h[fwd] = 0.0
-    # D4 is a deadlock detector: it needs the force collapse too.
     res.v_ratio = 0.05
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d4_time=0.05))
-    esc.update(res, np.zeros(4), 10.0, 0.0)
-    esc.update(res, np.zeros(4), 10.0, 0.2)
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, selector='greedy',
+                                    progress_radius=3.0, progress_frames=3))
+    for k in range(5):
+        esc.update(res, np.zeros(4), 10.0, 0.1 * k)
     assert esc.mode == 'ESCAPE'
 
 
-def test_d4_needs_force_collapse_while_making_progress():
-    """A transient h_forward dip on rough ground must not trigger an escape."""
+def test_progress_gate_passes_when_moving_3m():
+    """A robot that keeps making 3 m of progress must never escape."""
     p, res = make_result()
-    fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
-                           for a in res.angles])) <= math.pi / 2
-    res.h[fwd] = 0.2
     res.v_ratio = 0.5
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d4_time=0.05))
-    esc.update(res, np.zeros(4), 10.0, 0.0)
-    esc.update(res, np.zeros(4), 10.0, 0.2)
-    esc.update(res, np.zeros(4), 10.0, 0.4)
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, selector='greedy',
+                                    progress_radius=3.0, progress_frames=3))
+    for k in range(6):
+        pose = np.array([3.1 * k, 0.0, 0.0, 0.0])
+        esc.update(res, pose, 10.0, 0.1 * k)
     assert esc.mode == 'NAVIGATE'
 
 
 def test_selector_off_is_identity():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='off'))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='off'))
     out = esc.update(res, np.zeros(4), 10.0, 0.0)
     assert out is res
     assert esc.mode == 'NAVIGATE'
@@ -120,7 +115,7 @@ def test_selector_off_is_identity():
 def test_sa_virtual_sector_is_a_candidate():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='sa', d1_time=0.01))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='sa', d1_frames=2))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)
     assert esc.mode == 'ESCAPE'
@@ -130,7 +125,7 @@ def test_sa_virtual_sector_is_a_candidate():
 def test_escape_exits_on_new_distance_record():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.01))
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy', d1_frames=2))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)
     assert esc.mode == 'ESCAPE'
@@ -141,7 +136,7 @@ def test_escape_exits_on_new_distance_record():
 def test_escape_timeout_aborts():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.01,
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy', d1_frames=2,
                                     max_escape_time=0.1))
     esc.update(res, np.zeros(4), 10.0, 0.0)
     esc.update(res, np.zeros(4), 10.0, 0.1)
@@ -154,8 +149,8 @@ def test_escape_timeout_aborts():
 def test_phase_chain_requires_phase_shift_around_goal():
     p, res = make_result()
     res.v_ratio = 0.0
-    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
-                                    d1_time=0.05, phase_stop_deg=2.0,
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy',
+                                    d1_frames=2, phase_stop_deg=2.0,
                                     vp_arrive=0.8))
     esc.goal = (26.0, 0.0)
     res.h[0:3] = 1.0

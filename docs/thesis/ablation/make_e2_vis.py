@@ -31,6 +31,8 @@ SCEN = [
          xlim=(-2.0, 35.0), ylim=(-14.0, 14.0)),
     dict(id='slalom_28', hm='heightmap_slalom.png', goal=(28.0, 0.0),
          xlim=(-2.0, 31.0), ylim=(-12.0, 12.0)),
+    dict(id='valley_32', hm='heightmap_valley.png', goal=(32.0, 0.0),
+         xlim=(-2.0, 35.0), ylim=(-12.0, 12.0)),
     dict(id='occlusion_22', hm=None, goal=(22.0, 0.0),
          xlim=(-2.0, 24.0), ylim=(-8.0, 8.0),
          boxes=[(7.0, 1.4, 0.4, 2.6, 0.15), (12.0, -2.0, 1.5, 3.0, 0.0)]),

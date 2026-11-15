@@ -46,6 +46,20 @@ class EscapeParams:
     # D4 forward free-space collapse
     d4_forward_h: float = 0.25
     d4_time: float = 1.0
+    # D4 must not fire while best_dist is still improving (S-curves, corridor
+    # turns).  Only a genuinely stalled robot may declare forward collapse.
+    d4_stall_time: float = 30.0
+    # Control-frame progress window (odometry checkpoint).  A checkpoint is
+    # placed at the current pose; the robot must get progress_radius away from
+    # it within progress_frames control frames.  If it never does, the robot is
+    # genuinely stuck and ESCAPE is allowed.  Frames (20 Hz) instead of seconds.
+    # All deadlock windows are counted in control frames (20 Hz), not seconds.
+    d1_frames: int = 60
+    d2_window_frames: int = 200
+    d3_window_frames: int = 200
+    progress_radius: float = 3.0
+    progress_frames: int = 500
+    detect_grace_frames: int = 1200
     # D4 must also see the force collapse: on rough ground h_forward can dip
     # transiently while the robot is still making progress.  A3D-E must not
     # abandon a corridor it can still traverse.
@@ -132,7 +146,12 @@ class A3DEscape:
         self.last_plan_time = None
         self.exit_since = None
         self.d1_since = None
+        self.d1_count = 0
         self.d4_since = None
+        self._frame = 0
+        self._cp = None
+        self._cp_frame = 0
+        self.progress_stalled = False
         self.pose_hist = deque()
         self.theta_hist = deque()
         self.last_progress_time = None
@@ -228,23 +247,28 @@ class A3DEscape:
     # ------------------------------------------------------------- detectors
     def _detectors(self, result: A3DResult, pose: np.ndarray, dist: float,
                    now: float):
+        # Progress checkpoint gate (control frames + odometry): no 3 m progress
+        # within progress_frames -> genuine deadlock, allow ESCAPE.
+        if self.progress_stalled:
+            return 'D4'
         x, y = float(pose[0]), float(pose[1])
         # D1: force collapse (v_R low), sustained
         if result.v_ratio < self.p.d1_v_ratio:
-            if self.d1_since is None:
-                self.d1_since = now
-            if now - self.d1_since >= self.p.d1_time:
+            self.d1_count += 1
+            if self.d1_count >= self.p.d1_frames:
                 return 'D1'
         else:
-            self.d1_since = None
+            self.d1_count = 0
 
         # D2: position stagnation in a sliding window (off by default in the
         # slow Gazebo/GUI path; enable for a real chassis with current feedback)
         if self.p.d2_enabled:
-            self.pose_hist.append((now, x, y))
-            while self.pose_hist and now - self.pose_hist[0][0] > self.p.d2_window:
+            self.pose_hist.append((self._frame, x, y))
+            while (self.pose_hist
+                   and self._frame - self.pose_hist[0][0] > self.p.d2_window_frames):
                 self.pose_hist.popleft()
-            if self.pose_hist and now - self.pose_hist[0][0] >= self.p.d2_window * 0.9:
+            if (self.pose_hist
+                    and self._frame - self.pose_hist[0][0] >= self.p.d2_window_frames * 0.9):
                 dx = x - self.pose_hist[0][1]
                 dy = y - self.pose_hist[0][2]
                 if math.hypot(dx, dy) < self.p.d2_displacement:
@@ -252,10 +276,10 @@ class A3DEscape:
 
         # D3: heading oscillation (adjacent selected path flips > 90 deg),
         # only while the robot is spatially stuck.
-        stalled = (self.last_progress_time is not None
-                   and now - self.last_progress_time >= self.p.d3_stall_time)
-        self.theta_hist.append((now, float(result.theta)))
-        while self.theta_hist and now - self.theta_hist[0][0] > self.p.d3_window:
+        # stagnation for D3 is the same frame/odometry progress gate
+        self.theta_hist.append((self._frame, float(result.theta)))
+        while (self.theta_hist
+               and self._frame - self.theta_hist[0][0] > self.p.d3_window_frames):
             self.theta_hist.popleft()
         flips = 0
         prev = None
@@ -263,7 +287,7 @@ class A3DEscape:
             if prev is not None and abs(wrap_angle(th - prev)) > math.radians(self.p.d3_angle_deg):
                 flips += 1
             prev = th
-        if flips >= self.p.d3_count and stalled:
+        if flips >= self.p.d3_count and self.progress_stalled:
             return 'D3'
 
         # D4: forward half-plane free space collapse (pre-warning)
@@ -272,12 +296,9 @@ class A3DEscape:
         fwd = delta <= math.pi / 2.0
         h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
         self.debug.h_forward = h_fwd
-        if h_fwd < self.p.d4_forward_h and result.v_ratio < self.p.d4_v_ratio:
-            if self.d4_since is None:
-                self.d4_since = now
-            if now - self.d4_since >= self.p.d4_time:
-                return 'D4'
-        else:
+        # h_fwd is kept as a diagnostic only; the escape trigger is the
+        # progress checkpoint above (frames), not a time-based D4.
+        if not (h_fwd < self.p.d4_forward_h and result.v_ratio < self.p.d4_v_ratio):
             self.d4_since = None
         return ''
 
@@ -428,6 +449,7 @@ class A3DEscape:
             self._event(f'ESCAPE exit ({why})')
             self.d1_since = None
             self.d4_since = None
+
             self.exit_since = None
             self.last_escape_sector = self.virtual_sector
             self.virtual_sector = -1
@@ -446,6 +468,17 @@ class A3DEscape:
         self._last_pose = np.asarray(pose, dtype=float).copy()
         if self.first_update is None:
             self.first_update = now
+        self._frame += 1
+        _x, _y = float(pose[0]), float(pose[1])
+        if self._cp is None:
+            self._cp = (_x, _y)
+            self._cp_frame = self._frame
+        elif math.hypot(_x - self._cp[0], _y - self._cp[1]) >= self.p.progress_radius:
+            self._cp = (_x, _y)
+            self._cp_frame = self._frame
+            self.progress_stalled = False
+        elif self._frame - self._cp_frame >= self.p.progress_frames:
+            self.progress_stalled = True
         prev_best = self.best_dist
         if dist < self.best_dist:
             self.best_dist = dist
@@ -488,6 +521,7 @@ class A3DEscape:
                                     f'free; resume original goal')
                         self.d1_since = None
                         self.d4_since = None
+
                         self.exit_since = None
                         self.last_escape_sector = None
                         self.chain_side = 0
@@ -527,7 +561,7 @@ class A3DEscape:
 
         # NAVIGATE
         self.real_goal_sector = int(result.i_goal)
-        if now - self.first_update < self.p.detect_grace:
+        if self._frame < self.p.detect_grace_frames:
             self.debug = self._make_debug(result, dist)
             return result
         reason = self._detectors(result, pose, dist, now)
