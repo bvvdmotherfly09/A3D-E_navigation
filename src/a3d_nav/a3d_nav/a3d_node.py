@@ -803,6 +803,15 @@ class A3DNode(Node):
             'map_stats': asdict(self.map.stats) if self.map else {},
             'state': self.state,
         }
+        esc = getattr(self, 'escape', None)
+        if esc is not None:
+            data['escape'] = {
+                'mode': esc.mode,
+                'virtual_sector': int(esc.virtual_sector),
+                'real_goal_sector': int(esc.real_goal_sector),
+                'reason': esc.reason,
+                'h_forward': float(esc.debug.h_forward),
+            }
         path = os.path.join(self.debug_dir, f'snapshot_{self.dumps:02d}.pkl')
         with open(path, 'wb') as f:
             pickle.dump(data, f)

@@ -1,5 +1,8 @@
 # A3D parameters for the tracked UGV (Livox Mid-360, level mount at 0.70 m).
-a3d_node:
+# The wildcard node name applies the same A3D parameters to a3d_node and to
+# a3d_e_node (A3D-E inherits A3D and overrides only its escape layer in
+# a3d_e_params.yaml).
+/**:
   ros__parameters:
     cloud_topic: /livox/lidar/points
     imu_topic: /livox/imu
@@ -18,10 +21,11 @@ a3d_node:
     r_min: 1.0             # lidar 195 mm high / 5 deg down-tilt -> ground from ~0.92 m
     r_max: 6.0             # A3D field radius; local SLAM stays R=15 m
     cell_size: 1.0
-    # asymmetric absolute gravity-frame stability limits
-    r_pitch_up_deg: 10.0    # +10 deg uphill (仰角)
-    r_pitch_down_deg: 5.0   # -5 deg downhill (俯角)
-    r_roll_deg: 5.0         # roll in [-5, +5] deg
+    # asymmetric absolute gravity-frame stability limits (real chassis envelope:
+    # pitch up 20 deg, pitch down 12 deg, roll +-10 deg)
+    r_pitch_up_deg: 20.0    # +20 deg uphill (仰角)
+    r_pitch_down_deg: 12.0  # -12 deg downhill (俯角)
+    r_roll_deg: 10.0        # roll in [-10, +10] deg
     min_points: 6           # 24 paths at N=24 split the cloud
     max_cell_height_range: 0.45
     slope_mode: directional
@@ -30,8 +34,10 @@ a3d_node:
     lambda_max: 2.00
     sigmoid_k: 1.2
     sigmoid_center_frac: 0.06
-    # hard traversability gate for path selection
-    flatness_threshold: 0.93   # cos(pitch)*cos(roll), absolute gravity frame
+    # hard traversability gate for path selection.  With the 20/12/10 envelope
+    # the worst simultaneous corner is cos(20)*cos(10)=0.925, so 0.92 keeps the
+    # full envelope traversable while still rejecting steeper faces.
+    flatness_threshold: 0.92   # cos(pitch)*cos(roll), absolute gravity frame
     min_path_cells: 2
     require_near_cell: false
     h_mode: valid_mean      # average only over observed cells (lidar blind zones)

@@ -164,7 +164,7 @@
 | 物理引擎 | DART + Bullet collision |
 | 步长 | 0.002 s |
 | 雷达渲染 | Ogre2，离屏；见下方 headless |
-| 默认 spawn | `spawn_z=0.65`（concave 任务使用 2.5） |
+| 默认 spawn | `spawn_z=0.65`（concave 任务使用 **2.75**） |
 | 默认世界 | `terrain.sdf`；任务指定 `a3d_course/rolling/valley/slalom/concave.sdf` |
 | headless | **`headless:=true` → `gz sim -s`（server-only，无 Gazebo GUI）** |
 | RViz | `rviz:=false`；需要时单独开 |
@@ -242,14 +242,14 @@ ros2 launch a3d_nav a3d_demo.launch.py \
 **这是相对重力水平面的绝对坡度**，不是相对车体当前姿态：点云在进入
 A3D 前已由 IMU 变换到水平基座系。
 符号约定：`pitch>0` 表示沿 path 前进方向**上坡/仰角**（+10° 上限），
-`pitch<0` 表示**下坡/俯角**（−5° 下限）；`roll` 为侧向坡度（±5°）。
+`pitch<0` 表示**下坡/俯角**（−12° 下限，仰角 +20°）；`roll` 为侧向坡度（±10°）。
 
 cell 不可通行条件：
 
 - 点数 `< min_points=6`；
 - 点云 z 跨度 `> max_cell_height_range=0.45 m`（垂直面/陡坎）；
-- `pitch > +10°` 或 `pitch < −5°`；
-- `roll < −5°` 或 `roll > +5°`。
+- `pitch > +20°` 或 `pitch < −12°`；
+- `roll < −10°` 或 `roll > +10°`。
 
 **path 级截断**：找到该 path 上第一个有效但 `TI=0` 的 cell
 （坡度/高度超限），从该 cell 开始到更远的 cell 全部不再计入
@@ -262,9 +262,9 @@ cell 不可通行条件：
 
 | 参数 | 值 |
 |---|---:|
-| `r_pitch_up_deg` | **+10°**（仰角/上坡） |
-| `r_pitch_down_deg` | **5°**（俯角/下坡绝对值） |
-| `r_roll_deg` | **5°**（roll ∈ [−5°, +5°]） |
+| `r_pitch_up_deg` | **+20°**（仰角/上坡） |
+| `r_pitch_down_deg` | **12°**（俯角/下坡绝对值） |
+| `r_roll_deg` | **10°**（roll ∈ [−10°, +10°]） |
 | `max_cell_height_range` | 0.45 m |
 | `min_points` | 6 |
 | `h_mode` | `valid_mean` |
@@ -289,7 +289,7 @@ RI_{i,k}=
 \qquad TI_{i,k}=PI_{i,k}RI_{i,k}
 \]
 
-这里 `R_pitch_up=10°`、`R_pitch_down=5°`、`R_roll=5°`。
+这里 `R_pitch_up=20°`、`R_pitch_down=12°`、`R_roll=10°`（实车稳定域）。
 
 扇区自由空间系数（至少 2 个有效 cell 才计算）：
 
@@ -335,11 +335,11 @@ w_i=\frac{1/(1+e^{k(d_i-d_0)})}{1/(1+e^{-kd_0})},\quad
 
 | 参数 | 值 |
 |---|---:|
-| `flatness_threshold` | **0.93**（保留；当前 10°/5°/5° 限制更严格，实际由 TFSI/截断主导） |
+| `flatness_threshold` | **0.92**（20°/12°/10° 包络下，最不利角点 cos20°·cos10°≈0.925，取 0.92 保留整包络） |
 | `min_path_cells` | 2 |
 | `require_near_cell` | **false**（近场严格门控在稀疏/DBSCAN 下会误停） |
 
-候选 path：**截断后**至少 2 个可用 cell、平均 flatness ≥0.93。超出阈值的
+候选 path：**截断后**至少 2 个可用 cell、平均 flatness ≥0.92。超出阈值的
 cell 及其以远不参与 h/flatness/吸引力计算；近端可用时 path 仍可候选，机器人
 可以走到障碍前再停。
 
@@ -482,7 +482,7 @@ ESCAPE 期间 TFSI/坡度门控不放松；退出要求真实目标扇区 ±2 �
 |---|---:|---|
 | `goal_x` / `goal_y` | 22 / 0 | 任务目标 |
 | `v_max` | 0.28 | m/s |
-| `spawn_z` | 0.65 | concave 任务用 2.5 |
+| `spawn_z` | 0.65 | concave 任务用 **2.75** |
 | `drive_mode` | angle | A3D 发 setpoint |
 | `control_mode` | **direct** | `V` 直控；actions 为备选 |
 | `startup_spin` | true | 360° 建图 |
@@ -525,6 +525,10 @@ ESCAPE 期间 TFSI/坡度门控不放松；退出要求真实目标扇区 ±2 �
 |---|---|---|---|
 | A3D | `a3d_node` | `a3d_params.yaml` | `a3d_demo.launch.py` |
 | A3D-E | `a3d_e_node` | `a3d_params.yaml` + `a3d_e_params.yaml` | `a3d_e_demo.launch.py` |
+
+> **参数加载注意**：`a3d_params.yaml` 顶层使用通配节点名 `/**`，因此
+> `a3d_node` 与 `a3d_e_node` 会加载同一套 A3D 参数；在此修复前，A3D-E 因为
+> 顶层写的是 `a3d_node:` 而一直退回代码默认值（10°/5°/5°、flatness 0.93）。
 
 A3D 基线只保留一个默认 `evaluate_planning()` hook；A3D-E 通过子类覆盖。
 消融选择 `escape_selector=off|greedy|random|sa`；正式 A3D 基线仍用独立

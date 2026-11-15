@@ -39,6 +39,10 @@ class EscapeParams:
     d3_window: float = 10.0
     d3_angle_deg: float = 90.0
     d3_count: int = 3
+    # D3 must also see a lack of progress: on the rough base the selected
+    # sector can flip while the robot is still closing on the goal.  A
+    # deadlock has to stop improving best_dist, not merely be steering-noisy.
+    d3_stall_time: float = 15.0
     # D4 forward free-space collapse
     d4_forward_h: float = 0.25
     d4_time: float = 1.0
@@ -59,6 +63,10 @@ class EscapeParams:
     fail_max: int = 3
     w_h: float = 1.0
     w_goal: float = 2.0
+    # Rear-hemisphere bias.  The escape must back out of the concave first;
+    # continuing to pull toward the real goal is exactly what drives A3D into
+    # the back wall.  +1 at 180 deg from the goal, -1 toward the goal.
+    w_rear: float = 2.5
     w_fail: float = 0.5
     w_stability: float = 0.5
 
@@ -100,6 +108,7 @@ class A3DEscape:
         self.d4_since = None
         self.pose_hist = deque()
         self.theta_hist = deque()
+        self.last_progress_time = None
         self.fail_counts = np.zeros(n, dtype=int)
         self.last_escape_sector = None
         self.best_dist = float('inf')
@@ -145,8 +154,10 @@ class A3DEscape:
         c = 1.0 - min(1.0, self.fail_counts[i] / max(1, self.p.fail_max))
         m = self._stability_margin(result, i)
         # Lower is better.  h appears once (paper Eq. 14); A3D's TFSF already
-        # uses h^2, so no double square here.
+        # uses h^2, so no double square here.  The rear term is +1 opposite the
+        # goal and -1 toward it: A3D-E prefers to back out of the concave.
         return -(self.p.w_h * h + self.p.w_goal * math.cos(delta)
+                 - self.p.w_rear * math.cos(delta)
                  + self.p.w_fail * c + self.p.w_stability * m)
 
     def _select(self, result: A3DResult, allowed: np.ndarray) -> int:
@@ -158,8 +169,9 @@ class A3DEscape:
             return int(cand[int(np.argmin(energies))])
         if self.p.selector == 'random':
             return int(self.rng.choice(cand))
-        # SA: start from the real-goal sector if it is a candidate.
-        start = self.real_goal_sector if self.real_goal_sector in cand else int(cand[np.argmin(energies)])
+        # SA: start from the best-energy candidate (normally the rear
+        # hemisphere); the old real-goal start kept re-entering the wall.
+        start = int(cand[np.argmin(energies)])
         # adaptive initial temperature from random neighbour energy jumps
         jumps = []
         for _ in range(8):
@@ -211,7 +223,10 @@ class A3DEscape:
                 if math.hypot(dx, dy) < self.p.d2_displacement:
                     return 'D2'
 
-        # D3: heading oscillation (adjacent selected path flips > 90 deg)
+        # D3: heading oscillation (adjacent selected path flips > 90 deg),
+        # only while the robot is spatially stuck.
+        stalled = (self.last_progress_time is not None
+                   and now - self.last_progress_time >= self.p.d3_stall_time)
         self.theta_hist.append((now, float(result.theta)))
         while self.theta_hist and now - self.theta_hist[0][0] > self.p.d3_window:
             self.theta_hist.popleft()
@@ -221,7 +236,7 @@ class A3DEscape:
             if prev is not None and abs(wrap_angle(th - prev)) > math.radians(self.p.d3_angle_deg):
                 flips += 1
             prev = th
-        if flips >= self.p.d3_count:
+        if flips >= self.p.d3_count and stalled:
             return 'D3'
 
         # D4: forward half-plane free space collapse (pre-warning)
@@ -340,6 +355,8 @@ class A3DEscape:
         if dist < self.best_dist:
             self.best_dist = dist
         self._new_low = dist < (prev_best - 0.05)
+        if self._new_low or self.last_progress_time is None:
+            self.last_progress_time = now
         if dist <= 0.5:
             self.mode = 'ARRIVED'
             self.debug = self._make_debug(result, dist)

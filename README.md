@@ -568,7 +568,7 @@ ros2 run a3d_nav lower_bridge --ros-args \
 - `flatness = cos(pitch)·cos(roll)`；路径平整度取**截断后**可用 cell 的平均值；
 - 任一 cell 超限时，从该 cell 起到更远 cell 全部不计入 h/flatness/吸引力；
   近端仍可走，截断后不足 2 个 cell 才不候选；
-- 候选条件：至少 2 个有效 cell、`flatness ≥ 0.93`（约 21.5°）；最近 cell 的
+- 候选条件：至少 2 个有效 cell、`flatness ≥ 0.92`（roll=0 时约 23°）；最近 cell 的
   硬性要求默认关闭（DBSCAN 会去掉近场稀疏点，严格近场门控反而使平地停车）；
   不满足的 path 直接不参与吸引力比较；
 - 在候选中选 `λ_i·h_i²·cos²(Δψ_goal)` 最大的 path（含目标方向对齐项）；若没有候选，`v_ratio=0`（停车），

@@ -37,9 +37,9 @@ class A3DParams:
 
     # Asymmetric gravity-frame stability limits.  pitch > 0 = terrain rises
     # along +radial (uphill / 仰角); pitch < 0 = downhill / 俯角.
-    r_pitch_up_deg: float = 10.0       # max uphill pitch
-    r_pitch_down_deg: float = 5.0      # max downhill pitch (absolute)
-    r_roll_deg: float = 5.0            # roll limit [-5, +5] deg
+    r_pitch_up_deg: float = 20.0       # max uphill pitch
+    r_pitch_down_deg: float = 12.0     # max downhill pitch (absolute)
+    r_roll_deg: float = 10.0           # roll limit [-10, +10] deg
 
     min_points: int = 6                # minimum points for a plane fit
     max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle
@@ -57,7 +57,7 @@ class A3DParams:
     # is observed and flat, at least min_path_cells cells are observed, and
     # every observed cell has flatness=cos(pitch)*cos(roll) >= threshold.
     # pitches/rolls are absolute gravity-frame slopes (the cloud is levelled).
-    flatness_threshold: float = 0.93
+    flatness_threshold: float = 0.92
     min_path_cells: int = 2
     require_near_cell: bool = False
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'

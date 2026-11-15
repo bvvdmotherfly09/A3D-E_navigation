@@ -3,8 +3,9 @@
 > **⚠️ 本页数据作废（2026-11-15 复核）**：`spawn_z=2.5` 会把履带埋入地形约 5 cm，
 > 机器人物理上停在出生点；Gazebo `TrackedVehicle` 的 `/odom` 仍按指令积到 25.9 m，
 > 3D 图上的“翻脊线”是指令里程漂移的产物，不是真实轨迹。真值 `/odom_true` 重跑见
-> **[data/concave_26_true/README.md](data/concave_26_true/README.md)**：A3D 最远
-> 只到 x=10.52 m，停在凹口，不再穿越脊线。
+> **[data/concave_26_true/README.md](data/concave_26_true/README.md)**（A3D 最远 x=10.52 m）；
+> 20/12/10 稳定域 + 后半球逃逸的最新一轮见
+> **[data/concave_26_bypass/README.md](data/concave_26_bypass/README.md)**。
 
 > 任务太多，先只跑 **concave_26** 一组。A3D 配置严格对齐 `7f0dfff`：
 > N=24、r_max=6 m、sigmoid λ、flatness 0.93、DBSCAN、20 Hz、direct V、v_max=0.28。
@@ -13,7 +14,7 @@
 ## 1. 地形
 
 `a3d_concave.sdf` / `heightmap_concave.png`：粗糙基底 + **加高** U 形脊线（开口朝向出生点，
-背墙 x=18 约 3.2 m，两侧 y=±5 约 2.4–2.6 m，height range 4 m）；出生高度 2.5 m，
+背墙 x=18 约 3.2 m，两侧 y=±5 约 2.4–2.6 m，height range 4 m）；出生高度 **2.75 m**（2.5 会埋履带约 5 cm），
 目标 (26,0)/(32,0)。
 
 ![terrain](figures/terrain_concave.png)

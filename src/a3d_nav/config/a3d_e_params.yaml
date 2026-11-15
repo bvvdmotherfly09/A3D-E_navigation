@@ -14,15 +14,19 @@ a3d_e_node:
     d2_enabled: false
     d2_window: 10.0
     d2_displacement: 0.5
-    # D3 heading oscillation
+    # D3 heading oscillation; only counts as deadlock if best_dist has not
+    # improved for d3_stall_time seconds
     d3_window: 10.0
     d3_angle_deg: 90.0
     d3_count: 3
+    d3_stall_time: 15.0
     # D4 forward free-space collapse (pre-warning); also requires force collapse
-    d4_forward_h: 0.25
-    d4_time: 1.0
-    d4_v_ratio: 0.10
-    detect_grace: 3.0
+    d4_forward_h: 0.15
+    d4_time: 2.0
+    d4_v_ratio: 0.50
+    # give the robot time to actually reach the concave on the slow VM;
+    # deployment runs reach it in ~60 s as well
+    detect_grace: 60.0
 
     # virtual target / exit
     h_min: 0.20
@@ -34,9 +38,12 @@ a3d_e_node:
     replan_interval: 5.0
     fail_max: 3
 
-    # energy weights, E = -(w_h*h + w_goal*cos + w_fail*c + w_stab*m)
+    # energy weights, E = -(w_h*h + w_goal*cos + w_rear*(-cos) + w_fail*c + w_stab*m)
+    # w_rear rewards the rear hemisphere (backing out of the concave); it is
+    # subtracted from the goal-alignment term, so w_rear > w_goal is intentional.
     w_h: 1.0
     w_goal: 2.0
+    w_rear: 2.5
     w_fail: 0.5
     w_stability: 0.5
 

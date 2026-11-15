@@ -213,7 +213,7 @@ CSV 列：`t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h19`。
 | `robot_width` / `robot_length` | 0.57 / 0.28 m | path 宽 = 3× 190 mm 车宽 / 车长 |
 | `r_min` / `r_max` | 1.0 / 6.0 m | 195 mm/5° 下近地 0.92 m；A3D 场半径缩小，局部 SLAM 仍 R=15 m |
 | `cell_size` | 1.0 m | M=5（r_max=6） |
-| `r_pitch_up_deg` / `r_pitch_down_deg` / `r_roll_deg` | +10° / 5° / ±5° | 稳定性硬约束（绝对重力系） |
+| `r_pitch_up_deg` / `r_pitch_down_deg` / `r_roll_deg` | +20° / 12° / ±10° | 稳定性硬约束（绝对重力系，实车包络） |
 | `min_points` | 6 | 24 条路径仍会把点云分得较散 |
 | `max_cell_height_range` | 0.45 m | 垂直障碍/陡坎判定 |
 | `slope_mode` | directional | 论文修正的 atan2 定义 |
@@ -223,7 +223,7 @@ CSV 列：`t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h19`。
 | `h_mode` | valid_mean | 只在可见 cell 上平均 |
 | `v_max` / `v_min` | **0.28** / 0.18 m/s | 右履带 1.9 rps ≈0.298 m/s，留少量余量 |
 | `goal_envelope` | 0.0 rad | 关闭；由候选 path 选择代替 |
-| `flatness_threshold` | 0.93 | cos(pitch)cos(roll)，绝对重力系 |
+| `flatness_threshold` | 0.92 | cos(pitch)cos(roll)，绝对重力系（20/12/10 包络） |
 | `dbscan_enabled` | true | 6 m path 遮挡/高台截断 |
 | `min_path_cells` | 2 | 至少两个有效 cell |
 | `require_near_cell` | true | 最近 cell 必须可通行 |
@@ -669,12 +669,12 @@ sigmoid λ、v_max=0.28，均不启动自转）：
    是**相对重力的绝对坡度**（不是相对车体姿态）；
 4. `flatness = cos(pitch)·cos(roll)`；path 的平整度 = **截断后**可用 cell 的平均值；
    任一 cell 超限时从该 cell 起截断到远端，近端仍参与；
-5. 候选条件：至少 2 个有效 cell、`flatness ≥ 0.93`（≈21.5°）；最近 cell 严格门控默认关闭；
+5. 候选条件：至少 2 个有效 cell、`flatness ≥ 0.92`（roll=0 时≈23°）；最近 cell 严格门控默认关闭；
    陡坡/高台边缘/被遮挡的 path 直接剔除；
 6. 只对候选 path 计算 `λ_i·h_i²·cos²(Δψ_goal)`（目标对齐项），选最大者；无候选则 `v_ratio=0` 停车；
 7. `goal_envelope=0`（不再把选中的 path 再裁剪到目标包络，否则会指向非候选路径）。
 
-验证：25° 合成坡的 `flatness≈0.906 < 0.93`，候选为 0；平地/15° 坡可通过；
+验证：25° 合成坡的 `flatness≈0.906 < 0.92`，候选为 0；平地/15° 坡可通过；
 门控+目标对齐后 6 m course 直控约 54.2 s、终点 0.46 m。该门控会牺牲少量通过性，但能阻止
 “强行爬陡坡”。
 
@@ -685,7 +685,7 @@ sigmoid λ、v_max=0.28，均不启动自转）：
 - 雷达 10 Hz 回调只做 TF/IMU 水平化、15 m SSLAM 插入、6 m 点云缓存；
 - `control_rate_hz=20` 定时器复用最近 6 m 点云，规划与控制 20 Hz；
 - `a3d_voxel=0.20 m` 每帧一次降采样，定时器复用；
-- 保留 DBSCAN、N=24、r_max=6、sigmoid、flatness=0.93、direct V；
+- 保留 DBSCAN、N=24、r_max=6、sigmoid、flatness=0.92、direct V；
 - slalom 28 m：**0.442 m 到达**，28.22 m / 220.1 s；控制频率中位数 **20.00 Hz**；
 - A3D 单帧中位数 **28.9 ms**，P95 **40.4 ms**（优化前 42–56 ms）；
 - 图与数据见 `docs/thesis/freq20/README.md`。

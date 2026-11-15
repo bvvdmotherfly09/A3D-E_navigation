@@ -33,7 +33,21 @@ def test_d1_enters_escape_and_selects_candidate():
     assert esc.mode == 'ESCAPE'
     assert esc.virtual_sector >= 0
     assert res.candidates[esc.virtual_sector]
-    assert esc.virtual_sector == res.best_path
+
+
+def test_escape_virtual_target_prefers_rear_hemisphere():
+    """A3D-E must back out of the concave, not keep pulling toward the wall."""
+    p, res = make_result()
+    res.v_ratio = 0.0
+    res.goal_bearing = 0.0
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
+                                    d1_time=0.05, w_goal=2.0, w_rear=2.5))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    delta = abs(math.atan2(math.sin(res.angles[esc.virtual_sector]),
+                           math.cos(res.angles[esc.virtual_sector])))
+    assert delta > math.pi / 2.0
 
 
 def test_d4_forward_free_space_collapse():
