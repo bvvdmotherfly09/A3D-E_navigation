@@ -194,7 +194,10 @@ ros2 launch a3d_nav a3d_demo.launch.py \
 | `map_res` | **0.15 m** | 栅格 |
 | `map_radius` | **15 m** | 局部 SLAM 半径，A3D 不改变 |
 | `map_half_extent` | 60 m | 栅格数组半边长 |
-| `map_window` | **40 s** | 时间窗 |
+| `map_window_mode` | **distance** | 保留窗口：`distance` / `ticks` / `time` |
+| `map_window_dist` | **10 m** | 里程计移动距离窗口；静止不清图 |
+| `map_window_ticks` | 400 | `ticks` 模式的帧数 |
+| `map_window` | 40 s | 仅 `time` 模式使用 |
 | `icp_mode` | `none` | 固定 z；可选 z/4dof |
 | `icp_iters` | 6 | 启用 ICP 时 |
 | A3D 取点半径 | `r_max + 1 = 7 m` | 从 15 m 图中取 6 m 势场 + 1 m 余量 |
@@ -492,7 +495,9 @@ ESCAPE 期间 TFSI/坡度门控不放松；退出要求真实目标扇区 ±2 �
 | `lower_rate` | 30 Hz | bridge 发命令 |
 | `control_rate_hz` | 20 Hz | A3D 规划 |
 | `a3d_voxel` | 0.20 m | 每帧一次 |
-| `map_window` | 40 s | |
+| `map_window_mode` | distance | distance/ticks/time |
+| `map_window_dist` | 10 m | 距离窗口 |
+| `map_window` | 40 s | 仅 time 模式 |
 | `headless` | false（建议显式 true） | `true` = `gz sim -s`，无 GUI |
 
 ### A3D-E 专属

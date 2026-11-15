@@ -50,6 +50,32 @@ def test_escape_virtual_target_prefers_rear_hemisphere():
     assert delta > math.pi / 2.0
 
 
+def test_virtual_point_sets_rear_sector():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy', d1_time=0.05))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    esc.set_virtual_point((-3.0, 0.0), res, np.zeros(4))   # 180 deg behind
+    assert esc.virtual_sector == p.n_sectors // 2
+
+
+def test_virtual_point_arrival_resumes_original_goal():
+    p, res = make_result()
+    res.v_ratio = 0.0
+    esc = A3DEscape(p, EscapeParams(detect_grace=0.0, selector='greedy',
+                                    d1_time=0.05, vp_arrive=0.8))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    esc.set_virtual_point((-3.0, 0.0), res, np.zeros(4))
+    # robot has reached the virtual point -> back to NAVIGATE
+    pose = np.array([-2.5, 0.0, 0.0, 0.0])
+    esc.update(res, pose, 10.0, 0.4)
+    assert esc.mode == 'NAVIGATE'
+    assert esc.virtual_point is None
+
+
 def test_d4_forward_free_space_collapse():
     p, res = make_result()
     fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))

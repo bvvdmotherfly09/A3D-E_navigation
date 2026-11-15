@@ -138,6 +138,14 @@ class A3DNode(Node):
         self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
         self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
         self.map_window = float(self.declare_parameter('map_window', 40.0).value)
+        # Retention is distance-based by default so a stationary robot does not
+        # age its own SSLAM out of the window ('distance' | 'ticks' | 'time').
+        self.map_window_mode = str(
+            self.declare_parameter('map_window_mode', 'distance').value).lower()
+        self.map_window_dist = float(
+            self.declare_parameter('map_window_dist', 10.0).value)
+        self.map_window_ticks = int(
+            self.declare_parameter('map_window_ticks', 400).value)
         self.icp_iters = int(self.declare_parameter('icp_iters', 6).value)
         self.icp_mode = str(self.declare_parameter('icp_mode', 'z').value)
         self.params.dbscan_enabled = bool(self.declare_parameter('dbscan_enabled', True).value)
@@ -201,7 +209,10 @@ class A3DNode(Node):
         self.failure_pose_hist = deque()
         self.failure_theta_hist = deque()
         self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
-                             radius=self.map_radius, window=self.map_window)
+                             radius=self.map_radius, window=self.map_window,
+                             window_mode=self.map_window_mode,
+                             window_dist=self.map_window_dist,
+                             window_ticks=self.map_window_ticks)
                      if self.map_enabled else None)
         self.pose = np.zeros(4)
         self.theta_filt = None
@@ -762,6 +773,9 @@ class A3DNode(Node):
                 'used_for_a3d': self.use_map_for_a3d,
                 'res': self.map_res,
                 'half_extent': self.map_half_extent,
+                'window_mode': self.map_window_mode,
+                'window_dist': self.map_window_dist,
+                'window_ticks': self.map_window_ticks,
                 'radius': self.map_radius,
                 'window': self.map_window,
                 'icp_iters': self.icp_iters,
@@ -811,6 +825,8 @@ class A3DNode(Node):
                 'real_goal_sector': int(esc.real_goal_sector),
                 'reason': esc.reason,
                 'h_forward': float(esc.debug.h_forward),
+                'virtual_point': (None if getattr(esc, 'virtual_point', None) is None
+                                  else tuple(float(v) for v in esc.virtual_point)),
             }
         path = os.path.join(self.debug_dir, f'snapshot_{self.dumps:02d}.pkl')
         with open(path, 'wb') as f:

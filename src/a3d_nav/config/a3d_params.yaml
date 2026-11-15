@@ -93,7 +93,12 @@
     map_radius: 15.0
     a3d_voxel: 0.20       # one downsample per lidar frame; 20 Hz reuses it
     control_rate_hz: 20.0 # planning timer, decoupled from 10 Hz lidar
-    map_window: 40.0       # retain the whole startup spin (now ~30 s with the real track contact)
+    # SSLAM retention window.  Distance-based by default: a stationary robot
+    # must not age its own map out (the old 40 s window emptied it while stuck).
+    map_window: 40.0       # [s] only used when map_window_mode=time
+    map_window_mode: distance   # distance | ticks | time
+    map_window_dist: 10.0  # [m] of odometry travel retained behind the robot
+    map_window_ticks: 400  # [map frames] only used when mode=ticks
     icp_iters: 6
     icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
 

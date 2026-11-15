@@ -14,6 +14,8 @@ import math
 import os
 import time
 
+import numpy as np
+
 from rclpy.node import Node  # noqa: F401
 from std_msgs.msg import String
 
@@ -72,8 +74,60 @@ class A3DENode(A3DNode):
             fail_max=i('fail_max', 3),
             w_h=f('w_h', 1.0), w_goal=f('w_goal', 2.0), w_rear=f('w_rear', 2.5),
             w_fail=f('w_fail', 0.5), w_stability=f('w_stability', 0.5),
+            rear_point=b('rear_point', True),
+            vp_dist_min=f('vp_dist_min', 2.5), vp_dist_max=f('vp_dist_max', 12.0),
+            vp_angle_lo=f('vp_angle_lo', 100.0), vp_angle_hi=f('vp_angle_hi', 170.0),
+            vp_angle_lo2=f('vp_angle_lo2', 190.0),
+            vp_angle_hi2=f('vp_angle_hi2', 260.0),
+            vp_lateral_min=f('vp_lateral_min', 3.0),
+            vp_arrive=f('vp_arrive', 0.8),
             sa_iterations=i('sa_iterations', 40), sa_gamma=f('sa_gamma', 0.90),
             sa_p0=f('sa_p0', 0.80), sa_seed=i('sa_seed', 7))
+
+    # ------------------------------------------------------- rear-side points
+    def _sample_rear_point(self):
+        """Random traversable point in the rear-left/rear-right SSLAM region.
+
+        The 6 m A3D field has almost no free space behind the robot at a
+        concave mouth, so the escape point must come from the 15 m SSLAM.  The
+        two rear-side lobes are in the body frame (110-170 deg and 190-250 deg).
+        """
+        if self.map is None or not self.escape.p.rear_point:
+            return None
+        surf = self.map.surface()
+        if surf.shape[0] < 50:
+            return None
+        _, gx, gy, ok = self.map.height_at(surf[:, 0], surf[:, 1])
+        slope = np.degrees(np.arctan(np.hypot(gx, gy)))
+        free = ok & np.isfinite(slope) & (slope <= 18.0)
+        pts = surf[free]
+        if pts.shape[0] < 20:
+            return None
+        x, y = float(self.pose[0]), float(self.pose[1])
+        yaw = float(self.pose[3])
+        dx = pts[:, 0] - x
+        dy = pts[:, 1] - y
+        r = np.hypot(dx, dy)
+        beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
+        p = self.escape.p
+        in_lobe = (((beta >= p.vp_angle_lo) & (beta <= p.vp_angle_hi)) |
+                   ((beta >= p.vp_angle_lo2 - 360.0) &
+                    (beta <= p.vp_angle_hi2 - 360.0)))
+        # body-frame lateral/forward components; require a real side offset
+        bx = np.cos(yaw) * dx + np.sin(yaw) * dy
+        by = -np.sin(yaw) * dx + np.cos(yaw) * dy
+        m = ((r >= p.vp_dist_min) & (r <= p.vp_dist_max) & in_lobe
+             & (np.abs(by) >= p.vp_lateral_min) & (bx <= 1.0))
+        idx = np.where(m)[0]
+        if idx.size == 0:
+            # fallback: any traversable point in the rear half
+            m = ((r >= max(1.5, p.vp_dist_min - 1.0)) & (r <= p.vp_dist_max)
+                 & (np.abs(beta) >= 90.0))
+            idx = np.where(m)[0]
+        if idx.size == 0:
+            return None
+        k = int(self.escape.rng.integers(idx.size))
+        return float(pts[idx[k], 0]), float(pts[idx[k], 1])
 
     # ------------------------------------------------------------- planning
     def evaluate_planning(self, points, bearing):
@@ -87,6 +141,16 @@ class A3DENode(A3DNode):
         now = time.monotonic()
         self.escape.tick_debug_time(now)
         result = self.escape.update(result, self.pose, dist, now)
+        # Point-based escape: once ESCAPE is active and no point is set yet,
+        # sample a traversable rear-side point from the 15 m SSLAM.  The
+        # escape drives to it and then resumes the original goal.
+        if self.escape.mode == 'ESCAPE' and self.escape.virtual_point is None:
+            wp = self._sample_rear_point()
+            if wp is not None:
+                self.escape.set_virtual_point(wp, result, self.pose)
+                self.get_logger().info(
+                    f'A3D-E virtual point ({wp[0]:.2f}, {wp[1]:.2f}) '
+                    f'{self.escape.point_distance(self.pose):.2f} m away')
         result.escape_mode = self.escape.mode
         result.escape_reason = self.escape.reason
         result.escape_virtual = int(self.escape.virtual_sector)

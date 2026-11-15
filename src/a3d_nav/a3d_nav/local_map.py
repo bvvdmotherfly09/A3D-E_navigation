@@ -35,15 +35,26 @@ class MapStats:
 
 class LocalMap:
     def __init__(self, res: float = 0.20, half_extent: float = 60.0,
-                 radius: float = 15.0, window: float = 10.0) -> None:
+                 radius: float = 15.0, window: float = 10.0,
+                 window_mode: str = 'distance', window_dist: float = 10.0,
+                 window_ticks: int = 400) -> None:
         self.res = float(res)
         self.half = float(half_extent)
         self.radius = float(radius)
         self.window = float(window)
+        # The retention window is distance/ticks based by default: a time
+        # window empties the map while the robot is stationary (the old scans
+        # age out even though no new ground has been covered).
+        self.window_mode = str(window_mode).lower()
+        self.window_dist = float(window_dist)
+        self.window_ticks = int(window_ticks)
+        self.travel = 0.0
         self.n = int(2.0 * self.half / self.res) + 1
         self.sum_z = np.zeros((self.n, self.n), dtype=np.float64)
         self.cnt = np.zeros((self.n, self.n), dtype=np.int32)
         self.last_stamp = np.zeros((self.n, self.n), dtype=np.float64)
+        self.last_travel = np.zeros((self.n, self.n), dtype=np.float64)
+        self.last_tick = np.zeros((self.n, self.n), dtype=np.int64)
         self.pose = np.zeros(4)            # x, y, z, yaw in map frame
         self.last_odom = None
         self.stats = MapStats()
@@ -88,6 +99,7 @@ class LocalMap:
             if np.linalg.norm(d) < 1.0:
                 self.pose[0] += d[0]
                 self.pose[1] += d[1]
+                self.travel += float(np.hypot(d[0], d[1]))
         self.last_odom = odom_xy
         self.pose[3] = float(imu_yaw)
         return self.pose.copy()
@@ -207,6 +219,8 @@ class LocalMap:
         self.sum_z[iy, ix] = qz[near]
         self.cnt[iy, ix] = 1
         self.last_stamp[iy, ix] = stamp
+        self.last_travel[iy, ix] = self.travel
+        self.last_tick[iy, ix] = self.frames
         self.frames += 1
         self.stats.cells = int((self.cnt > 0).sum())
 
@@ -218,7 +232,13 @@ class LocalMap:
         wx = xs_g * self.res - self.half
         wy = ys_g * self.res - self.half
         far = (wx - self.pose[0]) ** 2 + (wy - self.pose[1]) ** 2 > self.radius ** 2
-        if now is not None and self.window > 0:
+        if self.window_mode == 'distance':
+            # retention follows travelled distance: a stationary robot keeps
+            # its map, while memory still stays bounded with distance.
+            far |= (self.travel - self.last_travel[ys_g, xs_g]) > self.window_dist
+        elif self.window_mode == 'ticks':
+            far |= (self.frames - self.last_tick[ys_g, xs_g]) > self.window_ticks
+        elif now is not None and self.window > 0:
             far |= (now - self.last_stamp[ys_g, xs_g]) > self.window
         if np.any(far):
             self.sum_z[ys_g[far], xs_g[far]] = 0.0
@@ -259,7 +279,10 @@ class LocalMap:
         self.sum_z.fill(0.0)
         self.cnt.fill(0)
         self.last_stamp.fill(0.0)
+        self.last_travel.fill(0.0)
+        self.last_tick.fill(0)
         self.pose[:] = 0.0
         self.last_odom = None
+        self.travel = 0.0
         self.frames = 0
         self.stats = MapStats()

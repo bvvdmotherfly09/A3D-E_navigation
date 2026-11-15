@@ -61,6 +61,20 @@ class EscapeParams:
     max_escape_time: float = 120.0
     replan_interval: float = 5.0
     fail_max: int = 3
+    # Random rear-side virtual point (world x, y), sampled from the 15 m SSLAM.
+    # The robot drives to the point, then resumes the original goal; it does not
+    # keep escaping until the goal sector happens to be free.
+    rear_point: bool = True
+    vp_dist_min: float = 2.5
+    vp_dist_max: float = 12.0
+    vp_angle_lo: float = 100.0    # body-frame rear-left lobe  [lo, hi]
+    vp_angle_hi: float = 170.0
+    vp_angle_lo2: float = 190.0   # body-frame rear-right lobe [lo2, hi2]
+    vp_angle_hi2: float = 260.0
+    # lateral offset from the body axis: keeps the sample in the two rear
+    # SIDES instead of the rear corridor (which just walks the robot back/forth)
+    vp_lateral_min: float = 3.0
+    vp_arrive: float = 0.8
     w_h: float = 1.0
     w_goal: float = 2.0
     # Rear-hemisphere bias.  The escape must back out of the concave first;
@@ -99,6 +113,8 @@ class A3DEscape:
         self.mode = 'NAVIGATE'
         self.reason = ''
         self.virtual_sector = -1
+        self.virtual_point = None      # (x, y) world frame, rear-side escape point
+        self._last_pose = None
         self.real_goal_sector = -1
         self.escape_start = None
         self.escape_start_dist = None
@@ -258,6 +274,7 @@ class A3DEscape:
     def _enter_escape(self, result: A3DResult, now: float, reason: str,
                      dist: float = float('nan')) -> None:
         self.real_goal_sector = int(result.i_goal)
+        self.virtual_point = None
         if self.last_escape_sector is not None:
             self.fail_counts[self.last_escape_sector] += 1
         allowed = np.asarray(result.candidates, dtype=bool) & (result.h >= self.p.h_min)
@@ -314,6 +331,39 @@ class A3DEscape:
         result.force = (att * allowed) @ unit
         result.i_goal = lv
 
+    # ------------------------------------------------------- virtual point API
+    def set_virtual_point(self, point, result: A3DResult | None = None,
+                          pose: np.ndarray | None = None) -> None:
+        """Set a world-frame escape point; recompute its sector each tick."""
+        self.virtual_point = (float(point[0]), float(point[1]))
+        self.mode = 'ESCAPE'
+        if result is not None:
+            self.apply_point(result, pose)
+
+    def apply_point(self, result: A3DResult,
+                    pose: np.ndarray | None = None) -> None:
+        """Aim the A3D steering weights at the current virtual point."""
+        if self.virtual_point is None:
+            return
+        pose = self._last_pose if pose is None else pose
+        if pose is None:
+            return
+        vx, vy = self.virtual_point
+        bearing = wrap_angle(math.atan2(vy - pose[1], vx - pose[0]) - pose[3])
+        sector = int(round(bearing / (2.0 * math.pi / self.n))) % self.n
+        self.virtual_sector = sector
+        allowed = np.asarray(result.candidates, dtype=bool) & (result.h >= self.p.h_min)
+        if not np.any(allowed):
+            allowed = result.h >= self.p.h_min
+        if np.any(allowed):
+            self._apply_virtual(result, allowed)
+
+    def point_distance(self, pose: np.ndarray) -> float:
+        if self.virtual_point is None:
+            return float('inf')
+        return math.hypot(pose[0] - self.virtual_point[0],
+                          pose[1] - self.virtual_point[1])
+
     def _exit_escape(self, result: A3DResult, dist: float, now: float):
         # real goal sector +/-2 must be free, sustained t2; or distance record
         idx = self._idx_window(self.n, self.real_goal_sector, 2)
@@ -338,6 +388,7 @@ class A3DEscape:
             self.exit_since = None
             self.last_escape_sector = self.virtual_sector
             self.virtual_sector = -1
+            self.virtual_point = None
             return True
         return False
 
@@ -349,6 +400,7 @@ class A3DEscape:
             self.debug = self._make_debug(result, dist)
             return result
         self._now_for_debug = float(now)
+        self._last_pose = np.asarray(pose, dtype=float).copy()
         if self.first_update is None:
             self.first_update = now
         prev_best = self.best_dist
@@ -375,6 +427,24 @@ class A3DEscape:
                 self.debug = self._make_debug(result, dist)
                 return result
             self.real_goal_sector = int(result.i_goal) if self.real_goal_sector < 0 else self.real_goal_sector
+            if self.virtual_point is not None:
+                # Point-based escape: drive to the sampled rear-side point,
+                # then hand control back to the original goal.  The goal-free
+                # exit is intentionally skipped while the point is active.
+                if self.point_distance(self._last_pose) <= self.p.vp_arrive:
+                    self.mode = 'NAVIGATE'
+                    self.virtual_point = None
+                    self.virtual_sector = -1
+                    self._event('virtual goal reached; resume original goal')
+                    self.d1_since = None
+                    self.d4_since = None
+                    self.exit_since = None
+                    self.last_escape_sector = None
+                    self.debug = self._make_debug(result, dist)
+                    return result
+                self.apply_point(result)
+                self.debug = self._make_debug(result, dist)
+                return result
             if self._exit_escape(result, dist, now):
                 self.debug = self._make_debug(result, dist)
                 return result

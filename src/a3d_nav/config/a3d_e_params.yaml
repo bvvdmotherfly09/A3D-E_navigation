@@ -38,6 +38,19 @@ a3d_e_node:
     replan_interval: 5.0
     fail_max: 3
 
+    # Random rear-side virtual point, sampled from the 15 m SSLAM.  Body-frame
+    # lobes: rear-left 110-170 deg, rear-right 190-250 deg; reach it, then
+    # resume the original goal.
+    rear_point: true
+    vp_dist_min: 2.5
+    vp_dist_max: 12.0
+    vp_angle_lo: 100.0
+    vp_angle_hi: 170.0
+    vp_angle_lo2: 190.0
+    vp_angle_hi2: 260.0
+    vp_lateral_min: 3.0
+    vp_arrive: 0.8
+
     # energy weights, E = -(w_h*h + w_goal*cos + w_rear*(-cos) + w_fail*c + w_stab*m)
     # w_rear rewards the rear hemisphere (backing out of the concave); it is
     # subtracted from the goal-alignment term, so w_rear > w_goal is intentional.
