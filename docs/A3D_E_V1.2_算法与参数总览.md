@@ -253,7 +253,18 @@ A3D 在凹口 x≈11.5 m 震荡、看门狗 FAILED；A3D-E 从右侧绕过脊线
 点链才能绕过并到达。数据与图：`thesis/ablation/data/selector_trap/`、
 `thesis/ablation/figures/selector_trap/`。
 
-### 7.4 E2 三类陷阱：A3D vs A3D-E V1.2
+### 7.4 E2 四组消融（a3d_trap，当前代码）
+
+| 组 | 路径 | 终点 | 状态 |
+| --- | ---: | ---: | --- |
+| ① A3D | 3.7 m | 18.40 m | FAILED |
+| ② + greedy 扇区 | 34.7 m | 35.85 m | STALLED |
+| ③ + random 扇区 | 29.6 m | 20.81 m | 未到达 |
+| **④ A3D-E** | **59.9 m** | **0.38 m** | **ARRIVED** |
+
+四组中只有 A3D-E 到达；详见 `thesis/ablation/data/selector_trap_v2/README.md`。
+
+### 7.5 E2 三类陷阱：A3D vs A3D-E V1.2
 
 | 场景 | A3D | A3D-E V1.2 |
 | --- | --- | --- |
@@ -265,7 +276,7 @@ A3D 在凹口 x≈11.5 m 震荡、看门狗 FAILED；A3D-E 从右侧绕过脊线
 需给 D4 增加“best_dist 无改善”的进展门控后重跑。详见
 `thesis/ablation/data/e2/README.md` 与 `figures/e2/`。
 
-### 7.5 其他已归档数据
+### 7.6 其他已归档数据
 
 | 数据 | 说明 |
 | --- | --- |

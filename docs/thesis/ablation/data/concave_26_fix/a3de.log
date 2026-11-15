@@ -994,3 +994,395 @@
 [a3d_e_node-6] [INFO] [1794749668.288041144] [a3d_e_node]: #17200 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=52.0ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
 [a3d_e_node-6] [INFO] [1794749669.500052638] [a3d_e_node]: #17220 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=49.5ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
 [a3d_e_node-6] [INFO] [1794749670.595780677] [a3d_e_node]: #17240 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=38.6ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749671.795807946] [a3d_e_node]: #17260 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=41.6ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749672.799182797] [a3d_e_node]: #17280 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=40.0ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749673.799760387] [a3d_e_node]: #17300 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=34.9ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749674.805679181] [a3d_e_node]: #17320 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=37.9ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749675.816443974] [a3d_e_node]: #17340 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=44.8ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749676.922399133] [a3d_e_node]: #17360 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=60.6ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749677.921406268] [a3d_e_node]: #17380 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=35.2ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749678.951647152] [a3d_e_node]: #17400 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=37.1ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749679.968583666] [a3d_e_node]: #17420 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=40.7ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749680.979719850] [a3d_e_node]: #17440 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=45.2ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[a3d_e_node-6] [INFO] [1794749681.984144079] [a3d_e_node]: #17460 h[min=0.31 max=0.65 mean=0.46] theta=+0.0deg vR=0.58 cells=93/120 proc=37.7ms dist=0.4 state=ARRIVED best=0 map=14738 icp=nan
+[WARNING] [launch]: user interrupted with ctrl-c (SIGINT)
+Exception in callback AsyncSafeSignalManager.__handle_signal()
+handle: <Handle AsyncSafeSignalManager.__handle_signal()>
+Traceback (most recent call last):
+  File "/usr/lib/python3.14/asyncio/events.py", line 94, in _run
+    self._context.run(self._callback, *self._args)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/utilities/signal_management.py", line 226, in __handle_signal
+    self.__handlers[signum](signum)
+    ~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/launch_service.py", line 205, in _on_sigint
+    self.__logger.warning(base_msg)
+    ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1532, in warning
+    self._log(WARNING, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 543, in emit
+    self.reopenIfNeeded()
+    ~~~~~~~~~~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 533, in reopenIfNeeded
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[livox_clean-4] [INFO] [1794749682.979694112] [rclcpp]: signal_handler(signum=2)
+[lower_bridge-8] Exception ignored while calling deallocator <function Future.__del__ at 0x75b846cd9d20>:
+[lower_bridge-8] Traceback (most recent call last):
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 62, in __del__
+[lower_bridge-8]     def __del__(self) -> None:
+[lower_bridge-8] KeyboardInterrupt: 
+[lower_bridge-8] [ERROR] [1794749683.012507299] [lower_bridge]: send failed: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[lower_bridge-8] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[parameter_bridge-3] [INFO] [1794749682.984584142] [rclcpp]: signal_handler(signum=2)
+[robot_state_publisher-2] [INFO] [1794749682.984467159] [rclcpp]: signal_handler(signum=2)
+[a3d_e_node-6] Traceback (most recent call last):
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node", line 6, in <module>
+[a3d_e_node-6]     main()
+[a3d_e_node-6]     ~~~~^^
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_e_node.py", line 273, in main
+[a3d_e_node-6]     spin(node)
+[a3d_e_node-6]     ~~~~^^^^^^
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[a3d_e_node-6]     executor.spin_once()
+[a3d_e_node-6]     ~~~~~~~~~~~~~~~~~~^^
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[a3d_e_node-6]     self._spin_once_impl(timeout_sec)
+[a3d_e_node-6]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1022, in _spin_once_impl
+[a3d_e_node-6]     handler()
+[a3d_e_node-6]     ~~~~~~~^^
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 334, in __call__
+[a3d_e_node-6]     self._execute_coroutine_step(self._handler)
+[a3d_e_node-6]     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 351, in _execute_coroutine_step
+[a3d_e_node-6]     result = coro.send(None)
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 683, in handler
+[a3d_e_node-6]     await call_coroutine()
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 535, in _execute
+[a3d_e_node-6]     await await_or_execute(tmr.callback)
+[a3d_e_node-6]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 139, in await_or_execute
+[a3d_e_node-6]     return callback(*args)
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 426, in _control_step
+[a3d_e_node-6]     result = self.evaluate_planning(pts_eval, bearing)
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_e_node.py", line 201, in evaluate_planning
+[a3d_e_node-6]     result = super().evaluate_planning(points, bearing)
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 513, in evaluate_planning
+[a3d_e_node-6]     return evaluate(points, self.params, bearing,
+[a3d_e_node-6]                     collect_debug=bool(self.debug_dir))
+[a3d_e_node-6]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_core.py", line 425, in evaluate
+[a3d_e_node-6]     mad = np.median(np.abs(resid - np.median(resid))) + 1e-6
+[a3d_e_node-6]           ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[a3d_e_node-6] KeyboardInterrupt
+[INFO] [livox_clean-4]: process has finished cleanly [pid 36]
+Task exception was never retrieved
+future: <Task finished name='Task-6' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 596, in __execute_process
+    self.__logger.info('process has finished cleanly [pid {}]'.format(pid))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[ERROR] [parameter_bridge-3]: process has died [pid 35, exit code -11, cmd '/opt/ros/lyrical/lib/ros_gz_bridge/parameter_bridge --ros-args --params-file /tmp/launch_params_57isjmey'].
+Task exception was never retrieved
+future: <Task finished name='Task-5' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 598, in __execute_process
+    self.__logger.error("process has died [pid {}, exit code {}, cmd '{}'].".format(
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        pid, returncode, ' '.join(filter(lambda part: part.strip(), cmd))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ))
+    ^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1549, in error
+    self._log(ERROR, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 34]
+Task exception was never retrieved
+future: <Task finished name='Task-4' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 596, in __execute_process
+    self.__logger.info('process has finished cleanly [pid {}]'.format(pid))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[lower_bridge-8] Traceback (most recent call last):
+[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge", line 6, in <module>
+[lower_bridge-8]     main()
+[lower_bridge-8]     ~~~~^^
+[lower_bridge-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 425, in main
+[lower_bridge-8]     rclpy.spin(node)
+[lower_bridge-8]     ~~~~~~~~~~^^^^^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[lower_bridge-8]     executor.spin_once()
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[lower_bridge-8]     self._spin_once_impl(timeout_sec)
+[lower_bridge-8]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[lower_bridge-8]     handler, entity, node = self.wait_for_ready_callbacks(
+[lower_bridge-8]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[lower_bridge-8]         timeout_sec, None, wait_condition)
+[lower_bridge-8]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[lower_bridge-8]     return next(self._cb_iter)
+[lower_bridge-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 861, in _wait_for_ready_callbacks
+[lower_bridge-8]     wait_set = _rclpy.WaitSet(
+[lower_bridge-8]         entity_count.num_subscriptions,
+[lower_bridge-8]     ...<4 lines>...
+[lower_bridge-8]         entity_count.num_events,
+[lower_bridge-8]         self._context.handle)
+[lower_bridge-8] rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:110
+[INFO] [gz-1]: process has finished cleanly [pid 33]
+Task exception was never retrieved
+future: <Task finished name='Task-3' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 596, in __execute_process
+    self.__logger.info('process has finished cleanly [pid {}]'.format(pid))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[ERROR] [a3d_e_node-6]: process has died [pid 38, exit code -2, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node --ros-args -r __node:=a3d_e_node --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_params.yaml --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_e_params.yaml --params-file /tmp/launch_params_nzjw2mza'].
+Task exception was never retrieved
+future: <Task finished name='Task-9' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 598, in __execute_process
+    self.__logger.error("process has died [pid {}, exit code {}, cmd '{}'].".format(
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        pid, returncode, ' '.join(filter(lambda part: part.strip(), cmd))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ))
+    ^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1549, in error
+    self._log(ERROR, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[INFO] [lower_emulator-7]: process has finished cleanly [pid 39]
+Task exception was never retrieved
+future: <Task finished name='Task-10' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 596, in __execute_process
+    self.__logger.info('process has finished cleanly [pid {}]'.format(pid))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[INFO] [odom_tf.py-5]: process has finished cleanly [pid 37]
+Task exception was never retrieved
+future: <Task finished name='Task-7' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 596, in __execute_process
+    self.__logger.info('process has finished cleanly [pid {}]'.format(pid))
+    ~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1520, in info
+    self._log(INFO, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
+[ERROR] [lower_bridge-8]: process has died [pid 40, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge --ros-args -r __node:=lower_bridge --params-file /tmp/launch_params_x0edzplt'].
+Task exception was never retrieved
+future: <Task finished name='Task-11' coro=<ExecuteLocal.__execute_process() done, defined at /opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py:546> exception=FileNotFoundError(2, 'No such file or directory')>
+Traceback (most recent call last):
+  File "/opt/ros/lyrical/lib/python3.14/site-packages/launch/actions/execute_local.py", line 598, in __execute_process
+    self.__logger.error("process has died [pid {}, exit code {}, cmd '{}'].".format(
+    ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+        pid, returncode, ' '.join(filter(lambda part: part.strip(), cmd))
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    ))
+    ^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1549, in error
+    self._log(ERROR, msg, args, **kwargs)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1665, in _log
+    self.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1681, in handle
+    self.callHandlers(record)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1737, in callHandlers
+    hdlr.handle(record)
+    ~~~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1027, in handle
+    self.emit(record)
+    ~~~~~~~~~^^^^^^^^
+  File "/usr/lib/python3.14/logging/handlers.py", line 544, in emit
+    logging.FileHandler.emit(self, record)
+    ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1263, in emit
+    self.stream = self._open()
+                  ~~~~~~~~~~^^
+  File "/usr/lib/python3.14/logging/__init__.py", line 1248, in _open
+    return open_func(self.baseFilename, self.mode,
+                     encoding=self.encoding, errors=self.errors)
+FileNotFoundError: [Errno 2] No such file or directory: '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-21-19-43-270952-gungnir-20/launch.log'
