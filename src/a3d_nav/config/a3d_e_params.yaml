@@ -34,7 +34,7 @@ a3d_e_node:
     exit_time: 2.0
     min_escape_time: 3.0
     min_escape_progress: 0.2
-    max_escape_time: 120.0
+    max_escape_time: 240.0
     replan_interval: 5.0
     fail_max: 3
 
@@ -50,6 +50,11 @@ a3d_e_node:
     vp_angle_hi2: 260.0
     vp_lateral_min: 3.0
     vp_arrive: 0.8
+    # side waypoint chain: keep chaining on the same side of the GA line until
+    # the phase of the current point around the goal has moved by this much
+    phase_stop_deg: 10.0
+    chain_step_deg: 2.0
+    chain_max_points: 10
 
     # energy weights, E = -(w_h*h + w_goal*cos + w_rear*(-cos) + w_fail*c + w_stab*m)
     # w_rear rewards the rear hemisphere (backing out of the concave); it is

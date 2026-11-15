@@ -81,6 +81,9 @@ class A3DENode(A3DNode):
             vp_angle_hi2=f('vp_angle_hi2', 260.0),
             vp_lateral_min=f('vp_lateral_min', 3.0),
             vp_arrive=f('vp_arrive', 0.8),
+            phase_stop_deg=f('phase_stop_deg', 2.0),
+            chain_step_deg=f('chain_step_deg', 0.5),
+            chain_max_points=i('chain_max_points', 10),
             sa_iterations=i('sa_iterations', 40), sa_gamma=f('sa_gamma', 0.90),
             sa_p0=f('sa_p0', 0.80), sa_seed=i('sa_seed', 7))
 
