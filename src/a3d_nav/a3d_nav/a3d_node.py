@@ -125,6 +125,7 @@ class A3DNode(Node):
             sigmoid_center_frac=float(self.declare_parameter('sigmoid_center_frac', 0.06).value),
             flatness_threshold=float(
                 self.declare_parameter('flatness_threshold', 0.93).value),
+            goal_envelope=self.goal_envelope,
             min_path_cells=int(self.declare_parameter('min_path_cells', 2).value),
             require_near_cell=bool(
                 self.declare_parameter('require_near_cell', True).value),

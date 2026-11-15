@@ -166,7 +166,8 @@ class A3DENode(A3DNode):
                 idx = np.where(m)[0]
             if idx.size == 0:
                 m = ((r >= max(1.5, p.vp_dist_min - 1.0))
-                     & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0))
+                     & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0)
+                     & (np.abs(np.abs(beta) - 180.0) >= 20.0))
                 idx = np.where(m)[0]
             if idx.size == 0:
                 return None

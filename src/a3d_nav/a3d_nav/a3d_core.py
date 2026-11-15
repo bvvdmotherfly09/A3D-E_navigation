@@ -58,6 +58,9 @@ class A3DParams:
     # every observed cell has flatness=cos(pitch)*cos(roll) >= threshold.
     # pitches/rolls are absolute gravity-frame slopes (the cloud is levelled).
     flatness_threshold: float = 0.92
+    # Hard goal-direction envelope [rad]: candidate paths farther than this
+    # from the goal bearing are not selectable (prevents 180/-60 deg free paths).
+    goal_envelope: float = 0.0
     min_path_cells: int = 2
     require_near_cell: bool = False
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
@@ -485,6 +488,13 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     # heading-alignment factor so the selected candidate actually reduces the
     # goal bearing (opposite paths get zero).
     alignment = np.maximum(0.0, np.cos(angles - goal_bearing))
+    if params.goal_envelope > 0.0:
+        # Hard goal-direction envelope: do not let a free rear/side path
+        # (e.g. 180 deg or -60 deg) win just because its cos^2 is large.
+        raw = np.asarray(angles, dtype=float) - float(goal_bearing)
+        env = np.abs((raw + np.pi) % (2.0 * np.pi) - np.pi)
+        candidates &= env <= params.goal_envelope
+
     attraction = lam * h ** 2 * alignment ** 2
     if np.any(candidates):
         masked = np.where(candidates, attraction, -np.inf)
