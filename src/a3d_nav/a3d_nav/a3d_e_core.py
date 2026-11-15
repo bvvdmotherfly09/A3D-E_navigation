@@ -364,6 +364,18 @@ class A3DEscape:
             return 0.0
         return abs(wrap_angle(self.phase_of(pose) - self.escape_phase0))
 
+    def current_goal_sector(self, result: A3DResult) -> int:
+        """Goal sector in the CURRENT body frame (the stored index goes stale
+        once the robot turns while escaping)."""
+        ang = wrap_angle(float(result.goal_bearing))
+        return int(round(ang / (2.0 * math.pi / self.n))) % self.n
+
+    def goal_sector_free(self, result: A3DResult) -> bool:
+        """True when the current real-goal sector +/-1 is locally free."""
+        i = self.current_goal_sector(result)
+        idx = self._idx_window(self.n, i, 1)
+        return bool(np.all(result.h[idx] > self.p.h_free))
+
     def set_virtual_point(self, point, result: A3DResult | None = None,
                           pose: np.ndarray | None = None) -> None:
         """Set a world-frame escape point; recompute its sector each tick."""
@@ -397,9 +409,8 @@ class A3DEscape:
                           pose[1] - self.virtual_point[1])
 
     def _exit_escape(self, result: A3DResult, dist: float, now: float):
-        # real goal sector +/-2 must be free, sustained t2; or distance record
-        idx = self._idx_window(self.n, self.real_goal_sector, 2)
-        free = bool(np.all(result.h[idx] > self.p.h_free))
+        # real goal sector +/-1 must be free, sustained t2; or distance record
+        free = self.goal_sector_free(result)
         if free:
             if self.exit_since is None:
                 self.exit_since = now
@@ -465,13 +476,16 @@ class A3DEscape:
                 # exit is intentionally skipped while the point is active.
                 if self.point_distance(self._last_pose) <= self.p.vp_arrive:
                     dphi = math.degrees(self.phase_progress(self._last_pose))
-                    if (dphi >= self.p.phase_stop_deg
+                    goal_free = self.goal_sector_free(result)
+                    phase_ok = dphi >= self.p.phase_stop_deg
+                    if ((phase_ok and goal_free)
                             or self.chain_count >= self.p.chain_max_points):
                         self.mode = 'NAVIGATE'
                         self.virtual_point = None
                         self.virtual_sector = -1
-                        self._event(f'chain phase {dphi:.1f} deg >= '
-                                    f'{self.p.phase_stop_deg} deg; resume original goal')
+                        self._event(f'chain phase {dphi:.1f} deg (>= '
+                                    f'{self.p.phase_stop_deg}) and goal sector '
+                                    f'free; resume original goal')
                         self.d1_since = None
                         self.d4_since = None
                         self.exit_since = None
@@ -484,8 +498,9 @@ class A3DEscape:
                     # same side and let the node sample the next point.
                     self.virtual_point = None
                     self.chain_count += 1
-                    self._event(f'chain point reached (phase {dphi:.1f} < '
-                                f'{self.p.phase_stop_deg} deg); next same-side point')
+                    why = ('goal sector still blocked' if phase_ok
+                           else f'phase {dphi:.1f} < {self.p.phase_stop_deg}')
+                    self._event(f'chain point reached ({why}); next same-side point')
                     self.debug = self._make_debug(result, dist)
                     return result
                 self.apply_point(result)

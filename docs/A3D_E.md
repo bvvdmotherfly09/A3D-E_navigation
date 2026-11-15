@@ -122,9 +122,14 @@ ros2 launch a3d_nav a3d_e_demo.launch.py ... escape_selector:=sa
   到 13.2° 后恢复，仍在 x≈11.4 m 再触发 D4；**`concave_26_chain30`（30°）
   链 8 个右侧点到相位 30.9°，随后绕过脊线右端，0.353 m 到达（ARRIVED）**。
   结论：阈值要与障碍角宽度匹配；本场景 30° 有效。距离窗口（10 m）使 map
-  在失败/绕行时仍有 ~10k–15k cells，不再被时间窗清空；见
-  `thesis/ablation/data/concave_26_point/`、`concave_26_chain/`、
-  `concave_26_chain10/`、`concave_26_chain30/`。
+  在失败/绕行时仍有 ~10k–15k cells，不再被时间窗清空。
+- **侧向选择 + 切向 + 目标扇区自由（2026-11-15 最终）**：
+  `concave_26_side` 先比较 GA 两侧 4–12 m 可通行点数选外侧，再用切向评分
+  取点；退出需相位 ≥30° **且当前**目标扇区 ±1 的 h > h_free。结果 2 个链点
+  到 **56.8°** 后恢复目标，**0.361 m 到达（ARRIVED）**，路径 57.5 m。
+  仅加“目标扇区自由”而无侧向选择会在脊线近角 ABORT（`concave_26_goalexit`）。
+  见 `thesis/ablation/data/concave_26_point/`、`concave_26_chain*/`、
+  `concave_26_side/`。
 - **尚未完成**：真正“从一旁绕过”。下一步需在 SSLAM 边界/外侧方向采样点，
   或改成“侧面 waypoint 链”，而不是每次回到原目标；
 - 简化：

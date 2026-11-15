@@ -135,6 +135,13 @@ class A3DENode(A3DNode):
         else:
             score = np.zeros_like(r)
         if self.escape.chain_side == 0:
+            # Side selection: compare the traversable extent on each side of
+            # the GA line (4-12 m band) and start the chain on the more open
+            # side, so the chain does not begin at a ridge corner.
+            band = (r >= 4.0) & (r <= p.vp_dist_max)
+            pos = int(np.count_nonzero((cross > 0.0) & band))
+            neg = int(np.count_nonzero((cross < 0.0) & band))
+            side = 1 if pos >= neg else -1
             # first point: body rear-side lobes, away from the rear corridor
             beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
             in_lobe = (((beta >= p.vp_angle_lo) & (beta <= p.vp_angle_hi)) |
@@ -143,22 +150,25 @@ class A3DENode(A3DNode):
             by = -np.sin(yaw) * dx + np.cos(yaw) * dy
             bx = np.cos(yaw) * dx + np.sin(yaw) * dy
             m = ((r >= p.vp_dist_min) & (r <= p.vp_dist_max) & in_lobe
-                 & (bx <= 1.0))
+                 & (bx <= 1.0) & (np.sign(cross) == side))
             idx = np.where(m)[0]
+            if idx.size == 0:
+                m = ((r >= max(1.5, p.vp_dist_min - 1.0))
+                     & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0)
+                     & (np.sign(cross) == side))
+                idx = np.where(m)[0]
             if idx.size == 0:
                 m = ((r >= max(1.5, p.vp_dist_min - 1.0))
                      & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0))
                 idx = np.where(m)[0]
             if idx.size == 0:
                 return None
+            self.escape.chain_side = side
             # First point: random among the most tangential quartile, so the
             # chain starts on the arc around G rather than radially.
             order = idx[np.argsort(-score[idx])]
             j = int(order[int(self.escape.rng.integers(
                 max(1, min(len(order), max(1, len(order) // 4)))) )])
-            self.escape.chain_side = 1 if cross[j] >= 0.0 else -1
-            if abs(cross[j]) < 1e-6:
-                self.escape.chain_side = 1
             return float(pts[j, 0]), float(pts[j, 1])
         # chain: same side of the GA line, slightly larger phase
         cur = self.escape.phase_progress(self.pose)

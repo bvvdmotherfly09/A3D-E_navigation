@@ -68,6 +68,8 @@ def test_virtual_point_arrival_with_phase_shift_resumes_goal():
                                     d1_time=0.05, vp_arrive=0.8,
                                     phase_stop_deg=2.0))
     esc.goal = (0.0, 0.0)
+    res.h[0:3] = 1.0
+    res.h[-2:] = 1.0
     a = np.array([10.0, 0.0, 0.0, 0.0])
     esc.update(res, a, 10.0, 0.0)
     esc.update(res, a, 10.0, 0.2)
@@ -156,6 +158,8 @@ def test_phase_chain_requires_phase_shift_around_goal():
                                     d1_time=0.05, phase_stop_deg=2.0,
                                     vp_arrive=0.8))
     esc.goal = (26.0, 0.0)
+    res.h[0:3] = 1.0
+    res.h[-2:] = 1.0
     pose = np.array([11.0, 0.0, 0.0, 0.0])       # A: phase = pi around G
     esc.update(res, pose, 15.0, 0.0)
     esc.update(res, pose, 15.0, 0.2)
