@@ -4,6 +4,12 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 包含 **Livox Mid-360 激光雷达 + 雷达内置 IMU + GNSS** 三类虚拟传感器，以及
 160 m × 160 m 的起伏地形。
 
+> **V1.2（2026-11-15）**：真值里程计 `/odom_true`、实车稳定域 **仰 20°/俯 12°/滚转 ±10°**、
+> SSLAM **距离窗口 10 m**、A3D-E **侧面 waypoint 链 + 相位终止 30° + 切向取点 + 侧向选择 +
+> 目标扇区自由退出**。concave_26 中 A3D 在凹口 FAILED，A3D-E **2 个链点 / 56.8° / 57.5 m /
+> 0.361 m ARRIVED**。完整算法与参数见
+> **[docs/A3D_E_V1.2_算法与参数总览.md](docs/A3D_E_V1.2_算法与参数总览.md)**。
+
 ![terrain](docs/terrain_preview.png)
 
 ---
