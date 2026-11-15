@@ -57,8 +57,8 @@ class EscapeParams:
     d1_frames: int = 60
     d2_window_frames: int = 200
     d3_window_frames: int = 200
-    progress_radius: float = 3.0
-    progress_frames: int = 500
+    progress_radius: float = 2.0
+    progress_frames: int = 300
     detect_grace_frames: int = 1200
     # D4 must also see the force collapse: on rough ground h_forward can dip
     # transiently while the robot is still making progress.  A3D-E must not

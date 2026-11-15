@@ -117,7 +117,7 @@ NAVIGATE --dG≤R_arr--> ARRIVED
 | D1 合力塌缩 | `v_R < 0.05` 持续 3 s |
 | D2 位置停滞 | 10 s 位移 <0.5 m（默认关闭） |
 | D3 航向振荡 | 10 s 内相邻 `θ_R` 翻转 >90° ≥3 次，**且 15 s 内 `best_dist` 未刷新** |
-| **进度门控（D4）** | 以当前位姿为判定坐标点；每控制帧检查距它是否 ≥ `progress_radius=3 m`，达到即重置判定点；连续 `progress_frames=500` 帧（20 Hz = 25 s）都不到 3 m → 判定真正停滞，允许 ESCAPE |
+| **进度门控（D4）** | 以当前位姿为判定坐标点；每控制帧检查距它是否 ≥ `progress_radius=2 m`，达到即重置判定点；连续 `progress_frames=300` 帧（20 Hz = 15 s）都不到 2 m → 判定真正停滞，允许 ESCAPE |
 | 宽限 | `detect_grace_frames=1200` 帧（20 Hz = 60 s，替代原来的 60 s 时间宽限） |
 
 > 门控已改为**控制帧/里程计**而不是时间：D1 用 `d1_frames=60`（连续 60 帧
@@ -146,7 +146,7 @@ NAVIGATE --dG≤R_arr--> ARRIVED
 | D1 | `d1_v_ratio` / `d1_frames` | 0.05 / **60 帧** |
 | D2 | `d2_window_frames` | 200 帧（默认关闭） |
 | D3 | `d3_window_frames` / `d3_angle_deg` / `d3_count` / 停滞 | 200 帧 / 90° / 3 / **进度门控** |
-| **进度门控** | `progress_radius` / `progress_frames` | **3.0 m / 500 帧** |
+| **进度门控** | `progress_radius` / `progress_frames` | **2.0 m / 300 帧** |
 | 宽限 | `detect_grace_frames` | **1200 帧** |
 | D4 诊断 | `d4_forward_h` / `d4_v_ratio` | 0.15 / 0.50（仅诊断） |
 | 候选/退出 | `h_min` / `h_free` / `exit_time` / `min_escape_time` / `min_escape_progress` | 0.20 / 0.30 / 2 s / 3 s / 0.2 m |
