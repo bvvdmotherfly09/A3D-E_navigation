@@ -49,6 +49,12 @@ class EscapeParams:
     # D4 must not fire while best_dist is still improving (S-curves, corridor
     # turns).  Only a genuinely stalled robot may declare forward collapse.
     d4_stall_time: float = 30.0
+    # D4 now needs the forward free-space collapse (h_fwd, v_R) AND the
+    # frame/odometry progress gate.  The h/v must hold for d4_frames.
+    d4_frames: int = 40
+    # short post-ESCAPE grace: let A3D resume the original goal before the
+    # detectors may fire again (frames @20 Hz).
+    post_escape_frames: int = 100
     # Control-frame progress window (odometry checkpoint).  A checkpoint is
     # placed at the current pose; the robot must get progress_radius away from
     # it within progress_frames control frames.  If it never does, the robot is
@@ -147,6 +153,8 @@ class A3DEscape:
         self.exit_since = None
         self.d1_since = None
         self.d1_count = 0
+        self.d4_count = 0
+        self._grace_until = -1
         self.d4_since = None
         self._frame = 0
         self._cp = None
@@ -247,11 +255,24 @@ class A3DEscape:
     # ------------------------------------------------------------- detectors
     def _detectors(self, result: A3DResult, pose: np.ndarray, dist: float,
                    now: float):
-        # Progress checkpoint gate (control frames + odometry): no 3 m progress
-        # within progress_frames -> genuine deadlock, allow ESCAPE.
-        if self.progress_stalled:
-            return 'D4'
         x, y = float(pose[0]), float(pose[1])
+        if self._frame < self._grace_until:
+            return ''
+        # forward half-plane free space (D4 pre-warning + diagnostics)
+        delta = np.abs(np.array([wrap_angle(a - result.goal_bearing)
+                                 for a in result.angles]))
+        fwd = delta <= math.pi / 2.0
+        h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
+        self.debug.h_forward = h_fwd
+        # D4: forward collapse AND no frame/odometry progress (both required,
+        # otherwise slow-but-healthy goal navigation is misread as a trap).
+        if (self.progress_stalled and h_fwd < self.p.d4_forward_h
+                and result.v_ratio < self.p.d4_v_ratio):
+            self.d4_count += 1
+            if self.d4_count >= self.p.d4_frames:
+                return 'D4'
+        else:
+            self.d4_count = 0
         # D1: force collapse (v_R low), sustained
         if result.v_ratio < self.p.d1_v_ratio:
             self.d1_count += 1
@@ -290,19 +311,32 @@ class A3DEscape:
         if flips >= self.p.d3_count and self.progress_stalled:
             return 'D3'
 
-        # D4: forward half-plane free space collapse (pre-warning)
-        delta = np.abs(np.array([wrap_angle(a - result.goal_bearing)
-                                 for a in result.angles]))
-        fwd = delta <= math.pi / 2.0
-        h_fwd = float(np.mean(result.h[fwd])) if np.any(fwd) else 0.0
-        self.debug.h_forward = h_fwd
-        # h_fwd is kept as a diagnostic only; the escape trigger is the
-        # progress checkpoint above (frames), not a time-based D4.
-        if not (h_fwd < self.p.d4_forward_h and result.v_ratio < self.p.d4_v_ratio):
-            self.d4_since = None
         return ''
 
     # ---------------------------------------------------------------- escape
+    def reset_after_escape(self, now: float) -> None:
+        """Clear all deadlock/progress residue when ESCAPE hands control back.
+
+        Without this, the checkpoint placed during the escape and the D1/D4
+        counters otherwise re-trigger immediately on the (legitimately slow)
+        goal navigation.
+        """
+        if self._last_pose is not None:
+            self._cp = (float(self._last_pose[0]), float(self._last_pose[1]))
+        self._cp_frame = self._frame
+        self.progress_stalled = False
+        self.theta_hist.clear()
+        self.d1_count = 0
+        self.d4_count = 0
+        self.d1_since = None
+        self.d4_since = None
+        self.exit_since = None
+        self.last_escape_sector = None
+        self.chain_side = 0
+        self.chain_count = 0
+        self.last_progress_time = now
+        self._grace_until = self._frame + self.p.post_escape_frames
+
     def _enter_escape(self, result: A3DResult, now: float, reason: str,
                      dist: float = float('nan')) -> None:
         self.real_goal_sector = int(result.i_goal)

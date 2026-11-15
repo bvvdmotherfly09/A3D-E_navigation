@@ -117,7 +117,7 @@ NAVIGATE --dG≤R_arr--> ARRIVED
 | D1 合力塌缩 | `v_R < 0.05` 持续 3 s |
 | D2 位置停滞 | 10 s 位移 <0.5 m（默认关闭） |
 | D3 航向振荡 | 10 s 内相邻 `θ_R` 翻转 >90° ≥3 次，**且 15 s 内 `best_dist` 未刷新** |
-| **进度门控（D4）** | 以当前位姿为判定坐标点；每控制帧检查距它是否 ≥ `progress_radius=2 m`，达到即重置判定点；连续 `progress_frames=300` 帧（20 Hz = 15 s）都不到 2 m → 判定真正停滞，允许 ESCAPE |
+| **D4 = 前向塌缩 + 进度门控** | 需同时满足：①前向半周 `h < 0.15`、`v_R < 0.5` 持续 `d4_frames=40` 帧；②以当前位姿为判定坐标点，连续 `progress_frames=300` 帧（20 Hz = 15 s）都不到 `progress_radius=2 m`。退出 ESCAPE 时 `reset_after_escape()` 复位判定点/θ 历史/D1/D4 计数，并给 `post_escape_frames=100` 帧宽限 |
 | 宽限 | `detect_grace_frames=1200` 帧（20 Hz = 60 s，替代原来的 60 s 时间宽限） |
 
 > 门控已改为**控制帧/里程计**而不是时间：D1 用 `d1_frames=60`（连续 60 帧

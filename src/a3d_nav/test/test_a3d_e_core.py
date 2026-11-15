@@ -84,8 +84,12 @@ def test_virtual_point_arrival_with_phase_shift_resumes_goal():
 def test_progress_gate_fires_without_3m():
     p, res = make_result()
     res.v_ratio = 0.05
+    fwd = np.abs(np.array([math.atan2(math.sin(a), math.cos(a))
+                           for a in res.angles])) <= math.pi / 2
+    res.h[fwd] = 0.0   # D4 also requires the forward free-space collapse
     esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, selector='greedy',
-                                    progress_radius=3.0, progress_frames=3))
+                                    progress_radius=3.0, progress_frames=3,
+                                    d4_frames=2))
     for k in range(5):
         esc.update(res, np.zeros(4), 10.0, 0.1 * k)
     assert esc.mode == 'ESCAPE'
@@ -96,7 +100,8 @@ def test_progress_gate_passes_when_moving_3m():
     p, res = make_result()
     res.v_ratio = 0.5
     esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, selector='greedy',
-                                    progress_radius=3.0, progress_frames=3))
+                                    progress_radius=3.0, progress_frames=3,
+                                    d4_frames=2))
     for k in range(6):
         pose = np.array([3.1 * k, 0.0, 0.0, 0.0])
         esc.update(res, pose, 10.0, 0.1 * k)
