@@ -124,6 +124,16 @@ class A3DENode(A3DNode):
         prog = np.abs(dphi)
         cross = ((goal[0] - anchor[0]) * (pts[:, 1] - anchor[1])
                  - (goal[1] - anchor[1]) * (pts[:, 0] - anchor[0]))
+        # Tangential efficiency around G: |d . t_hat| / |d| (0 = radial,
+        # 1 = pure arc).  Maximising it gives the largest phase change per
+        # metre travelled and avoids radial back-and-forth.
+        rc = math.hypot(x - goal[0], y - goal[1])
+        if rc > 1e-6:
+            rhat = ((x - goal[0]) / rc, (y - goal[1]) / rc)
+            that = (-rhat[1], rhat[0])
+            score = np.abs(dx * that[0] + dy * that[1]) / np.maximum(r, 1e-6)
+        else:
+            score = np.zeros_like(r)
         if self.escape.chain_side == 0:
             # first point: body rear-side lobes, away from the rear corridor
             beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
@@ -141,9 +151,9 @@ class A3DENode(A3DNode):
                 idx = np.where(m)[0]
             if idx.size == 0:
                 return None
-            # Start the chain close to the GA line (small phase step); the
-            # same-side chain then walks the phase up to phase_stop_deg.
-            order = idx[np.argsort(prog[idx])]
+            # First point: random among the most tangential quartile, so the
+            # chain starts on the arc around G rather than radially.
+            order = idx[np.argsort(-score[idx])]
             j = int(order[int(self.escape.rng.integers(
                 max(1, min(len(order), max(1, len(order) // 4)))) )])
             self.escape.chain_side = 1 if cross[j] >= 0.0 else -1
@@ -161,10 +171,12 @@ class A3DENode(A3DNode):
             idx = np.where(m)[0]
         if idx.size == 0:
             return None
-        # gradual chain: prefer the smallest phase advance above the step
-        order = idx[np.argsort(prog[idx])]
-        pick = int(order[min(len(order) - 1,
-                             int(self.escape.rng.integers(max(1, len(order) // 4))))])
+        # chain: among the same-side candidates that advance the phase by at
+        # least chain_step_deg, take the most tangential one (largest phase
+        # change per metre).  Pure radial candidates score ~0.
+        order = idx[np.argsort(-score[idx])]
+        top = order[:max(1, min(3, len(order)))]
+        pick = int(top[int(self.escape.rng.integers(len(top)))])
         return float(pts[pick, 0]), float(pts[pick, 1])
 
     # ------------------------------------------------------------- planning
