@@ -244,7 +244,19 @@ A3D 在凹口 x≈11.5 m 震荡、看门狗 FAILED；A3D-E 从右侧绕过脊线
 点链才能绕过并到达。数据与图：`thesis/ablation/data/selector_trap/`、
 `thesis/ablation/figures/selector_trap/`。
 
-### 7.4 其他已归档数据
+### 7.4 E2 三类陷阱：A3D vs A3D-E V1.2
+
+| 场景 | A3D | A3D-E V1.2 |
+| --- | --- | --- |
+| concave_32 | 20.47 m FAILED | **0.33 m ARRIVED**（3 点，42.2°） |
+| slalom_28 | **0.36 m ARRIVED** | 16.59 m STALLED（**D4 误触发回归**） |
+| occlusion_22 | 0.31 m ARRIVED | 0.28 m ARRIVED（未触发 ESCAPE） |
+
+结论：凹形场景 V1.2 稳定成功；感知边界型不退化；**S 弯暴露 D4 误触发**，
+需给 D4 增加“best_dist 无改善”的进展门控后重跑。详见
+`thesis/ablation/data/e2/README.md` 与 `figures/e2/`。
+
+### 7.5 其他已归档数据
 
 | 数据 | 说明 |
 | --- | --- |
