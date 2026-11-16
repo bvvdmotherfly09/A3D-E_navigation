@@ -1,4 +1,9 @@
-a3d_e_node:
+# NOTE: keep the wildcard key.  launch_ros writes its per-run overrides into a
+# "/**" parameter file, and rclpy gives an *exact* node-name block precedence
+# over a wildcard block regardless of file order.  With "a3d_e_node:" here,
+# every launch override (escape_selector, escape_csv, rear_point, h_min,
+# sa_seed ...) was silently dropped; verified by probing the running node.
+/**:
   ros__parameters:
     # ---- A3D-E escape layer (separate from A3D baseline) ----
     escape_enabled: true

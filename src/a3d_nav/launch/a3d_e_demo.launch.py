@@ -63,6 +63,10 @@ def generate_launch_description() -> LaunchDescription:
                 'rear_point': ParameterValue(LaunchConfiguration('rear_point'),
                                              value_type=bool),
                 'escape_csv': LaunchConfiguration('escape_csv'),
+                'sa_seed': ParameterValue(LaunchConfiguration('sa_seed'),
+                                          value_type=int),
+                'phase_stop_deg': ParameterValue(
+                    LaunchConfiguration('phase_stop_deg'), value_type=float),
                 'goal_x': ParameterValue(LaunchConfiguration('goal_x'), value_type=float),
                 'goal_y': ParameterValue(LaunchConfiguration('goal_y'), value_type=float),
                 'v_max': ParameterValue(LaunchConfiguration('v_max'), value_type=float),
@@ -202,6 +206,10 @@ def generate_launch_description() -> LaunchDescription:
                               description='Use random rear-side point chain (V1.2); '
                                           'false = sector-only E2 ablation'),
         DeclareLaunchArgument('escape_csv', default_value=''),
+        DeclareLaunchArgument('sa_seed', default_value='7',
+                              description='A3D-E annealing/point-sampling seed.'),
+        DeclareLaunchArgument('phase_stop_deg', default_value='30.0',
+                              description='Escape-chain phase stop threshold [deg].'),
         DeclareLaunchArgument('startup_spin', default_value='true'),
         DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
