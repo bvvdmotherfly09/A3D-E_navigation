@@ -1,0 +1,158 @@
+#!/usr/bin/env bash
+# One ablation run: minimal-change launch of the existing nodes.
+#
+#   ./runs/run_one.sh <map> <arm> <wall_s> [tag] [seed] [spawn_z]
+#     map : valley | concave | slalom | trap
+#     arm : a3d (baseline, a3d_demo.launch.py) | a3de (a3d_e_demo.launch.py)
+#     tag : output-dir suffix ("" -> runs/<map>/<arm>, else runs/<map>/<arm>_<tag>)
+#
+# Evaluation-side settings, identical for both arms:
+#   odom_topic=/odom_true  use_odom_twist=false   (ground-truth pose)
+#   startup_spin=false     startup_spin_deg=0     (no 360 deg seed spin)
+#   drive_mode=angle       control_mode=direct    (V,<l>,<r> 30 Hz)
+#   debug_dir=<out>/debug  dump_every=250         (mid-run snapshots)
+set -uo pipefail
+
+MAP=${1:?map}
+ARM=${2:?arm}
+WALL=${3:-600}
+TAG=${4:-}
+SEED=${5:-7}
+SPAWN_OVERRIDE=${6:-}
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -n "${TAG}" ]]; then
+  OUT="${ROOT}/runs/${MAP}/${ARM}_${TAG}"
+else
+  OUT="${ROOT}/runs/${MAP}/${ARM}"
+fi
+mkdir -p "${OUT}" "${ROOT}/.run_home"
+
+case "${MAP}" in
+  valley)  WORLD=a3d_valley.sdf   GOAL=32  SPAWN=0.65 ;;
+  concave) WORLD=a3d_concave.sdf  GOAL=26  SPAWN=2.75 ;;
+  slalom)  WORLD=a3d_slalom.sdf   GOAL=28  SPAWN=0.65 ;;
+  trap)    WORLD=a3d_trap.sdf     GOAL=22  SPAWN=2.4  ;;
+  *) echo "unknown map ${MAP}" >&2; exit 2 ;;
+esac
+[[ -n "${SPAWN_OVERRIDE}" ]] && SPAWN="${SPAWN_OVERRIDE}"
+
+case "${ARM}" in
+  a3d)  LAUNCH=a3d_demo.launch.py   ;;
+  a3de) LAUNCH=a3d_e_demo.launch.py ;;
+  *) echo "unknown arm ${ARM}" >&2; exit 2 ;;
+esac
+
+export HOME="${ROOT}/.run_home"
+export ROS_LOG_DIR="${OUT}/ros_log"
+export MPLCONFIGDIR="${HOME}/.mplconfig"
+mkdir -p "${ROS_LOG_DIR}"
+
+# ROS setup scripts are not `set -u` safe.
+set +u
+# shellcheck disable=SC1091
+source /opt/ros/lyrical/setup.bash
+# shellcheck disable=SC1091
+source "${ROOT}/install/setup.bash"
+set -u
+export RCUTILS_LOGGING_BUFFERED_STREAM=0
+
+rm -rf "${OUT:?}/run.csv" "${OUT:?}/escape.csv" "${OUT:?}/debug" "${OUT:?}/figs" "${OUT:?}/ros_log"
+mkdir -p "${ROS_LOG_DIR}"
+
+ARGS=(
+  "world:=${WORLD}" "goal_x:=${GOAL}" "goal_y:=0" "spawn_z:=${SPAWN}" "v_max:=0.28"
+  "headless:=true" "rviz:=false"
+  "drive_mode:=angle" "control_mode:=direct"
+  "startup_spin:=false" "startup_spin_deg:=0.0"
+  "odom_topic:=/odom_true" "use_odom_twist:=false"
+  "log_csv:=${OUT}/run.csv"
+  "debug_dir:=${OUT}/debug" "dump_every:=250" "dump_max:=40"
+)
+if [[ "${ARM}" == a3de ]]; then
+  ARGS+=("escape_selector:=sa" "escape_csv:=${OUT}/escape.csv"
+         "sa_seed:=${SEED}" "phase_stop_deg:=30.0")
+fi
+
+echo "=== ${MAP}/${ARM}${TAG:+_$TAG}  world=${WORLD} goal=${GOAL} spawn_z=${SPAWN} seed=${SEED} wall<=${WALL}s"
+echo "=== started $(date -Is)"
+START=$(date +%s)
+
+# Own process group so a single kill takes down launch + gz + nodes.
+setsid ros2 launch a3d_nav "${LAUNCH}" "${ARGS[@]}" \
+  > "${OUT}/console.log" 2>&1 &
+LPID=$!
+
+# Orchestration-only watchdog (not part of the protocol, recorded in meta.txt):
+#   * stop once the algorithm declares a terminal state (ARRIVED / FAILED /
+#     escape mode ABORT) -- the nodes keep logging long after that;
+#   * stop if the robot travelled < 0.3 m in 180 s (dead from the start).
+STOP_REASON="wall_timeout"
+while kill -0 "${LPID}" 2>/dev/null; do
+  sleep 5
+  NOW=$(date +%s)
+  ELAPSED=$(( NOW - START ))
+  if (( ELAPSED >= WALL )); then
+    STOP_REASON="wall_timeout"
+    break
+  fi
+  if (( ELAPSED >= 180 )) && [[ -f "${OUT}/run.csv" ]]; then
+    MOVED=$(python3 "${ROOT}/runs/moved.py" "${OUT}/run.csv" 2>/dev/null || echo 0)
+    if python3 -c "import sys; sys.exit(0 if float('${MOVED:-0}') < 0.3 else 1)"; then
+      STOP_REASON="no_motion_${ELAPSED}s"
+      break
+    fi
+  fi
+  if (( ELAPSED >= 20 )) && [[ -f "${OUT}/run.csv" ]]; then
+    TERM=$(python3 "${ROOT}/runs/laststate.py" "${OUT}" 2>/dev/null || echo "|")
+    ST=${TERM%%|*}
+    MD=${TERM##*|}
+    if [[ "${ST}" == "ARRIVED" || "${ST}" == "FAILED" || "${MD}" == "ABORT" ]]; then
+      STOP_REASON="terminal_${ST:-${MD}}"
+      break
+    fi
+  fi
+done
+
+if kill -0 "${LPID}" 2>/dev/null; then
+  kill -INT -- "-${LPID}" 2>/dev/null
+  for _ in $(seq 1 25); do
+    kill -0 "${LPID}" 2>/dev/null || break
+    sleep 1
+  done
+  kill -9 -- "-${LPID}" 2>/dev/null
+fi
+wait "${LPID}" 2>/dev/null
+RC=$?
+
+END=$(date +%s)
+pkill -f "gz-sim-main" >/dev/null 2>&1
+pkill -f "parameter_bridge" >/dev/null 2>&1
+sleep 4
+pkill -9 -f "gz-sim-main" >/dev/null 2>&1
+
+{
+  echo "map=${MAP}"
+  echo "arm=${ARM}"
+  echo "tag=${TAG}"
+  echo "seed=${SEED}"
+  echo "world=${WORLD}"
+  echo "goal_x=${GOAL}"
+  echo "spawn_z=${SPAWN}"
+  echo "wall_timeout_s=${WALL}"
+  echo "stop_reason=${STOP_REASON}"
+  echo "launch_rc=${RC}"
+  echo "wall_start=$(date -Is -d @${START})"
+  echo "wall_end=$(date -Is -d @${END})"
+  echo "wall_elapsed_s=$((END - START))"
+  echo "path_so_far_m=$(python3 "${ROOT}/runs/moved.py" "${OUT}/run.csv" 2>/dev/null || echo 0)"
+  echo "csv_rows=$(( $(wc -l < "${OUT}/run.csv" 2>/dev/null || echo 0) ))"
+  echo "snapshots=$(( $(ls "${OUT}/debug"/snapshot_*.pkl 2>/dev/null | wc -l) ))"
+  if [[ -f "${OUT}/escape.csv" ]]; then
+    echo "escape_rows=$(wc -l < "${OUT}/escape.csv")"
+  else
+    echo "escape_rows=0"
+  fi
+} > "${OUT}/meta.txt"
+
+echo "=== finished rc=${RC} stop=${STOP_REASON} elapsed=$((END - START))s rows=$(grep -c . "${OUT}/run.csv" 2>/dev/null || echo 0)"

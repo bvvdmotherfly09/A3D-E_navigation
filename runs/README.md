@@ -1,0 +1,59 @@
+# runs/ — 消融实验的运行器与可视化
+
+这个目录只放**实验编排**，不含算法代码；`src/` 下的 A3D / A3D-E 实现未被本目录修改。
+
+## 口径（两臂完全一致）
+
+| 项 | 取值 | 说明 |
+|---|---|---|
+| 位姿 | `odom_topic:=/odom_true`，`use_odom_twist:=false` | 用 Gazebo 真值，避免 `/odom` 指令积分把"卡住"算成"前进" |
+| 启动自转 | `startup_spin:=false`，`startup_spin_deg:=0.0` | 去掉不可靠的 spin 握手 |
+| 控制 | `drive_mode:=angle` + `control_mode:=direct` | 与归档实验一致 |
+| 规划 | 20 Hz 定时器、N=24、r_max=6 m、slam 15 m | 沿用 `a3d_params.yaml` |
+| 快照 | `debug_dir:=<run>/debug`，`dump_every:=250`，`dump_max:=40` | 每 12.5 s 一个 `snapshot_*.pkl`（含点云、TFSH、TFSI、虚拟点） |
+
+每个 run 目录：
+
+```
+runs/<map>/<arm>[_tag]/
+├── run.csv        # 20 Hz: t,x,y,yaw,dist,theta,v_ratio,v,state,i_goal,h0..h23
+├── escape.csv     # 每 tick 的 A3D-E 状态机（mode/reason/virtual/dist/...）
+├── console.log    # 节点日志（含 A3D / A3D-E 状态迁移）
+├── meta.txt       # 停止原因、wall 时间、行数、快照数
+├── debug/         # 中途快照 pkl（被 .gitignore 忽略）
+└── figs/          # 本目录脚本生成的图（被 .gitignore 忽略）
+```
+
+## 脚本
+
+| 文件 | 作用 |
+|---|---|
+| `run_one.sh <map> <arm> <wall> [tag] [seed] [spawn_z]` | 跑一组；自带编排看门狗（ARRIVED / FAILED / ABORT 即停；180 s 内位移 <0.3 m 判"不动"） |
+| `run_all.sh` | 本轮 12 组的清单（valley 4 + concave 4 + trap 4） |
+| `make_figs.py <run_dir>` | 生成 `figs/{timeline,traj,snapshots,sectors}.png` |
+| `make_report.py` | 汇总所有 run 到 `REPORT.md`（表 + 每组的四张图） |
+| `moved.py` / `laststate.py` | 看门狗用的两个小工具 |
+
+## 常用命令
+
+```bash
+# 一组：trap 的 A3D-E，2 号种子，出生 2.4 m
+./runs/run_one.sh trap a3de 700 s2 2
+
+# 出图 + 汇总
+MPLCONFIGDIR=$PWD/runs/.mplconfig python3 runs/make_figs.py runs/trap/a3de_s2
+python3 runs/make_report.py
+```
+
+## 结论速查（2026-11-16，本轮）
+
+| 场景 | A3D 基线 | A3D-E |
+| --- | --- | --- |
+| trap（2.4 m） | 失败，最近 18.1 m | **3/3 到达**（292–329 s，0.32–0.46 m） |
+| concave（2.75 m） | 失败，最近 14.4 m | **1/3 到达**（390 s/0.487 m），2/3 逃逸 300 s 后 ABORT |
+| valley（0.65 m） | 失败，0.01 m 位移 | 不动，0.13 m 位移 |
+| valley（1.2 m） | 到达 195 s/0.439 m | 到达 190 s/0.444 m |
+
+三个根因：①valley 的 0.65 m 出生高度会让车卡在出生点（同图 1.2 m 即到达）；
+②concave 的虚拟点只筛"点处坡度"，未筛"方向可达"，导致在点外 ~3.5 m 绕圈；
+③逃逸成败对首个随机点敏感（trap 3/3、concave 1/3）。
