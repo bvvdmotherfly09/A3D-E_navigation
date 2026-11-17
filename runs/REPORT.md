@@ -9,16 +9,29 @@
 | valley/a3d | FAILED | 0.01 | 15 | — | — | 32.011 | 32.000 | 0% | — | terminal_FAILED |
 | valley/a3d_auto | ARRIVED | 31.69 | 183 | 181 | 0.500 | 0.446 | 0.446 | 1% | — | terminal_ARRIVED |
 | valley/a3d_diag12 | ARRIVED | 31.74 | 200 | 195 | 0.495 | 0.439 | 0.439 | 0% | — | terminal_ARRIVED |
+| valley/a3d_v15 | ARRIVED | 31.75 | 168 | 167 | 0.496 | 0.396 | 0.396 | 0% | — | terminal_ARRIVED |
 | valley/a3de | NAVIGATE | 0.13 | 167 | — | — | 32.126 | 32.000 | 0% | — | 车体不动（规划器仍有输出） |
 | valley/a3de_sp12 | ARRIVED | 31.76 | 194 | 190 | 0.492 | 0.444 | 0.444 | 0% | — | terminal_ARRIVED |
+| valley/a3de_v15_s1 | ARRIVED | 31.79 | 173 | 171 | 0.463 | 0.332 | 0.332 | 0% | — | terminal_ARRIVED |
+| valley/a3de_v15_s2 | ARRIVED | 31.75 | 173 | 169 | 0.493 | 0.412 | 0.412 | 0% | — | terminal_ARRIVED |
+| valley/a3de_v15_s3 | ARRIVED | 31.74 | 174 | 174 | 0.492 | 0.449 | 0.449 | 0% | — | terminal_ARRIVED |
 | concave/a3d | FAILED | 11.87 | 77 | — | — | 14.396 | 14.372 | 0% | — | terminal_FAILED |
+| concave/a3d_v15 | FAILED | 12.16 | 78 | — | — | 14.398 | 14.294 | 0% | — | terminal_FAILED |
 | concave/a3de_s1 | STALLED | 45.06 | 352 | — | — | 15.750 | 14.325 | 1% | ESCAPE@99s → ABORT@355s | 逃逸期以 0.9 m 半径原地绕圈 |
 | concave/a3de_s2 | STALLED | 31.30 | 349 | — | — | 19.915 | 14.323 | 0% | ESCAPE@80s → ABORT@354s | terminal_STALLED |
 | concave/a3de_s3 | ARRIVED | 60.66 | 393 | 390 | 0.487 | 0.426 | 0.426 | 0% | ESCAPE@100s | terminal_ARRIVED |
 | concave/a3de_v14_1 | ARRIVED | 65.07 | 465 | 465 | 0.492 | 0.475 | 0.475 | 0% | ESCAPE@128s | terminal_ARRIVED |
 | concave/a3de_v14_2 | ARRIVED | 74.20 | 565 | 564 | 0.489 | 0.432 | 0.432 | 0% | ESCAPE@89s | terminal_ARRIVED |
 | concave/a3de_v14_3 | ARRIVED | 71.42 | 538 | 534 | 0.494 | 0.346 | 0.345 | 0% | ESCAPE@89s | terminal_ARRIVED |
+| concave/a3de_v15_s1 | ARRIVED | 54.86 | 372 | 369 | 0.487 | 0.340 | 0.340 | 0% | ESCAPE@86s | terminal_ARRIVED |
+| concave/a3de_v15_s2 | ARRIVED | 67.78 | 501 | 498 | 0.484 | 0.340 | 0.340 | 0% | ESCAPE@89s | terminal_ARRIVED |
+| concave/a3de_v15_s3 | ARRIVED | 86.54 | 640 | 637 | 0.436 | 0.379 | 0.379 | 0% | ESCAPE@127s | terminal_ARRIVED |
+| slalom/a3d_v15 | ARRIVED | 31.13 | 184 | 182 | 0.485 | 0.336 | 0.336 | 0% | — | terminal_ARRIVED |
+| slalom/a3de_v15_s1 | ARRIVED | 31.05 | 184 | 181 | 0.490 | 0.440 | 0.440 | 0% | — | terminal_ARRIVED |
+| slalom/a3de_v15_s2 | ARRIVED | 30.93 | 183 | 180 | 0.494 | 0.357 | 0.357 | 0% | — | terminal_ARRIVED |
+| slalom/a3de_v15_s3 | ARRIVED | 30.61 | 181 | 179 | 0.494 | 0.364 | 0.364 | 0% | — | terminal_ARRIVED |
 | trap/a3d | FAILED | 3.97 | 28 | — | — | 18.135 | 18.133 | 0% | — | terminal_FAILED |
+| trap/a3d_v15 | FAILED | 5.87 | 50 | — | — | 18.648 | 18.217 | 0% | — | terminal_FAILED |
 | trap/a3de_n1 | ARRIVED | 48.98 | 331 | 331 | 0.495 | 0.457 | 0.457 | 0% | ESCAPE@82s | terminal_ARRIVED |
 | trap/a3de_s1 | ARRIVED | 53.65 | 332 | 329 | 0.491 | 0.321 | 0.321 | 0% | ESCAPE@97s | terminal_ARRIVED |
 | trap/a3de_s2 | ARRIVED | 46.97 | 316 | 316 | 0.488 | 0.463 | 0.463 | 0% | ESCAPE@100s | terminal_ARRIVED |
@@ -26,6 +39,9 @@
 | trap/a3de_v13 | STALLED | 44.29 | 381 | — | — | 27.394 | 17.554 | 1% | ESCAPE@147s → ABORT@385s | terminal_STALLED |
 | trap/a3de_v14_2 | ARRIVED | 48.86 | 372 | 368 | 0.495 | 0.339 | 0.339 | 0% | ESCAPE@94s | terminal_ARRIVED |
 | trap/a3de_v14_3 | ARRIVED | 47.51 | 351 | 348 | 0.486 | 0.340 | 0.340 | 0% | ESCAPE@116s | terminal_ARRIVED |
+| trap/a3de_v15_s1 | ARRIVED | 50.87 | 341 | 339 | 0.490 | 0.339 | 0.339 | 0% | ESCAPE@132s | terminal_ARRIVED |
+| trap/a3de_v15_s2 | ARRIVED | 75.48 | 503 | 499 | 0.494 | 0.369 | 0.369 | 0% | ESCAPE@147s | terminal_ARRIVED |
+| trap/a3de_v15_s3 | ARRIVED | 62.59 | 405 | 403 | 0.485 | 0.333 | 0.333 | 0% | ESCAPE@79s | terminal_ARRIVED |
 
 ## valley/a3d
 
@@ -81,6 +97,24 @@
 ![sectors](valley/a3d_diag12/figs/sectors.png)
 
 
+## valley/a3d_v15
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.396 m（最近 0.396 m），路径 31.75 m，168 s，STALLED 占 0%
+- 末端位置 (31.65, 0.19)；stop=`terminal_ARRIVED`，wall 185 s，seed=7，spawn=auto
+
+![timeline](valley/a3d_v15/figs/timeline.png)
+
+
+![traj](valley/a3d_v15/figs/traj.png)
+
+
+![snapshots](valley/a3d_v15/figs/snapshots.png)
+
+
+![sectors](valley/a3d_v15/figs/sectors.png)
+
+
 ## valley/a3de
 
 - 结论 **NAVIGATE**（车体不动（规划器仍有输出））
@@ -119,6 +153,63 @@
 ![sectors](valley/a3de_sp12/figs/sectors.png)
 
 
+## valley/a3de_v15_s1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.332 m（最近 0.332 m），路径 31.79 m，173 s，STALLED 占 0%
+- 末端位置 (31.68, 0.08)；stop=`terminal_ARRIVED`，wall 214 s，seed=1，spawn=auto
+- 状态迁移：8s→NAVIGATE，179s→ARRIVED
+
+![timeline](valley/a3de_v15_s1/figs/timeline.png)
+
+
+![traj](valley/a3de_v15_s1/figs/traj.png)
+
+
+![snapshots](valley/a3de_v15_s1/figs/snapshots.png)
+
+
+![sectors](valley/a3de_v15_s1/figs/sectors.png)
+
+
+## valley/a3de_v15_s2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.412 m（最近 0.412 m），路径 31.75 m，173 s，STALLED 占 0%
+- 末端位置 (31.65, 0.22)；stop=`terminal_ARRIVED`，wall 200 s，seed=2，spawn=auto
+- 状态迁移：8s→NAVIGATE，178s→ARRIVED
+
+![timeline](valley/a3de_v15_s2/figs/timeline.png)
+
+
+![traj](valley/a3de_v15_s2/figs/traj.png)
+
+
+![snapshots](valley/a3de_v15_s2/figs/snapshots.png)
+
+
+![sectors](valley/a3de_v15_s2/figs/sectors.png)
+
+
+## valley/a3de_v15_s3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.449 m（最近 0.449 m），路径 31.74 m，174 s，STALLED 占 0%
+- 末端位置 (31.61, 0.22)；stop=`terminal_ARRIVED`，wall 189 s，seed=3，spawn=auto
+- 状态迁移：8s→NAVIGATE，181s→ARRIVED
+
+![timeline](valley/a3de_v15_s3/figs/timeline.png)
+
+
+![traj](valley/a3de_v15_s3/figs/traj.png)
+
+
+![snapshots](valley/a3de_v15_s3/figs/snapshots.png)
+
+
+![sectors](valley/a3de_v15_s3/figs/sectors.png)
+
+
 ## concave/a3d
 
 - 结论 **FAILED**
@@ -135,6 +226,24 @@
 
 
 ![sectors](concave/a3d/figs/sectors.png)
+
+
+## concave/a3d_v15
+
+- 结论 **FAILED**
+- 结束状态 **FAILED**，距目标 14.398 m（最近 14.294 m），路径 12.16 m，78 s，STALLED 占 0%
+- 末端位置 (11.61, 0.48)；stop=`terminal_FAILED`，wall 118 s，seed=7，spawn=auto
+
+![timeline](concave/a3d_v15/figs/timeline.png)
+
+
+![traj](concave/a3d_v15/figs/traj.png)
+
+
+![snapshots](concave/a3d_v15/figs/snapshots.png)
+
+
+![sectors](concave/a3d_v15/figs/sectors.png)
 
 
 ## concave/a3de_s1
@@ -257,6 +366,141 @@
 ![sectors](concave/a3de_v14_3/figs/sectors.png)
 
 
+## concave/a3de_v15_s1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.340 m（最近 0.340 m），路径 54.86 m，372 s，STALLED 占 0%
+- 末端位置 (25.79, -0.27)；stop=`terminal_ARRIVED`，wall 436 s，seed=1，spawn=auto
+- 状态迁移：8s→NAVIGATE，86s→ESCAPE，252s→NAVIGATE，377s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 4 (sa)`
+
+![timeline](concave/a3de_v15_s1/figs/timeline.png)
+
+
+![traj](concave/a3de_v15_s1/figs/traj.png)
+
+
+![snapshots](concave/a3de_v15_s1/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v15_s1/figs/sectors.png)
+
+
+## concave/a3de_v15_s2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.340 m（最近 0.340 m），路径 67.78 m，501 s，STALLED 占 0%
+- 末端位置 (25.76, -0.24)；stop=`terminal_ARRIVED`，wall 557 s，seed=2，spawn=auto
+- 状态迁移：8s→NAVIGATE，89s→ESCAPE，375s→NAVIGATE，505s→ARRIVED
+- 逃逸触发原因：`D4 -> ESCAPE sector 2 (sa)`
+
+![timeline](concave/a3de_v15_s2/figs/timeline.png)
+
+
+![traj](concave/a3de_v15_s2/figs/traj.png)
+
+
+![snapshots](concave/a3de_v15_s2/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v15_s2/figs/sectors.png)
+
+
+## concave/a3de_v15_s3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.379 m（最近 0.379 m），路径 86.54 m，640 s，STALLED 占 0%
+- 末端位置 (25.79, 0.31)；stop=`terminal_ARRIVED`，wall 746 s，seed=3，spawn=auto
+- 状态迁移：8s→NAVIGATE，127s→ESCAPE，501s→NAVIGATE，645s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 18 (sa)`
+
+![timeline](concave/a3de_v15_s3/figs/timeline.png)
+
+
+![traj](concave/a3de_v15_s3/figs/traj.png)
+
+
+![snapshots](concave/a3de_v15_s3/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v15_s3/figs/sectors.png)
+
+
+## slalom/a3d_v15
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.336 m（最近 0.336 m），路径 31.13 m，184 s，STALLED 占 0%
+- 末端位置 (28.10, 0.32)；stop=`terminal_ARRIVED`，wall 213 s，seed=7，spawn=auto
+
+![timeline](slalom/a3d_v15/figs/timeline.png)
+
+
+![traj](slalom/a3d_v15/figs/traj.png)
+
+
+![snapshots](slalom/a3d_v15/figs/snapshots.png)
+
+
+![sectors](slalom/a3d_v15/figs/sectors.png)
+
+
+## slalom/a3de_v15_s1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.440 m（最近 0.440 m），路径 31.05 m，184 s，STALLED 占 0%
+- 末端位置 (28.26, 0.35)；stop=`terminal_ARRIVED`，wall 199 s，seed=1，spawn=auto
+- 状态迁移：8s→NAVIGATE，189s→ARRIVED
+
+![timeline](slalom/a3de_v15_s1/figs/timeline.png)
+
+
+![traj](slalom/a3de_v15_s1/figs/traj.png)
+
+
+![snapshots](slalom/a3de_v15_s1/figs/snapshots.png)
+
+
+![sectors](slalom/a3de_v15_s1/figs/sectors.png)
+
+
+## slalom/a3de_v15_s2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.357 m（最近 0.357 m），路径 30.93 m，183 s，STALLED 占 0%
+- 末端位置 (28.05, 0.35)；stop=`terminal_ARRIVED`，wall 208 s，seed=2，spawn=auto
+- 状态迁移：8s→NAVIGATE，188s→ARRIVED
+
+![timeline](slalom/a3de_v15_s2/figs/timeline.png)
+
+
+![traj](slalom/a3de_v15_s2/figs/traj.png)
+
+
+![snapshots](slalom/a3de_v15_s2/figs/snapshots.png)
+
+
+![sectors](slalom/a3de_v15_s2/figs/sectors.png)
+
+
+## slalom/a3de_v15_s3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.364 m（最近 0.364 m），路径 30.61 m，181 s，STALLED 占 0%
+- 末端位置 (28.12, 0.34)；stop=`terminal_ARRIVED`，wall 220 s，seed=3，spawn=auto
+- 状态迁移：8s→NAVIGATE，187s→ARRIVED
+
+![timeline](slalom/a3de_v15_s3/figs/timeline.png)
+
+
+![traj](slalom/a3de_v15_s3/figs/traj.png)
+
+
+![snapshots](slalom/a3de_v15_s3/figs/snapshots.png)
+
+
+![sectors](slalom/a3de_v15_s3/figs/sectors.png)
+
+
 ## trap/a3d
 
 - 结论 **FAILED**
@@ -273,6 +517,24 @@
 
 
 ![sectors](trap/a3d/figs/sectors.png)
+
+
+## trap/a3d_v15
+
+- 结论 **FAILED**
+- 结束状态 **FAILED**，距目标 18.648 m（最近 18.217 m），路径 5.87 m，50 s，STALLED 占 0%
+- 末端位置 (3.46, 2.04)；stop=`terminal_FAILED`，wall 73 s，seed=7，spawn=auto
+
+![timeline](trap/a3d_v15/figs/timeline.png)
+
+
+![traj](trap/a3d_v15/figs/traj.png)
+
+
+![snapshots](trap/a3d_v15/figs/snapshots.png)
+
+
+![sectors](trap/a3d_v15/figs/sectors.png)
 
 
 ## trap/a3de_n1
@@ -413,4 +675,64 @@
 
 
 ![sectors](trap/a3de_v14_3/figs/sectors.png)
+
+
+## trap/a3de_v15_s1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.339 m（最近 0.339 m），路径 50.87 m，341 s，STALLED 占 0%
+- 末端位置 (21.67, -0.10)；stop=`terminal_ARRIVED`，wall 378 s，seed=1，spawn=auto
+- 状态迁移：8s→NAVIGATE，132s→ESCAPE，240s→NAVIGATE，347s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 9 (sa)`
+
+![timeline](trap/a3de_v15_s1/figs/timeline.png)
+
+
+![traj](trap/a3de_v15_s1/figs/traj.png)
+
+
+![snapshots](trap/a3de_v15_s1/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v15_s1/figs/sectors.png)
+
+
+## trap/a3de_v15_s2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.369 m（最近 0.369 m），路径 75.48 m，503 s，STALLED 占 0%
+- 末端位置 (21.67, -0.17)；stop=`terminal_ARRIVED`，wall 548 s，seed=2，spawn=auto
+- 状态迁移：8s→NAVIGATE，147s→ESCAPE，348s→NAVIGATE，508s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 17 (sa)`
+
+![timeline](trap/a3de_v15_s2/figs/timeline.png)
+
+
+![traj](trap/a3de_v15_s2/figs/traj.png)
+
+
+![snapshots](trap/a3de_v15_s2/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v15_s2/figs/sectors.png)
+
+
+## trap/a3de_v15_s3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.333 m（最近 0.333 m），路径 62.59 m，405 s，STALLED 占 0%
+- 末端位置 (21.68, -0.09)；stop=`terminal_ARRIVED`，wall 463 s，seed=3，spawn=auto
+- 状态迁移：8s→NAVIGATE，79s→ESCAPE，257s→NAVIGATE，411s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 15 (sa)`
+
+![timeline](trap/a3de_v15_s3/figs/timeline.png)
+
+
+![traj](trap/a3de_v15_s3/figs/traj.png)
+
+
+![snapshots](trap/a3de_v15_s3/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v15_s3/figs/sectors.png)
 
