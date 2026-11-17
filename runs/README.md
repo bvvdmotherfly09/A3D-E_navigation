@@ -65,11 +65,18 @@ python3 runs/make_report.py
 
 | 项 | 做法 | 结果 |
 | --- | --- | --- |
-| 360° scan（节点级） | `scan_enabled`、`scan_rate=0.6`、`scan_angle_deg=360`、`scan_timeout=45`；启动前一次、每次 ESCAPE 前一次（含重启） | `trap/a3de_v13` 日志：`SCAN (startup) 360 deg in 8.9 s`、`ESCAPE → SCAN (escape) 363 deg in 8.4 s`；CSV 里出现 `SCAN` 状态行 |
-| 绕圈兜底 | `motion_command()`：`d(VP)<3 m` 或 `|VP 方位|>60°` 时原地转，且接近 VP 时取消 `v_min` 巡航下限 | 单测 45 项通过；`trap/a3de_v13` 里 L1 的点在 3.7 m 处停滞 30 s 后被分级门控升级到 L2（不再是无限绕圈） |
-| 只保留新 scan | 两个 launch 的 `startup_spin` 默认 false、`startup_spin_deg` 默认 0；bridge 的 `L,90×4` 不再使用 | — |
+| 360° scan（节点级） | `scan_enabled`、`scan_rate=0.6`、`scan_angle_deg=360`、`scan_timeout=45`；启动前一次、每次 ESCAPE 进入与整栈重启各一次 | 日志：`SCAN (startup) 360 deg in 8.9 s`、`ESCAPE → SCAN (escape)`；CSV 出现 `SCAN` 状态行（每轮 2–3 次） |
+| 绕圈兜底 | `motion_command()`：`d(VP)<3 m` 或 `|VP 方位|>60°` 原地转（朝虚拟点），3 m 内取消 `v_min` 下限 | 单测 45 项通过 |
+| 只保留新 scan | 两个 launch 的 `startup_spin` 默认 false、`startup_spin_deg` 默认 0 | bridge 的 `L,90×4` 不再使用 |
 
-> 注意：`trap/a3de_v13`（seed 1）本轮**未到达**（ABORT，链相位只到 25.5° < 30°）。加入 scan 后地图更全、虚拟点也不同，单次结果与上一轮（无 scan，seed 1 到达）不可直接比较；需要多种子重跑。
+同一套参数（真值里程计、无 bridge 自转、3 个种子）：
+
+| 场景 | V1.3（无 scan） | V1.4（scan+兜底） |
+| --- | --- | --- |
+| concave | **1/3** 到达（seed3：390 s / 0.487 m） | **3/3** 到达（465/564/534 s，末端 0.48/0.43/0.35 m；seed2 与 seed3 都经历了 L1→L2→重启→L1） |
+| trap | **3/3** 到达（329/316/292 s） | **2/3** 到达（368/348 s；seed1 在 L1→L2 后链相位只到 25.5° → ABORT） |
+
+代价：每条逃逸多约 9 s 扫描，到达时间比 V1.3 长 40–140 s（路径 47–74 m）。成功率优先于耗时。
 
 三个根因：①valley 的 0.65 m 出生高度会让车卡在出生点（同图 1.2 m 即到达）；
 ②concave 的虚拟点只筛"点处坡度"，未筛"方向可达"，导致在点外 ~3.5 m 绕圈；

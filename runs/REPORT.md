@@ -7,6 +7,7 @@
 | 场景/策略 | 结果 | 路径 m | 时长 s | 首次到达 s | 首次误差 m | 末端误差 m | 最近 m | STALLED 占比 | ESCAPE→ABORT | 诊断 |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---|---|
 | valley/a3d | FAILED | 0.01 | 15 | — | — | 32.011 | 32.000 | 0% | — | terminal_FAILED |
+| valley/a3d_auto | ARRIVED | 31.69 | 183 | 181 | 0.500 | 0.446 | 0.446 | 1% | — | terminal_ARRIVED |
 | valley/a3d_diag12 | ARRIVED | 31.74 | 200 | 195 | 0.495 | 0.439 | 0.439 | 0% | — | terminal_ARRIVED |
 | valley/a3de | NAVIGATE | 0.13 | 167 | — | — | 32.126 | 32.000 | 0% | — | 车体不动（规划器仍有输出） |
 | valley/a3de_sp12 | ARRIVED | 31.76 | 194 | 190 | 0.492 | 0.444 | 0.444 | 0% | — | terminal_ARRIVED |
@@ -14,10 +15,17 @@
 | concave/a3de_s1 | STALLED | 45.06 | 352 | — | — | 15.750 | 14.325 | 1% | ESCAPE@99s → ABORT@355s | 逃逸期以 0.9 m 半径原地绕圈 |
 | concave/a3de_s2 | STALLED | 31.30 | 349 | — | — | 19.915 | 14.323 | 0% | ESCAPE@80s → ABORT@354s | terminal_STALLED |
 | concave/a3de_s3 | ARRIVED | 60.66 | 393 | 390 | 0.487 | 0.426 | 0.426 | 0% | ESCAPE@100s | terminal_ARRIVED |
+| concave/a3de_v14_1 | ARRIVED | 65.07 | 465 | 465 | 0.492 | 0.475 | 0.475 | 0% | ESCAPE@128s | terminal_ARRIVED |
+| concave/a3de_v14_2 | ARRIVED | 74.20 | 565 | 564 | 0.489 | 0.432 | 0.432 | 0% | ESCAPE@89s | terminal_ARRIVED |
+| concave/a3de_v14_3 | ARRIVED | 71.42 | 538 | 534 | 0.494 | 0.346 | 0.345 | 0% | ESCAPE@89s | terminal_ARRIVED |
 | trap/a3d | FAILED | 3.97 | 28 | — | — | 18.135 | 18.133 | 0% | — | terminal_FAILED |
+| trap/a3de_n1 | ARRIVED | 48.98 | 331 | 331 | 0.495 | 0.457 | 0.457 | 0% | ESCAPE@82s | terminal_ARRIVED |
 | trap/a3de_s1 | ARRIVED | 53.65 | 332 | 329 | 0.491 | 0.321 | 0.321 | 0% | ESCAPE@97s | terminal_ARRIVED |
 | trap/a3de_s2 | ARRIVED | 46.97 | 316 | 316 | 0.488 | 0.463 | 0.463 | 0% | ESCAPE@100s | terminal_ARRIVED |
 | trap/a3de_s3 | ARRIVED | 45.41 | 294 | 292 | 0.489 | 0.322 | 0.321 | 0% | ESCAPE@72s | terminal_ARRIVED |
+| trap/a3de_v13 | STALLED | 44.29 | 381 | — | — | 27.394 | 17.554 | 1% | ESCAPE@147s → ABORT@385s | terminal_STALLED |
+| trap/a3de_v14_2 | ARRIVED | 48.86 | 372 | 368 | 0.495 | 0.339 | 0.339 | 0% | ESCAPE@94s | terminal_ARRIVED |
+| trap/a3de_v14_3 | ARRIVED | 47.51 | 351 | 348 | 0.486 | 0.340 | 0.340 | 0% | ESCAPE@116s | terminal_ARRIVED |
 
 ## valley/a3d
 
@@ -35,6 +43,24 @@
 
 
 ![sectors](valley/a3d/figs/sectors.png)
+
+
+## valley/a3d_auto
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.446 m（最近 0.446 m），路径 31.69 m，183 s，STALLED 占 1%
+- 末端位置 (31.65, 0.27)；stop=`terminal_ARRIVED`，wall 200 s，seed=7，spawn=auto
+
+![timeline](valley/a3d_auto/figs/timeline.png)
+
+
+![traj](valley/a3d_auto/figs/traj.png)
+
+
+![snapshots](valley/a3d_auto/figs/snapshots.png)
+
+
+![sectors](valley/a3d_auto/figs/sectors.png)
 
 
 ## valley/a3d_diag12
@@ -171,6 +197,66 @@
 ![sectors](concave/a3de_s3/figs/sectors.png)
 
 
+## concave/a3de_v14_1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.475 m（最近 0.475 m），路径 65.07 m，465 s，STALLED 占 0%
+- 末端位置 (25.65, -0.32)；stop=`terminal_ARRIVED`，wall 546 s，seed=1，spawn=2.75
+- 状态迁移：8s→NAVIGATE，128s→ESCAPE，320s→NAVIGATE，472s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 15 (sa)`
+
+![timeline](concave/a3de_v14_1/figs/timeline.png)
+
+
+![traj](concave/a3de_v14_1/figs/traj.png)
+
+
+![snapshots](concave/a3de_v14_1/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v14_1/figs/sectors.png)
+
+
+## concave/a3de_v14_2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.432 m（最近 0.432 m），路径 74.20 m，565 s，STALLED 占 0%
+- 末端位置 (25.70, -0.31)；stop=`terminal_ARRIVED`，wall 623 s，seed=2，spawn=2.75
+- 状态迁移：8s→NAVIGATE，89s→ESCAPE，435s→NAVIGATE，571s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 3 (sa)`
+
+![timeline](concave/a3de_v14_2/figs/timeline.png)
+
+
+![traj](concave/a3de_v14_2/figs/traj.png)
+
+
+![snapshots](concave/a3de_v14_2/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v14_2/figs/sectors.png)
+
+
+## concave/a3de_v14_3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.346 m（最近 0.345 m），路径 71.42 m，538 s，STALLED 占 0%
+- 末端位置 (25.77, -0.25)；stop=`terminal_ARRIVED`，wall 625 s，seed=3，spawn=2.75
+- 状态迁移：8s→NAVIGATE，89s→ESCAPE，391s→NAVIGATE，542s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 4 (sa)`
+
+![timeline](concave/a3de_v14_3/figs/timeline.png)
+
+
+![traj](concave/a3de_v14_3/figs/traj.png)
+
+
+![snapshots](concave/a3de_v14_3/figs/snapshots.png)
+
+
+![sectors](concave/a3de_v14_3/figs/sectors.png)
+
+
 ## trap/a3d
 
 - 结论 **FAILED**
@@ -187,6 +273,26 @@
 
 
 ![sectors](trap/a3d/figs/sectors.png)
+
+
+## trap/a3de_n1
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.457 m（最近 0.457 m），路径 48.98 m，331 s，STALLED 占 0%
+- 末端位置 (21.72, 0.36)；stop=`terminal_ARRIVED`，wall 347 s，seed=1，spawn=2.4
+- 状态迁移：8s→NAVIGATE，82s→ESCAPE，198s→NAVIGATE，339s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 22 (sa)`
+
+![timeline](trap/a3de_n1/figs/timeline.png)
+
+
+![traj](trap/a3de_n1/figs/traj.png)
+
+
+![snapshots](trap/a3de_n1/figs/snapshots.png)
+
+
+![sectors](trap/a3de_n1/figs/sectors.png)
 
 
 ## trap/a3de_s1
@@ -247,4 +353,64 @@
 
 
 ![sectors](trap/a3de_s3/figs/sectors.png)
+
+
+## trap/a3de_v13
+
+- 结论 **ABORT**
+- 结束状态 **STALLED**，距目标 27.394 m（最近 17.554 m），路径 44.29 m，381 s，STALLED 占 1%
+- 末端位置 (1.74, 18.44)；stop=`terminal_STALLED`，wall 503 s，seed=1，spawn=2.4
+- 状态迁移：7s→NAVIGATE，147s→ESCAPE，385s→ABORT
+- 逃逸触发原因：`D3 -> ESCAPE sector 16 (sa)`
+
+![timeline](trap/a3de_v13/figs/timeline.png)
+
+
+![traj](trap/a3de_v13/figs/traj.png)
+
+
+![snapshots](trap/a3de_v13/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v13/figs/sectors.png)
+
+
+## trap/a3de_v14_2
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.339 m（最近 0.339 m），路径 48.86 m，372 s，STALLED 占 0%
+- 末端位置 (21.73, -0.21)；stop=`terminal_ARRIVED`，wall 544 s，seed=2，spawn=2.4
+- 状态迁移：7s→NAVIGATE，94s→ESCAPE，249s→NAVIGATE，375s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 0 (sa)`
+
+![timeline](trap/a3de_v14_2/figs/timeline.png)
+
+
+![traj](trap/a3de_v14_2/figs/traj.png)
+
+
+![snapshots](trap/a3de_v14_2/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v14_2/figs/sectors.png)
+
+
+## trap/a3de_v14_3
+
+- 结论 **ARRIVED**
+- 结束状态 **ARRIVED**，距目标 0.340 m（最近 0.340 m），路径 47.51 m，351 s，STALLED 占 0%
+- 末端位置 (21.73, -0.20)；stop=`terminal_ARRIVED`，wall 415 s，seed=3，spawn=2.4
+- 状态迁移：6s→NAVIGATE，116s→ESCAPE，227s→NAVIGATE，354s→ARRIVED
+- 逃逸触发原因：`D3 -> ESCAPE sector 2 (sa)`
+
+![timeline](trap/a3de_v14_3/figs/timeline.png)
+
+
+![traj](trap/a3de_v14_3/figs/traj.png)
+
+
+![snapshots](trap/a3de_v14_3/figs/snapshots.png)
+
+
+![sectors](trap/a3de_v14_3/figs/sectors.png)
 
