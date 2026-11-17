@@ -12,11 +12,13 @@ __pycache__/
 .verify/
 .run_home/
 ~/
-runs/*/*/
+# run data: keep the CSVs/logs/figures, drop the heavy raw snapshots
+runs/*/*/debug/
+runs/*/*/ros_log/
+runs/*/*/*.pkl
 runs/probe/
 runs/.mplconfig/
 runs/*.log
-runs/*/*.log
 runs/progress.txt
 runs/keep_*/
 runs/*.json
