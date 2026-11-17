@@ -31,6 +31,14 @@ NAVIGATE --D1/D2/D3/D4--> ESCAPE(L1) --goal-free/progress--> NAVIGATE
 NAVIGATE --dG<=R_arr--> ARRIVED
 ```
 
+### 2.2 逃逸前的 360° scan（V1.4）
+
+逃逸依赖 15 m 局部图上的自由点，而开局（或刚撞进凹腔时）后向/侧面往往还是空的。
+节点新增一个 `SCAN` 状态：线速度 0、`scan_rate=0.6 rad/s`、用 IMU 累计到
+`scan_angle_deg=360°`（或 `scan_timeout=45 s`），**启动前一次、每次 ESCAPE 进入与整栈重启各一次**。
+扫描期间不规划；结束后复位失效看门狗、进度检查点、VP 进度与 D1/D4 计数，并把逃逸预算顺延，
+避免"原地转一圈"被误判成"没有进展"。取代了原先 `lower_bridge` 的 `L,90×4` 动作自转。
+
 ### 2.1 分级逃逸（V1.3）
 
 逃逸不再是一层：**启动逃逸的那套"还有没有进展"门控在 ESCAPE 内部被复用一次**。

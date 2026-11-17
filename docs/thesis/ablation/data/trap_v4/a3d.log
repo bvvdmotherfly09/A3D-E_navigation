@@ -1,0 +1,133 @@
+[INFO] [launch]: All log files can be found below /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/ros/log/2026-11-15-23-56-48-251520-gungnir-301
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [gz-1]: process started with pid [312]
+[INFO] [robot_state_publisher-2]: process started with pid [313]
+[INFO] [parameter_bridge-3]: process started with pid [314]
+[INFO] [livox_clean-4]: process started with pid [315]
+[INFO] [odom_tf.py-5]: process started with pid [316]
+[INFO] [a3d_node-6]: process started with pid [317]
+[INFO] [lower_emulator-7]: process started with pid [318]
+[INFO] [lower_bridge-8]: process started with pid [319]
+[robot_state_publisher-2] [WARN] [1794758208.517475912] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1794758208.518050967] [robot_state_publisher]: Robot initialized
+[livox_clean-4] [INFO] [1794758208.544416581] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
+[gz-1] (2026-11-15 23:56:48.984) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
+[gz-1] (2026-11-15 23:56:49.009) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_trap.sdf].
+[lower_bridge-8] [INFO] [1794758209.279720119] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
+[lower_bridge-8] [INFO] [1794758209.280887528] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
+[lower_emulator-7] [INFO] [1794758209.328570318] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd
+[a3d_node-6] [INFO] [1794758209.438107216] [a3d_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/trap_v4/a3d/debug
+[a3d_node-6] [INFO] [1794758209.439074563] [a3d_node]: A3D ready: N=24 M=5 r=[1.0,6.0] goal=(22.0,0.0) cloud=/livox/lidar/points
+[parameter_bridge-3] [INFO] [1794758209.697242169] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.698513960] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.702903579] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.704155041] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.706412235] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.712043847] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/odom_true (gz.msgs.Odometry) -> /odom_true (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1794758209.712936896] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[gz-1] (2026-11-15 23:56:50.990) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
+[gz-1] (2026-11-15 23:56:50.993) [info] [SimulationRunner.cc:347] Serving world controls on [/world/a3d_trap/control], [/world/a3d_trap/control/state] and [/world/a3d_trap/playback/control]
+[gz-1] (2026-11-15 23:56:50.993) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/a3d_trap/gui/info]
+[gz-1] (2026-11-15 23:56:50.993) [info] [SimulationRunner.cc:376] World [a3d_trap] initialized with [2ms] physics profile.
+[gz-1] (2026-11-15 23:56:50.993) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/a3d_trap/generate_world_sdf]
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
+[gz-1] (2026-11-15 23:56:50.994) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
+[gz-1] (2026-11-15 23:56:50.994) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
+[gz-1] (2026-11-15 23:56:50.995) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:751] Create service on [/world/a3d_trap/create_multiple] (async)
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:753] Create service on [/world/a3d_trap/create_multiple/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:751] Remove service on [/world/a3d_trap/remove] (async)
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:753] Remove service on [/world/a3d_trap/remove/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:751] Pose service on [/world/a3d_trap/set_pose] (async)
+[gz-1] (2026-11-15 23:56:51.148) [info] [UserCommands.cc:753] Pose service on [/world/a3d_trap/set_pose/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:751] Pose service on [/world/a3d_trap/set_pose_vector] (async)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:753] Pose service on [/world/a3d_trap/set_pose_vector/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:751] Light configuration service on [/world/a3d_trap/light_config] (async)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:753] Light configuration service on [/world/a3d_trap/light_config/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:751] Physics service on [/world/a3d_trap/set_physics] (async)
+[gz-1] (2026-11-15 23:56:51.149) [info] [UserCommands.cc:753] Physics service on [/world/a3d_trap/set_physics/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/a3d_trap/set_spherical_coordinates] (async)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/a3d_trap/set_spherical_coordinates/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:751] Enable collision service on [/world/a3d_trap/enable_collision] (async)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:753] Enable collision service on [/world/a3d_trap/enable_collision/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:751] Disable collision service on [/world/a3d_trap/disable_collision] (async)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:753] Disable collision service on [/world/a3d_trap/disable_collision/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:751] Material service on [/world/a3d_trap/visual_config] (async)
+[gz-1] (2026-11-15 23:56:51.150) [info] [UserCommands.cc:753] Material service on [/world/a3d_trap/visual_config/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.151) [info] [UserCommands.cc:751] Material service on [/world/a3d_trap/wheel_slip] (async)
+[gz-1] (2026-11-15 23:56:51.151) [info] [UserCommands.cc:753] Material service on [/world/a3d_trap/wheel_slip/blocking] (blocking)
+[gz-1] (2026-11-15 23:56:51.161) [info] [LevelManager.cc:646] Loaded level [default]
+[gz-1] (2026-11-15 23:56:51.162) [info] [ServerConfig.cc:1027] Copied installed config [/opt/ros/lyrical/opt/gz_sim_vendor/share/gz/gz-sim/server.config] to default config [/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/.probe_home/.gz/sim/10/server.config].
+[gz-1] (2026-11-15 23:56:51.165) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
+[gz-1] (2026-11-15 23:56:51.165) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
+[gz-1] [1;36mDbg[0m DART Bullet heightfield AABB: min = {-79.6875, -79.6875, -1.92063}, max = {79.6875, 79.6875, 1.92063} (will be translated by z=2.07937)
+[gz-1] (2026-11-15 23:56:51.172) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/a3d_trap/scene/info]
+[gz-1] (2026-11-15 23:56:51.172) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/a3d_trap/scene/graph]
+[gz-1] (2026-11-15 23:56:51.172) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/a3d_trap/state]
+[gz-1] (2026-11-15 23:56:51.173) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/a3d_trap/state_async]
+[gz-1] (2026-11-15 23:56:51.173) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/a3d_trap/scene/info]
+[gz-1] (2026-11-15 23:56:51.173) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/a3d_trap/scene/deletion]
+[gz-1] (2026-11-15 23:56:51.173) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/a3d_trap/state]
+[gz-1] (2026-11-15 23:56:51.173) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/a3d_trap/pose/info]
+[gz-1] (2026-11-15 23:56:51.174) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/a3d_trap/dynamic_pose/info]
+[lower_bridge-8] [INFO] [1794758212.154302748] [lower_bridge]: lower ready: READY NOYAW
+[lower_bridge-8] [INFO] [1794758212.154730550] [lower_bridge]: startup spin done; A3D navigation may start
+[parameter_bridge-3] [INFO] [1794758212.160246692] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[INFO] [create-9]: process started with pid [508]
+[create-9] [INFO] [1794758218.527358354] [ros_gz_sim]: Requesting list of world names.
+[create-9] [INFO] [1794758218.732370636] [ros_gz_sim]: Waiting messages on topic [robot_description].
+[create-9] [INFO] [1794758218.746831985] [ros_gz_sim]: Entity creation successful.
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 0.5
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
+[gz-1] (2026-11-15 23:56:58.792) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
+[gz-1] (2026-11-15 23:56:58.794) [info] [OdometryPublisher.cc:263] OdometryPublisher publishing odometry on [/odom_true]
+[gz-1] (2026-11-15 23:56:58.794) [info] [OdometryPublisher.cc:278] OdometryPublisher publishing odometry with covariance on [/model/ugv/odometry_with_covariance]
+[gz-1] (2026-11-15 23:56:58.794) [info] [OdometryPublisher.cc:295] OdometryPublisher publishing Pose_V (TF) on [/model/ugv/pose]
+[gz-1] (2026-11-15 23:56:58.797) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
+[gz-1] (2026-11-15 23:56:58.797) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
+[gz-1] (2026-11-15 23:56:58.797) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
+[gz-1] (2026-11-15 23:56:58.797) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
+[gz-1] (2026-11-15 23:56:58.798) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
+[gz-1] (2026-11-15 23:56:58.798) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
+[gz-1] (2026-11-15 23:56:58.798) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
+[gz-1] (2026-11-15 23:56:58.798) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] (2026-11-15 23:56:58.798) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] (2026-11-15 23:56:58.799) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
+[INFO] [create-9]: process has finished cleanly [pid 508]
+[gz-1] (2026-11-15 23:56:59.468) [info] [Ogre2Heightmap.cc:387] Loading heightmap: scene::Heightmap(65517)
+[gz-1] (2026-11-15 23:56:59.468) [info] [Ogre2Heightmap.cc:390] Heightmap loaded. Process took 0 ms.
+[gz-1] (2026-11-15 23:56:59.472) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[a3d_node-6] [INFO] [1794758221.573039098] [a3d_node]: #20 h[min=0.00 max=0.91 mean=0.35] theta=+45.0deg vR=0.88 cells=36/120 proc=15.5ms dist=21.9 state=NAVIGATE best=3 map=2574 icp=nan
+[a3d_node-6] [INFO] [1794758222.573916218] [a3d_node]: #40 h[min=0.00 max=0.98 mean=0.61] theta=+15.0deg vR=0.91 cells=50/120 proc=16.5ms dist=21.7 state=NAVIGATE best=1 map=3707 icp=nan
+[a3d_node-6] [INFO] [1794758223.576156445] [a3d_node]: #60 h[min=0.00 max=0.95 mean=0.69] theta=+0.0deg vR=0.95 cells=58/120 proc=18.7ms dist=21.5 state=NAVIGATE best=0 map=4543 icp=nan
+[a3d_node-6] [INFO] [1794758224.597161523] [a3d_node]: #80 h[min=0.00 max=0.97 mean=0.66] theta=+0.0deg vR=0.96 cells=66/120 proc=24.7ms dist=21.2 state=NAVIGATE best=0 map=4957 icp=nan
+[a3d_node-6] [INFO] [1794758225.643569689] [a3d_node]: #100 h[min=0.00 max=0.95 mean=0.63] theta=+0.0deg vR=0.76 cells=68/120 proc=27.3ms dist=21.0 state=NAVIGATE best=0 map=5369 icp=nan
+[a3d_node-6] [INFO] [1794758226.666895603] [a3d_node]: #120 h[min=0.00 max=0.94 mean=0.64] theta=+0.0deg vR=0.70 cells=73/120 proc=26.4ms dist=20.8 state=NAVIGATE best=0 map=5736 icp=nan
+[a3d_node-6] [INFO] [1794758227.684934463] [a3d_node]: #140 h[min=0.00 max=0.95 mean=0.62] theta=+0.0deg vR=0.82 cells=75/120 proc=32.7ms dist=20.6 state=NAVIGATE best=0 map=6044 icp=nan
+[a3d_node-6] [INFO] [1794758228.672973980] [a3d_node]: #160 h[min=0.00 max=0.94 mean=0.67] theta=+0.0deg vR=0.81 cells=76/120 proc=28.3ms dist=20.4 state=NAVIGATE best=0 map=6373 icp=nan
+[a3d_node-6] [INFO] [1794758229.686211209] [a3d_node]: #180 h[min=0.00 max=0.95 mean=0.62] theta=+0.0deg vR=0.82 cells=77/120 proc=35.9ms dist=20.2 state=NAVIGATE best=0 map=6541 icp=nan
+[a3d_node-6] [INFO] [1794758230.704030650] [a3d_node]: #200 h[min=0.00 max=0.96 mean=0.60] theta=+0.0deg vR=0.62 cells=71/120 proc=34.3ms dist=20.1 state=NAVIGATE best=0 map=6755 icp=nan
+[a3d_node-6] [INFO] [1794758230.749961092] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/trap_v4/a3d/debug/snapshot_00.pkl: 2861 points, 24 sectors
+[a3d_node-6] [INFO] [1794758231.709014959] [a3d_node]: #220 h[min=0.00 max=0.95 mean=0.59] theta=+15.0deg vR=0.58 cells=72/120 proc=29.5ms dist=19.9 state=NAVIGATE best=1 map=7053 icp=nan
+[a3d_node-6] [INFO] [1794758232.729657290] [a3d_node]: #240 h[min=0.00 max=0.91 mean=0.59] theta=+0.0deg vR=0.47 cells=75/120 proc=32.4ms dist=19.8 state=NAVIGATE best=0 map=7289 icp=nan
+[a3d_node-6] [INFO] [1794758233.763513656] [a3d_node]: #260 h[min=0.00 max=0.87 mean=0.57] theta=+345.0deg vR=0.40 cells=74/120 proc=37.3ms dist=19.6 state=NAVIGATE best=23 map=7468 icp=nan
+[a3d_node-6] [INFO] [1794758234.939508788] [a3d_node]: #280 h[min=0.00 max=0.89 mean=0.54] theta=+15.0deg vR=0.37 cells=72/120 proc=43.1ms dist=19.5 state=NAVIGATE best=1 map=7720 icp=nan
+[a3d_node-6] [INFO] [1794758236.313625312] [a3d_node]: #300 h[min=0.00 max=0.94 mean=0.47] theta=+315.0deg vR=0.38 cells=69/120 proc=46.1ms dist=19.3 state=NAVIGATE best=21 map=8339 icp=nan
+[a3d_node-6] [INFO] [1794758238.071985736] [a3d_node]: #320 h[min=0.00 max=0.92 mean=0.41] theta=+60.0deg vR=0.33 cells=67/120 proc=85.4ms dist=19.1 state=NAVIGATE best=4 map=8900 icp=nan
+[a3d_node-6] [INFO] [1794758239.499213460] [a3d_node]: #340 h[min=0.00 max=0.93 mean=0.39] theta=+300.0deg vR=0.59 cells=63/120 proc=43.0ms dist=18.9 state=NAVIGATE best=20 map=9246 icp=nan
+[a3d_node-6] [INFO] [1794758240.564654790] [a3d_node]: #360 h[min=0.00 max=0.95 mean=0.42] theta=+315.0deg vR=0.54 cells=64/120 proc=37.2ms dist=18.7 state=NAVIGATE best=21 map=9527 icp=nan
+[a3d_node-6] [INFO] [1794758241.573590778] [a3d_node]: #380 h[min=0.00 max=0.77 mean=0.27] theta=+330.0deg vR=0.50 cells=56/120 proc=37.3ms dist=18.6 state=NAVIGATE best=22 map=9991 icp=nan
+[a3d_node-6] [INFO] [1794758242.661765488] [a3d_node]: #400 h[min=0.00 max=0.87 mean=0.33] theta=+90.0deg vR=0.52 cells=56/120 proc=33.8ms dist=18.6 state=NAVIGATE best=6 map=10244 icp=nan
+[a3d_node-6] [INFO] [1794758242.720876271] [a3d_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/docs/thesis/ablation/data/trap_v4/a3d/debug/snapshot_01.pkl: 3606 points, 24 sectors
