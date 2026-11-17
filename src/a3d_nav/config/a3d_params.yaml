@@ -67,11 +67,20 @@
     # 'velocity' keeps the old direct /cmd_vel Gazebo path.
     drive_mode: angle
 
-    # Startup 360 deg spin (angle mode): the lower bridge turns in place while
-    # A3D builds the local map, then navigation starts.  Set startup_spin_deg=0
-    # on the bridge (and startup_spin=false here) in a tight space.
-    startup_spin: true
+    # Startup spin: replaced by the node-level SCAN below.  The lower-bridge
+    # action spin (L,90 x 4) is kept only for the real chassis protocol test;
+    # keep both disabled so the robot does not turn twice.
+    startup_spin: false
     startup_spin_timeout: 60.0
+
+    # In-place 360 deg scan.  Run once before navigation and, for A3D-E, before
+    # every ESCAPE entry / restart, so the 15 m map is complete when the
+    # virtual point is sampled.  scan_timeout covers a blocked chassis.
+    scan_enabled: true
+    scan_rate: 0.6           # rad/s -> 360 deg in ~10.5 s
+    scan_angle_deg: 360.0
+    scan_timeout: 45.0
+    scan_before_escape: true
 
     # Gazebo track odometry yaw drifts after a long in-place spin; integrating
     # the body twist with the IMU heading keeps x/y consistent.

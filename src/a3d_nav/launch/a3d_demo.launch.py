@@ -189,8 +189,12 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('wait_for_done', default_value='true'),
         DeclareLaunchArgument('control_mode', default_value='direct'),
-        DeclareLaunchArgument('startup_spin', default_value='true'),
-        DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
+        DeclareLaunchArgument('startup_spin', default_value='false',
+                              description='Lower-bridge action spin (L,90 x 4). '
+                                          'Off by default: the 360 deg scan is '
+                                          'now done by the node.'),
+        DeclareLaunchArgument('startup_spin_deg', default_value='0.0',
+                              description='Lower-bridge spin angle [deg]; 0 = off.'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
         DeclareLaunchArgument('startup_spin_timeout', default_value='60.0'),
         sim,

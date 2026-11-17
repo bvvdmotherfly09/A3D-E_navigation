@@ -384,6 +384,27 @@ class A3DEscape:
         self._event(f'ESCAPE L{self.escape_level}: {reason} -> resample '
                     f'(side {self.forced_side:+d}, dist x{self.vp_dist_scale:.2f})')
 
+    def note_scan(self, duration: float) -> None:
+        """A turn-in-place scan must not count as "no progress".
+
+        Shifts the escape clocks by the scan duration and re-bases every stall
+        detector, so the robot is not immediately escalated after the scan.
+        """
+        d = max(0.0, float(duration))
+        if self.escape_start is not None:
+            self.escape_start += d
+        if self.last_plan_time is not None:
+            self.last_plan_time += d
+        if self._last_pose is not None:
+            self._cp = (float(self._last_pose[0]), float(self._last_pose[1]))
+        self._cp_frame = self._frame
+        self.progress_stalled = False
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = self._frame
+        self.d1_count = 0
+        self.d4_count = 0
+        self.theta_hist.clear()
+
     def exit_all_escapes(self) -> None:
         """Drop every escape level (used when the whole escape is useless).
 

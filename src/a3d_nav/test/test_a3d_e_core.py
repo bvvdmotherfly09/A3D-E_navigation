@@ -261,3 +261,21 @@ def test_escape_gate_stays_quiet_while_approaching_the_point():
         esc.update(res, pose, 20.0, 0.2 + 0.1 * k)
     assert esc.escape_level == 1
     assert esc.virtual_point is not None
+
+
+def test_note_scan_rebases_the_escape_clocks():
+    p, res = make_result()
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0,
+                                    selector='greedy', d1_frames=2))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([10.0, 0.0, 0.0, 0.0])
+    _enter_escape(esc, res, pose)
+    esc.set_virtual_point((14.0, 0.0), res, pose)
+    res.v_ratio = 0.8
+    esc.update(res, pose, 20.0, 1.0)
+    start = esc.escape_start
+    esc.note_scan(10.0)
+    assert abs(esc.escape_start - (start + 10.0)) < 1e-9
+    assert esc.vp_best_dist == float('inf')
+    assert esc.d1_count == 0
+    assert esc.progress_stalled is False

@@ -18,6 +18,7 @@ Conventions
   theta_R = atan2(F_y, F_x).  Both are consistent with their own frame.
 """
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -531,3 +532,41 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
         sector_debug=sector_debug,
         cell_debug=cell_debug,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Motion adaptation (A3D theta_R / v_R -> track setpoint)
+# --------------------------------------------------------------------------- #
+def motion_command(err: float, v_ratio: float, v_max: float, v_min: float,
+                   turn_in_place: float, lookahead: float, max_yaw_rate: float,
+                   vp_distance: float | None = None,
+                   vp_bearing: float | None = None,
+                   vp_close_dist: float = 3.0,
+                   vp_turn_angle: float = math.radians(60.0)) -> tuple[float, float]:
+    """Turn the selected free-space direction into (v, w) for the tracks.
+
+    Two additions on top of the plain pure-pursuit law, both aimed at the
+    "orbit around the virtual point" failure seen in the concave runs:
+
+    * turn in place when the escape is badly misaligned with its virtual
+      point (> ``vp_turn_angle``), using the *virtual point* bearing as the
+      target rather than the selected sector;
+    * drop the ``v_min`` cruise floor when the virtual point is closer than
+      ``vp_close_dist`` so the last metres can be driven slowly.
+
+    ``vp_distance``/``vp_bearing`` are None outside an escape.
+    """
+    close = vp_distance is not None and vp_distance < float(vp_close_dist)
+    misaligned = vp_bearing is not None and abs(vp_bearing) > float(vp_turn_angle)
+    aim = float(vp_bearing) if (misaligned and vp_bearing is not None) else float(err)
+
+    if abs(err) > turn_in_place or misaligned:
+        w = max(-0.6, min(0.6, 0.8 * aim))
+        return 0.0, float(w)
+
+    v = v_max * max(0.0, min(1.0, v_ratio)) * max(0.35, math.cos(err))
+    if not close and v_max > 0.0:
+        v = max(v, v_min)
+    v = min(v, v_max) if v_max > 0.0 else v
+    w = 2.0 * v * math.sin(err) / max(lookahead, 0.2)
+    return float(v), float(max(-max_yaw_rate, min(max_yaw_rate, w)))

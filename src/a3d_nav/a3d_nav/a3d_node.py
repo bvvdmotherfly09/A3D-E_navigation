@@ -29,9 +29,10 @@ from std_msgs.msg import Bool, Float32, String
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
-from .a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix,
-                       up_from_imu_quaternion)
+from .a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+                       quat_to_matrix, up_from_imu_quaternion)
 from .local_map import LocalMap
+from .scan import ScanController, ScanParams
 
 
 def wrap_angle(a: float) -> float:
@@ -97,9 +98,23 @@ class A3DNode(Node):
         # In angle mode the bridge spins the robot 360 deg after READY while
         # this node keeps mapping; navigation starts when the bridge reports
         # completion.  In velocity mode the spin is skipped.
-        self.startup_spin = bool(self.declare_parameter('startup_spin', True).value)
+        self.startup_spin = bool(self.declare_parameter('startup_spin', False).value)
         self.startup_spin_timeout = float(
             self.declare_parameter('startup_spin_timeout', 60.0).value)
+        # In-place 360 deg scan (replaces the lower-bridge action spin).  It is
+        # run once before navigation and, for A3D-E, before every escape so the
+        # 15 m map is complete when a virtual point is sampled.
+        self.scan = ScanController(ScanParams(
+            enabled=bool(self.declare_parameter('scan_enabled', True).value),
+            rate=float(self.declare_parameter('scan_rate', 0.6).value),
+            angle_deg=float(self.declare_parameter('scan_angle_deg', 360.0).value),
+            timeout=float(self.declare_parameter('scan_timeout', 45.0).value),
+            before_escape=bool(
+                self.declare_parameter('scan_before_escape', True).value),
+        ))
+        self.scan_done = not self.scan.params.enabled
+        self._scan_escape_id = -1
+        self.last_result = None
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
@@ -424,7 +439,14 @@ class A3DNode(Node):
             np.save(self.dump_npy, pts_eval)
             self.get_logger().info(f'dumped {pts_eval.shape} points to {self.dump_npy}')
 
+        # While scanning nothing is planned: the escape state machine must not
+        # see a rotating robot as "no progress".
+        if self.scan.active:
+            self._scan_tick(self.last_result, dist, yaw, z)
+            return
+
         result = self.evaluate_planning(pts_eval, bearing)
+        self.last_result = result
 
         if self.frames < self.warmup_frames:
             self.state = 'WARMUP'
@@ -471,6 +493,18 @@ class A3DNode(Node):
             self.frames += 1
             self.proc_ms = (time.perf_counter() - t_proc) * 1e3
             return
+        # 360 deg scan before the first navigation step (replaces the
+        # lower-bridge L,90 x 4 action spin).
+        if not self.scan_done and not self.scan.active:
+            self._begin_scan('startup')
+            self._scan_tick(result, dist, yaw, z)
+            return
+        # ... and before every ESCAPE entry / restart (A3D-E only).
+        if self._want_escape_scan():
+            self._begin_scan('escape')
+            self._scan_tick(result, dist, yaw, z)
+            return
+
         if (self.failure_watchdog and dist > self.goal_tol
                 and self._check_navigation_failure(now, dist, result)):
             self.failed = True
@@ -604,6 +638,66 @@ class A3DNode(Node):
                 return True
         return False
 
+    # ------------------------------------------------------------------ scan
+    def _current_yaw(self) -> float:
+        q = self.imu_q
+        if q is not None and np.linalg.norm(q) > 0.5:
+            return quat_yaw(*q)
+        return float(self.pose[3])
+
+    def _begin_scan(self, reason: str) -> None:
+        self.scan.begin(self._current_yaw(), time.monotonic(), reason)
+        self.state = 'SCAN'
+        self.get_logger().info(
+            f'SCAN ({reason}): {self.scan.params.angle_deg:.0f} deg at '
+            f'{self.scan.params.rate:.2f} rad/s')
+
+    def _scan_tick(self, result, dist: float, yaw: float, z: float) -> None:
+        """Turn in place, keep logging; planning is skipped while active."""
+        x = float(self.pose[0])
+        y = float(self.pose[1])
+        cmd = Twist()
+        status = self.scan.update(self._current_yaw(), time.monotonic())
+        if status == 'running':
+            self.state = 'SCAN'
+            cmd.angular.z = float(self.scan.params.rate)
+        else:
+            self._finish_scan()
+        if result is not None:
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+        self._publish_motion(cmd)
+        self.frames += 1
+
+    def _finish_scan(self) -> None:
+        dur = self.scan.finish(time.monotonic())
+        if self.scan.reason == 'startup':
+            self.scan_done = True
+        esc = getattr(self, 'escape', None)
+        if esc is not None and esc.mode == 'ESCAPE':
+            self._scan_escape_id = int(esc.escape_count)
+            esc.note_scan(dur)
+        # A full turn is not "no progress": re-base every stall clock.
+        self.nav_start = time.monotonic()
+        self.failure_pose_hist.clear()
+        self.failure_theta_hist.clear()
+        self.failure_low_since = None
+        self.low_v_count = 0
+        self.theta_filt = None
+        self.state = 'NAVIGATE'
+        self.get_logger().info(
+            f'SCAN done ({self.scan.reason}): {self.scan.progress_deg:.0f} deg in '
+            f'{dur:.1f}s ({self.scan.result})')
+
+    def _want_escape_scan(self) -> bool:
+        esc = getattr(self, 'escape', None)
+        if esc is None or not self.scan.params.enabled or not self.scan.params.before_escape:
+            return False
+        if esc.mode != 'ESCAPE' or esc.virtual_point is not None:
+            return False
+        return self._scan_escape_id != int(esc.escape_count)
+
     def _drive(self, result, dist: float) -> None:
         cmd = Twist()
         if dist <= self.goal_tol:
@@ -638,20 +732,13 @@ class A3DNode(Node):
                 self.theta_filt + (1.0 - self.theta_lpf) * wrap_angle(theta_cmd - self.theta_filt))
         err = self.theta_filt
 
-        if abs(err) > self.turn_in_place:
-            # turn in place (slowly) to re-acquire free space
-            cmd.linear.x = 0.0
-            cmd.angular.z = float(np.clip(0.8 * err, -0.6, 0.6))
-        else:
-            v = self.v_max * result.v_ratio * max(0.35, math.cos(err))
-            # optional cruise floor: real tracks stall below ~0.15 m/s and the
-            # A3D velocity coefficient can get very small in cluttered scenes
-            v = max(v, self.v_min) if self.v_max > 0.0 else v
-            v = min(v, self.v_max)
-            cmd.linear.x = float(v)
-            # pure-pursuit style steering towards the force direction
-            w = 2.0 * v * math.sin(err) / max(self.lookahead, 0.2)
-            cmd.angular.z = float(np.clip(w, -self.max_yaw_rate, self.max_yaw_rate))
+        v, w = motion_command(
+            err, result.v_ratio, self.v_max, self.v_min,
+            self.turn_in_place, self.lookahead, self.max_yaw_rate,
+            vp_distance=getattr(result, 'vp_distance', None),
+            vp_bearing=getattr(result, 'vp_bearing', None))
+        cmd.linear.x = float(v)
+        cmd.angular.z = float(w)
         self._publish_motion(cmd)
 
     # ------------------------------------------------------------------ output

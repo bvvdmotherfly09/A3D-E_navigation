@@ -2,8 +2,8 @@ import math
 
 import numpy as np
 
-from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix,
-                              steering_weights)
+from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+                              quat_to_matrix, steering_weights)
 
 
 def plane_points(slope_deg: float, r0: float = 1.1, r1: float = 7.9,
@@ -222,3 +222,34 @@ def test_local_map_registration_recovers_translation():
     assert abs(pose[0] - 0.5) < 0.06
     assert abs(pose[1] - 0.2) < 0.06
     assert abs(pose[2]) < 0.06
+
+
+# --------------------------------------------------------------------------- #
+# Motion adaptation (theta_R / v_R -> track setpoint)
+# --------------------------------------------------------------------------- #
+def test_motion_turns_in_place_when_virtual_point_is_off_heading():
+    v, w = motion_command(0.05, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8,
+                          vp_distance=4.0, vp_bearing=math.radians(90.0))
+    assert v == 0.0
+    assert w > 0.0
+
+
+def test_motion_turns_in_place_on_large_error():
+    v, w = motion_command(1.5, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
+    assert v == 0.0
+    assert abs(w) > 0.0
+
+
+def test_motion_drops_the_cruise_floor_close_to_the_virtual_point():
+    v_far, _ = motion_command(0.05, 0.05, 0.28, 0.18, 1.1, 1.0, 0.8,
+                              vp_distance=6.0, vp_bearing=0.05)
+    v_near, _ = motion_command(0.05, 0.05, 0.28, 0.18, 1.1, 1.0, 0.8,
+                               vp_distance=2.0, vp_bearing=0.05)
+    assert v_far >= 0.18          # cruise floor applies on the open road
+    assert v_near < 0.18          # ... but not for the last metres to the point
+
+
+def test_motion_plain_pursuit_without_a_virtual_point():
+    v, w = motion_command(0.1, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
+    assert 0.18 <= v <= 0.28
+    assert w > 0.0

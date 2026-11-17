@@ -220,12 +220,28 @@ class A3DENode(A3DNode):
         # sample a traversable rear-side point from the 15 m SSLAM.  The
         # escape drives to it and then resumes the original goal.
         if self.escape.mode == 'ESCAPE' and self.escape.virtual_point is None:
-            wp = self._sample_rear_point()
+            # A 360 deg scan must run before the first point of every escape:
+            # the control step performs it and sets _scan_escape_id when done.
+            pending_scan = (
+                self.scan.params.enabled and self.scan.params.before_escape
+                and self._scan_escape_id != int(self.escape.escape_count))
+            wp = None if pending_scan else self._sample_rear_point()
             if wp is not None:
                 self.escape.set_virtual_point(wp, result, self.pose)
                 self.get_logger().info(
                     f'A3D-E virtual point ({wp[0]:.2f}, {wp[1]:.2f}) '
                     f'{self.escape.point_distance(self.pose):.2f} m away')
+        # expose the active virtual point to the motion layer so it can turn in
+        # place when close / badly aligned (the concave orbit failure)
+        vp = self.escape.virtual_point
+        if vp is not None:
+            dx, dy = float(vp[0]) - x, float(vp[1]) - y
+            result.vp_distance = math.hypot(dx, dy)
+            result.vp_bearing = math.atan2(dy, dx) - float(self.pose[3])
+            result.vp_bearing = (result.vp_bearing + math.pi) % (2.0 * math.pi) - math.pi
+        else:
+            result.vp_distance = None
+            result.vp_bearing = None
         result.escape_mode = self.escape.mode
         result.escape_reason = self.escape.reason
         result.escape_virtual = int(self.escape.virtual_sector)

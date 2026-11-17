@@ -61,6 +61,16 @@ python3 runs/make_report.py
 | 出生高度 | `sim.launch.py` 的 `spawn_z` 默认 `auto`：读 world 的 heightmap，在 (spawn_x, spawn_y) 采样，`z = h + 0.09 + 0.20` | valley 0.533→0.823 m，`runs/valley/a3d_auto` **ARRIVED 200 s / 0.44 m**（原来 0.65 m 时 0.01 m 位移） |
 | 分级逃逸 | ESCAPE 内部复用启动门控（D1+进度 / 虚拟点停滞 10 s）；L1→L2 换侧取点，L2 再触发则清空全部层级并重启新逃逸 | 单测 36 项通过；`runs/trap/a3de_n1` 中 L1 的点 12.2 m 停滞 → **L2@92.8 s** → 2 个链点、相位 37.6° → **ARRIVED 338.8 s / 0.495 m** |
 
+## V1.4 改动后的验证（2026-11-17 晚）
+
+| 项 | 做法 | 结果 |
+| --- | --- | --- |
+| 360° scan（节点级） | `scan_enabled`、`scan_rate=0.6`、`scan_angle_deg=360`、`scan_timeout=45`；启动前一次、每次 ESCAPE 前一次（含重启） | `trap/a3de_v13` 日志：`SCAN (startup) 360 deg in 8.9 s`、`ESCAPE → SCAN (escape) 363 deg in 8.4 s`；CSV 里出现 `SCAN` 状态行 |
+| 绕圈兜底 | `motion_command()`：`d(VP)<3 m` 或 `|VP 方位|>60°` 时原地转，且接近 VP 时取消 `v_min` 巡航下限 | 单测 45 项通过；`trap/a3de_v13` 里 L1 的点在 3.7 m 处停滞 30 s 后被分级门控升级到 L2（不再是无限绕圈） |
+| 只保留新 scan | 两个 launch 的 `startup_spin` 默认 false、`startup_spin_deg` 默认 0；bridge 的 `L,90×4` 不再使用 | — |
+
+> 注意：`trap/a3de_v13`（seed 1）本轮**未到达**（ABORT，链相位只到 25.5° < 30°）。加入 scan 后地图更全、虚拟点也不同，单次结果与上一轮（无 scan，seed 1 到达）不可直接比较；需要多种子重跑。
+
 三个根因：①valley 的 0.65 m 出生高度会让车卡在出生点（同图 1.2 m 即到达）；
 ②concave 的虚拟点只筛"点处坡度"，未筛"方向可达"，导致在点外 ~3.5 m 绕圈；
 ③逃逸成败对首个随机点敏感（trap 3/3、concave 1/3）。

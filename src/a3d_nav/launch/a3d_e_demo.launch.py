@@ -210,8 +210,12 @@ def generate_launch_description() -> LaunchDescription:
                               description='A3D-E annealing/point-sampling seed.'),
         DeclareLaunchArgument('phase_stop_deg', default_value='30.0',
                               description='Escape-chain phase stop threshold [deg].'),
-        DeclareLaunchArgument('startup_spin', default_value='true'),
-        DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
+        DeclareLaunchArgument('startup_spin', default_value='false',
+                              description='Lower-bridge action spin (L,90 x 4). '
+                                          'Off by default: the 360 deg scan is '
+                                          'now done by the node.'),
+        DeclareLaunchArgument('startup_spin_deg', default_value='0.0',
+                              description='Lower-bridge spin angle [deg]; 0 = off.'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
         DeclareLaunchArgument('startup_spin_timeout', default_value='60.0'),
         sim,
