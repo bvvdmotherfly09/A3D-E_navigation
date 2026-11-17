@@ -176,3 +176,88 @@ def test_phase_chain_requires_phase_shift_around_goal():
     esc.set_virtual_point(b, res, pose)
     esc.update(res, np.array([b[0], b[1], 0.0, 0.0]), 15.0, 0.6)
     assert esc.mode == 'NAVIGATE'
+
+
+# ---------------------------------------------------------------- nested escape
+def _enter_escape(esc, res, pose, dist=20.0, t=0.0):
+    res.v_ratio = 0.0
+    esc.update(res, pose, dist, t)
+    esc.update(res, pose, dist, t + 0.1)
+    assert esc.mode == 'ESCAPE'
+    assert esc.escape_level == 1
+
+
+def test_nested_escape_escalates_when_virtual_point_stalls():
+    """The escape-start gate is re-used inside ESCAPE (level 1 -> 2)."""
+    p, res = make_result()
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0,
+                                    selector='greedy', d1_frames=2,
+                                    vp_progress_frames=5, vp_progress_radius=0.5))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([10.0, 0.0, 0.0, 0.0])
+    _enter_escape(esc, res, pose)
+    res.v_ratio = 0.8                     # field healthy: only the VP gate can fire
+    esc.set_virtual_point((14.0, 0.0), res, pose)     # 4 m ahead, never reached
+    for k in range(6):
+        esc.update(res, pose, 20.0, 0.2 + 0.1 * k)
+    assert esc.escape_level == 2
+    assert esc.virtual_point is None      # point dropped -> the node resamples
+    assert esc.forced_side != 0           # side flipped
+    assert esc.vp_dist_scale > 1.0        # pushed further out
+
+
+def test_nested_escape_second_trigger_restarts_the_whole_stack():
+    """Level 2 failing again wipes every level and starts a new escape."""
+    p, res = make_result()
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0,
+                                    selector='greedy', d1_frames=2,
+                                    vp_progress_frames=4))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([10.0, 0.0, 0.0, 0.0])
+    _enter_escape(esc, res, pose)
+    res.v_ratio = 0.8
+    for _ in range(2):
+        esc.set_virtual_point((14.0, 0.0), res, pose)
+        for k in range(5):
+            esc.update(res, pose, 20.0, 0.2 + 0.1 * k)
+    assert esc.escape_resets == 1
+    assert esc.mode == 'ESCAPE'
+    assert esc.escape_level == 1          # brand-new escape, level 1
+    assert esc.escape_anchor is not None
+    assert esc.vp_dist_scale == 1.0
+
+
+def test_nested_escape_aborts_after_max_restarts():
+    p, res = make_result()
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0,
+                                    selector='greedy', d1_frames=2,
+                                    vp_progress_frames=3, max_escape_resets=0))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([10.0, 0.0, 0.0, 0.0])
+    _enter_escape(esc, res, pose)
+    res.v_ratio = 0.8
+    for _ in range(2):
+        esc.set_virtual_point((14.0, 0.0), res, pose)
+        for k in range(4):
+            esc.update(res, pose, 20.0, 0.2 + 0.1 * k)
+        if esc.mode == 'ABORT':
+            break
+    assert esc.mode == 'ABORT'
+    assert esc.escape_resets >= 1
+
+
+def test_escape_gate_stays_quiet_while_approaching_the_point():
+    p, res = make_result()
+    esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0,
+                                    selector='greedy', d1_frames=2,
+                                    vp_progress_frames=4, vp_progress_radius=0.5))
+    esc.goal = (26.0, 0.0)
+    pose = np.array([10.0, 0.0, 0.0, 0.0])
+    _enter_escape(esc, res, pose)
+    res.v_ratio = 0.8
+    esc.set_virtual_point((20.0, 0.0), res, pose)     # 10 m away
+    for k in range(10):
+        pose = np.array([10.0 + 0.7 * k, 0.0, 0.0, 0.0])   # closing 0.7 m / frame
+        esc.update(res, pose, 20.0, 0.2 + 0.1 * k)
+    assert esc.escape_level == 1
+    assert esc.virtual_point is not None

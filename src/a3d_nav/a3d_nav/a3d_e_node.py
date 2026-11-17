@@ -39,7 +39,7 @@ class A3DENode(A3DNode):
             self.escape_csv_writer = csv.writer(self.escape_csv_file)
             self.escape_csv_writer.writerow([
                 't', 'mode', 'reason', 'virtual', 'real_goal', 'dist',
-                'v_ratio', 'theta_deg', 'h_forward', 'escape_time'])
+                'v_ratio', 'theta_deg', 'h_forward', 'escape_time', 'level'])
         self.get_logger().info(
             f'A3D-E enabled={self.escape.p.enabled} selector={self.escape.p.selector} '
             f'D1={self.escape.p.d1_v_ratio}/{self.escape.p.d1_time}s '
@@ -121,6 +121,12 @@ class A3DENode(A3DNode):
         dy = pts[:, 1] - y
         r = np.hypot(dx, dy)
         p = self.escape.p
+        # Nested-escape hints (V1.3): after an escalation the sampler must use
+        # the flipped side and push the point further out, otherwise level 2
+        # would simply reproduce level 1.
+        forced_side = int(getattr(self.escape, 'forced_side', 0) or 0)
+        dist_scale = max(1.0, float(getattr(self.escape, 'vp_dist_scale', 1.0) or 1.0))
+        vp_min = p.vp_dist_min * dist_scale
         goal = self.escape.goal
         anchor = self.escape.escape_anchor
         if goal is None or anchor is None:
@@ -148,7 +154,7 @@ class A3DENode(A3DNode):
             band = (r >= 4.0) & (r <= p.vp_dist_max)
             pos = int(np.count_nonzero((cross > 0.0) & band))
             neg = int(np.count_nonzero((cross < 0.0) & band))
-            side = 1 if pos >= neg else -1
+            side = forced_side if forced_side else (1 if pos >= neg else -1)
             # first point: body rear-side lobes, away from the rear corridor
             beta = (np.degrees(np.arctan2(dy, dx) - yaw) + 180.0) % 360.0 - 180.0
             in_lobe = (((beta >= p.vp_angle_lo) & (beta <= p.vp_angle_hi)) |
@@ -156,16 +162,16 @@ class A3DENode(A3DNode):
                         (beta <= p.vp_angle_hi2 - 360.0)))
             by = -np.sin(yaw) * dx + np.cos(yaw) * dy
             bx = np.cos(yaw) * dx + np.sin(yaw) * dy
-            m = ((r >= p.vp_dist_min) & (r <= p.vp_dist_max) & in_lobe
+            m = ((r >= vp_min) & (r <= p.vp_dist_max) & in_lobe
                  & (bx <= 1.0) & (np.sign(cross) == side))
             idx = np.where(m)[0]
             if idx.size == 0:
-                m = ((r >= max(1.5, p.vp_dist_min - 1.0))
+                m = ((r >= max(1.5, vp_min - 1.0))
                      & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0)
                      & (np.sign(cross) == side))
                 idx = np.where(m)[0]
             if idx.size == 0:
-                m = ((r >= max(1.5, p.vp_dist_min - 1.0))
+                m = ((r >= max(1.5, vp_min - 1.0))
                      & (r <= p.vp_dist_max) & (np.abs(beta) >= 90.0)
                      & (np.abs(np.abs(beta) - 180.0) >= 20.0))
                 idx = np.where(m)[0]
@@ -237,7 +243,8 @@ class A3DENode(A3DNode):
                 int(self.escape.virtual_sector), int(self.escape.real_goal_sector),
                 f'{dist:.3f}', f'{float(result.v_ratio):.3f}',
                 f'{math.degrees(float(result.theta)):.1f}',
-                f'{d.h_forward:.3f}', f'{d.escape_time:.2f}'])
+                f'{d.h_forward:.3f}', f'{d.escape_time:.2f}',
+                int(self.escape.escape_level)])
             self.escape_csv_file.flush()
         return result
 
@@ -252,6 +259,8 @@ class A3DENode(A3DNode):
             'virtual_sector': int(self.escape.virtual_sector),
             'real_goal_sector': int(self.escape.real_goal_sector),
             'escape_count': int(self.escape.escape_count),
+            'escape_level': int(self.escape.escape_level),
+            'escape_resets': int(self.escape.escape_resets),
             'best_dist': float(self.escape.best_dist),
             'd1_since': self.escape.d1_since,
             'd4_since': self.escape.d4_since,

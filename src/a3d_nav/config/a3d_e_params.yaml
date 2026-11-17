@@ -75,6 +75,18 @@
     chain_step_deg: 2.0
     chain_max_points: 20
 
+    # Nested escape (V1.3): the escape-start gate is re-used inside ESCAPE.
+    #   level 1 -> 2 : point stalls -> drop it, flip the side, push it further
+    #   level 2 -> restart: wipe every level and start a brand-new escape
+    # max_escape_resets bounds the restart loop (then ABORT).
+    nested_escape: true
+    max_escape_level: 2
+    max_escape_resets: 3
+    vp_progress_radius: 0.5     # [m] the VP distance must improve by this
+    vp_progress_frames: 200     # [frames @ 20 Hz = 10 s]
+    l2_side_flip: true
+    l2_dist_scale: 1.5
+
     # energy weights, E = -(w_h*h + w_goal*cos + w_rear*(-cos) + w_fail*c + w_stab*m)
     # w_rear rewards the rear hemisphere (backing out of the concave); it is
     # subtracted from the goal-alignment term, so w_rear > w_goal is intentional.

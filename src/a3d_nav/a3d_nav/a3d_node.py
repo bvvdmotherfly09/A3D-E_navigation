@@ -831,6 +831,7 @@ class A3DNode(Node):
                 'phase0': float(getattr(esc, 'escape_phase0', 0.0)),
                 'phase': float(esc.phase_of(self.pose)),
                 'chain_side': int(getattr(esc, 'chain_side', 0)),
+                'level': int(getattr(esc, 'escape_level', 0)),
                 'chain_count': int(getattr(esc, 'chain_count', 0)),
                 'anchor': (None if getattr(esc, 'escape_anchor', None) is None
                            else tuple(float(v) for v in esc.escape_anchor)),

@@ -20,10 +20,29 @@
 ## 2. 状态机与判据
 
 ```
-NAVIGATE --D1/D2/D3/D4--> ESCAPE --goal-free/progress--> NAVIGATE
-                                  \--Tmax--> ABORT
+NAVIGATE --D1/D2/D3/D4--> ESCAPE(L1) --goal-free/progress--> NAVIGATE
+                              |  ^
+              same gate fires |  | new point
+                              v  |
+                          ESCAPE(L2) --same gate again--> reset all levels,
+                                                        start a brand-new
+                                                        ESCAPE(L1) from here
+                                  \--Tmax / resets exhausted--> ABORT
 NAVIGATE --dG<=R_arr--> ARRIVED
 ```
+
+### 2.1 分级逃逸（V1.3）
+
+逃逸不再是一层：**启动逃逸的那套"还有没有进展"门控在 ESCAPE 内部被复用一次**。
+
+- 判据 = `D1（合力塌缩，且进度检查点未刷新）` **或** `虚拟点停滞`（最近 10 s 内到虚拟点的
+  最近距离没有比历史最好再近 `vp_progress_radius=0.5 m`）。
+- 第一次触发 → **L1→L2**：丢掉当前虚拟点、把链换到另一侧、把下一个点的距离下限 ×1.5，
+  重新取点（`l2_side_flip` / `l2_dist_scale`）。
+- L2 再次触发 → **清空全部逃逸层级**（anchor/相位/链/侧向都复位，失败扇区记忆保留），
+  以当前位姿为新的 A **立即启动一次全新的逃逸（L1）**。
+- 重启次数超过 `max_escape_resets=3` 则 ABORT，避免死循环。
+- 该层级写入 `escape.csv` 的 `level` 列与 `/a3d_e/status`，不影响 `mode` 原有的语义。
 
 | 判据 | 实现 |
 | --- | --- |

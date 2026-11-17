@@ -101,6 +101,23 @@ class EscapeParams:
     phase_stop_deg: float = 30.0
     chain_step_deg: float = 2.0
     chain_max_points: int = 20
+
+    # --- nested escape (V1.3) -------------------------------------------
+    # The gate that starts an escape is re-used *inside* the escape.  When it
+    # fires again (virtual point stops getting closer, or the field collapses
+    # with no progress) the escape is escalated instead of being abandoned:
+    #   level 1 -> level 2 : drop the current point, flip the chain side and
+    #                        push the next point further out;
+    #   level 2 -> restart : drop every escape level and start a brand-new
+    #                        escape from the current pose (fail memory kept).
+    # max_escape_resets bounds the restart loop so a dead robot still aborts.
+    nested_escape: bool = True
+    max_escape_level: int = 2
+    max_escape_resets: int = 3
+    vp_progress_radius: float = 0.5     # [m] the VP distance must improve by
+    vp_progress_frames: int = 200       # [frames @20 Hz = 10 s]
+    l2_side_flip: bool = True
+    l2_dist_scale: float = 1.5
     w_h: float = 1.0
     w_goal: float = 2.0
     # Rear-hemisphere bias.  The escape must back out of the concave first;
@@ -168,6 +185,14 @@ class A3DEscape:
         self.best_dist = float('inf')
         self.first_update = None
         self.escape_count = 0
+        # nested-escape state (V1.3)
+        self.escape_level = 0          # 0 = not escaping, 1/2 = escape level
+        self.escape_resets = 0         # hard restarts of the whole stack
+        self.forced_side = 0           # +1/-1: side forced for the next point
+        self.vp_dist_scale = 1.0       # >=1: pushes the next point further out
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = 0
+        self._gate_reason = ''
         self.rng = np.random.default_rng(ep.sa_seed)
         self.events = []
         self.debug = EscapeDebug()
@@ -312,6 +337,97 @@ class A3DEscape:
         return ''
 
     # ---------------------------------------------------------------- escape
+    def _escape_gate(self, result: A3DResult) -> str:
+        """Re-use the escape-start gate *inside* ESCAPE.
+
+        Two signals, both "am I still making progress":
+          * D1 (force collapse) -- same normalised v_ratio detector as
+            NAVIGATE, but additionally gated by the frame/odometry progress
+            checkpoint, otherwise a single blind frame would escalate;
+          * VP stall -- the distance to the active virtual point has not
+            improved by ``vp_progress_radius`` within ``vp_progress_frames``.
+        Returns '' while the escape is working, else a short reason string.
+        """
+        if result.v_ratio < self.p.d1_v_ratio:
+            self.d1_count += 1
+        else:
+            self.d1_count = 0
+        if self.d1_count >= self.p.d1_frames and self.progress_stalled:
+            return 'D1'
+
+        if self.virtual_point is None or self._last_pose is None:
+            return ''
+        d = self.point_distance(self._last_pose)
+        if d < self.vp_best_dist - self.p.vp_progress_radius:
+            self.vp_best_dist = d
+            self.vp_cp_frame = self._frame
+            return ''
+        if self._frame - self.vp_cp_frame >= self.p.vp_progress_frames:
+            return f'VP-stall({d:.1f}m)'
+        return ''
+
+    def _escalate(self, result: A3DResult, now: float, reason: str) -> None:
+        """Go from escape level 1 to level 2: same gate, different point."""
+        self.escape_level += 1
+        if self.p.l2_side_flip:
+            self.forced_side = -self.chain_side if self.chain_side else -1
+        self.chain_side = 0
+        self.chain_count = 0
+        self.vp_dist_scale *= self.p.l2_dist_scale
+        self.virtual_point = None
+        self.virtual_sector = -1
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = self._frame
+        self.d1_count = 0
+        self.exit_since = None
+        self.last_plan_time = now
+        self._event(f'ESCAPE L{self.escape_level}: {reason} -> resample '
+                    f'(side {self.forced_side:+d}, dist x{self.vp_dist_scale:.2f})')
+
+    def exit_all_escapes(self) -> None:
+        """Drop every escape level (used when the whole escape is useless).
+
+        The fail memory of the sector that just failed is kept, and is charged
+        by the next ``_enter_escape``.
+        """
+        if self.virtual_sector >= 0:
+            self.last_escape_sector = self.virtual_sector
+        self.mode = 'NAVIGATE'
+        self.virtual_point = None
+        self.virtual_sector = -1
+        self.escape_anchor = None
+        self.escape_phase0 = 0.0
+        self.chain_side = 0
+        self.chain_count = 0
+        self.forced_side = 0
+        self.vp_dist_scale = 1.0
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = self._frame
+        self.escape_start = None
+        self.escape_start_dist = None
+        self.last_plan_time = None
+        self.exit_since = None
+        self.d1_count = 0
+        self.d4_count = 0
+        self.d1_since = None
+        self.d4_since = None
+        self.escape_level = 0
+        self.escape_resets += 1
+
+    def _restart_escape(self, result: A3DResult, now: float, reason: str) -> None:
+        """Level 2 also failed: wipe the stack and start a brand-new escape."""
+        self._event(f'ESCAPE L{self.escape_level} failed ({reason}); '
+                    f'reset all levels, restart escape #{self.escape_resets + 1}')
+        self.exit_all_escapes()
+        if self.escape_resets > self.p.max_escape_resets:
+            self.mode = 'ABORT'
+            self._event(f'ABORT: {self.escape_resets} escape restarts exhausted')
+            result.v_ratio = 0.0
+            result.theta = 0.0
+            return
+        # a fresh anchor at the current pose, level 1 again
+        self._enter_escape(result, now, 'restart', dist=float('nan'))
+
     def reset_after_escape(self, now: float) -> None:
         """Clear all deadlock/progress residue when ESCAPE hands control back.
 
@@ -337,7 +453,12 @@ class A3DEscape:
 
     def _enter_escape(self, result: A3DResult, now: float, reason: str,
                      dist: float = float('nan')) -> None:
-        self.real_goal_sector = int(result.i_goal)
+        # The goal sector must come from the bearing, not from result.i_goal:
+        # inside an escape i_goal has already been rewritten to the virtual
+        # sector, so a restart would otherwise record the wrong sector.
+        ang = wrap_angle(float(result.goal_bearing))
+        self.real_goal_sector = int(
+            round(ang / (2.0 * math.pi / self.n))) % self.n
         self.virtual_point = None
         if self._last_pose is not None and self.goal is not None:
             self.escape_anchor = (float(self._last_pose[0]), float(self._last_pose[1]))
@@ -347,6 +468,12 @@ class A3DEscape:
             self.escape_phase0 = 0.0
         self.chain_side = 0
         self.chain_count = 0
+        # every entry is a fresh level-1 escape
+        self.escape_level = 1
+        self.d1_count = 0
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = self._frame
+        self._gate_reason = ''
         if self.last_escape_sector is not None:
             self.fail_counts[self.last_escape_sector] += 1
         allowed = np.asarray(result.candidates, dtype=bool) & (result.h >= self.p.h_min)
@@ -434,6 +561,10 @@ class A3DEscape:
         """Set a world-frame escape point; recompute its sector each tick."""
         self.virtual_point = (float(point[0]), float(point[1]))
         self.mode = 'ESCAPE'
+        # a new point is a new approach attempt: restart the VP progress gate
+        self.vp_best_dist = float('inf')
+        self.vp_cp_frame = self._frame
+        self.d1_count = 0
         if result is not None:
             self.apply_point(result, pose)
 
@@ -477,6 +608,9 @@ class A3DEscape:
                 and progress
                 and now - self.exit_since >= self.p.exit_time) or new_low:
             self.mode = 'NAVIGATE'
+            self.escape_level = 0
+            self.forced_side = 0
+            self.vp_dist_scale = 1.0
             why = 'goal-free' if free else 'new-low'
             self._event(f'ESCAPE exit ({why})')
             self.d1_since = None
@@ -519,6 +653,7 @@ class A3DEscape:
             self.last_progress_time = now
         if dist <= 0.5:
             self.mode = 'ARRIVED'
+            self.escape_level = 0
             self.debug = self._make_debug(result, dist)
             return result
         if self.mode == 'ABORT':
@@ -530,11 +665,27 @@ class A3DEscape:
             if self.escape_start is not None and now - self.escape_start > self.p.max_escape_time:
                 self.mode = 'ABORT'
                 self._event('ABORT escape timeout')
+                self.escape_level = 0
                 result.v_ratio = 0.0
                 result.theta = 0.0
                 self.debug = self._make_debug(result, dist)
                 return result
             self.real_goal_sector = int(result.i_goal) if self.real_goal_sector < 0 else self.real_goal_sector
+
+            # Nested escape gate: the same kind of detector that started the
+            # escape is re-applied inside it.  First trigger escalates the
+            # level (new point, flipped side, further out); a second trigger
+            # wipes every escape level and starts a brand-new escape.
+            if self.p.nested_escape:
+                why = self._escape_gate(result)
+                if why:
+                    if self.escape_level < self.p.max_escape_level:
+                        self._escalate(result, now, why)
+                    else:
+                        self._restart_escape(result, now, why)
+                    self.debug = self._make_debug(result, dist)
+                    return result
+
             if self.virtual_point is not None:
                 # Point-based escape: drive to the sampled rear-side point,
                 # then hand control back to the original goal.  The goal-free
@@ -558,6 +709,9 @@ class A3DEscape:
                         self.last_escape_sector = None
                         self.chain_side = 0
                         self.chain_count = 0
+                        self.escape_level = 0
+                        self.forced_side = 0
+                        self.vp_dist_scale = 1.0
                         self.debug = self._make_debug(result, dist)
                         return result
                     # Phase still too close to the trap: keep the chain on the

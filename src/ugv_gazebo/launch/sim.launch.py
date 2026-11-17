@@ -11,6 +11,7 @@ Examples:
 """
 
 import os
+import re
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -20,6 +21,99 @@ from launch.conditions import IfCondition
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+
+# --------------------------------------------------------------------------- #
+# Spawn height
+# --------------------------------------------------------------------------- #
+# base_link sits this far above the track contact patch (see ugv.urdf.xacro).
+BASE_Z = 0.09
+# How far above the ideal contact height the model is released.  A 2.7 cm drop
+# is not enough for the tracked vehicle to settle (valley at spawn_z=0.65 never
+# moved), while 20 cm works on every heightmap world tested.
+CLEARANCE = 0.20
+
+
+def _clamp01(v: float) -> float:
+    return 0.0 if v < 0.0 else (1.0 if v > 1.0 else v)
+
+
+def _ground_height(world_path: str, x: float, y: float):
+    """Return (height, source) of the terrain under (x, y) in world coordinates.
+
+    Supports the two kinds of world used here: a `<heightmap>` (gazebo samples
+    the PNG with row 0 at +y, column 0 at -x) and a big static ground box.
+    """
+    try:
+        with open(world_path, encoding='utf-8', errors='ignore') as fh:
+            text = fh.read()
+    except OSError as exc:
+        return None, f'unreadable world ({exc})'
+
+    m = re.search(r'<heightmap>(.*?)</heightmap>', text, re.S)
+    if m:
+        block = m.group(1)
+        uri = re.search(r'<uri>([^<]+)</uri>', block)
+        size = re.search(r'<size>([^<]+)</size>', block)
+        pos = re.search(r'<pos>([^<]+)</pos>', block)
+        if not (uri and size):
+            return None, 'heightmap without uri/size'
+        try:
+            dims = [float(v) for v in size.group(1).split()]
+        except ValueError:
+            return None, 'unparsable heightmap size'
+        if len(dims) < 3:
+            return None, 'heightmap size has fewer than 3 components'
+        px, py, pz = dims[0], dims[1], dims[2]
+        ox = oy = oz = 0.0
+        if pos:
+            try:
+                pvals = [float(v) for v in pos.group(1).split()]
+                ox, oy = pvals[0], pvals[1]
+                oz = pvals[2] if len(pvals) > 2 else 0.0
+            except ValueError:
+                pass
+        img = uri.group(1)
+        if not os.path.isabs(img):
+            img = os.path.join(os.path.dirname(world_path), img)
+        try:
+            from PIL import Image
+            gray = Image.open(img).convert('L')
+        except Exception as exc:                     # noqa: BLE001
+            return None, f'cannot read {img} ({exc})'
+        ncol, nrow = gray.size
+        col = _clamp01((x - ox) / px + 0.5) * (ncol - 1)
+        row = _clamp01(0.5 - (y - oy) / py) * (nrow - 1)
+        value = gray.getpixel((int(round(col)), int(round(row))))
+        return oz + float(value) / 255.0 * pz, f'heightmap {os.path.basename(img)}'
+
+    for box in re.finditer(r'<box>\s*<size>([^<]+)</size>\s*</box>', text):
+        try:
+            dims = [float(v) for v in box.group(1).split()]
+        except ValueError:
+            continue
+        if len(dims) >= 3 and dims[0] >= 20.0 and dims[1] >= 20.0:
+            return dims[2] / 2.0, 'large ground box (top face)'
+    return None, 'no heightmap or ground plane found'
+
+
+def _resolve_spawn_z(world_path: str, x: float, y: float, requested: str):
+    """`spawn_z:=auto` -> terrain height under (x, y) + base offset + clearance."""
+    req = str(requested).strip().lower()
+    if req not in ('', 'auto'):
+        try:
+            return f'{float(req):.3f}', 'explicit argument'
+        except ValueError:
+            return 'auto', f'unparsable spawn_z {requested!r}'
+    ground, source = _ground_height(world_path, x, y)
+    if ground is None:
+        fallback = 0.65
+        print(f'[sim.launch] spawn_z=auto but {source}; falling back to {fallback}')
+        return f'{fallback:.3f}', source
+    z = ground + BASE_Z + CLEARANCE
+    print(f'[sim.launch] spawn_z=auto: ground({x:.1f}, {y:.1f})={ground:.3f} m '
+          f'from {source} -> z={z:.3f} m (drop {CLEARANCE:.2f} m)')
+    return f'{z:.3f}', source
 
 
 def _as_bool(context, name: str) -> bool:
@@ -44,8 +138,14 @@ def _setup(context):
     verbose = LaunchConfiguration('verbose').perform(context)
     spawn_x = LaunchConfiguration('spawn_x').perform(context)
     spawn_y = LaunchConfiguration('spawn_y').perform(context)
-    spawn_z = LaunchConfiguration('spawn_z').perform(context)
+    spawn_z_raw = LaunchConfiguration('spawn_z').perform(context)
     spawn_yaw = LaunchConfiguration('spawn_yaw').perform(context)
+    spawn_z, _spawn_source = _resolve_spawn_z(
+        world, float(spawn_x), float(spawn_y), spawn_z_raw)
+    if spawn_z == 'auto':                      # unparsable argument: recompute
+        spawn_z = '0.65'
+    print(f'[sim.launch] world={os.path.basename(world)} spawn=('
+          f'{spawn_x}, {spawn_y}, {spawn_z}) [{_spawn_source}]')
 
     # Let Gazebo find this package's worlds/models and the robot description.
     existing = os.environ.get('GZ_SIM_RESOURCE_PATH', '')
@@ -162,8 +262,12 @@ def generate_launch_description() -> LaunchDescription:
                               description='Gazebo console verbosity (0-4).'),
         DeclareLaunchArgument('spawn_x', default_value='0.0'),
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
-        DeclareLaunchArgument('spawn_z', default_value='0.65',
-                              description='Spawn height; terrain near the origin is ~1.96 m.'),
+        DeclareLaunchArgument(
+            'spawn_z', default_value='auto',
+            description='Spawn height [m]. "auto" (default) reads the world\'s '
+                        'heightmap at (spawn_x, spawn_y) and releases the model '
+                        '0.20 m above the ideal contact height; a number '
+                        'overrides it.'),
         DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
         DeclareLaunchArgument('lidar_z', default_value='0.105',
                               description='Lidar height above base_link [m].'),

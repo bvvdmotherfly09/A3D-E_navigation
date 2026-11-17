@@ -79,6 +79,22 @@ def escape_events(run_dir):
     return out
 
 
+def level_events(run_dir):
+    """(t, level) whenever the nested escape level changes (V1.3)."""
+    rows = load_csv(os.path.join(run_dir, "escape.csv"))
+    out, prev = [], None
+    for r in rows:
+        try:
+            lv = int(r.get("level") or 0)
+        except (TypeError, ValueError):
+            lv = 0
+        if lv != prev:
+            if lv > 0:
+                out.append((f(r.get("t")), lv))
+            prev = lv
+    return out
+
+
 # ---------------------------------------------------------------- timeline
 def fig_timeline(run_dir, rows, out):
     if not rows:
@@ -164,6 +180,14 @@ def fig_timeline(run_dir, rows, out):
         ax[3].text(0.02, 0.8, "no ESCAPE virtual point in this run",
                    transform=ax[3].transAxes, fontsize=8, color="#616161")
     ax[3].set_xlabel("simulation time [s]")
+
+    for (tl, lv) in level_events(run_dir):
+        if tl != tl:
+            continue
+        for a in ax:
+            a.axvline(tl, color="#00838f", lw=0.9, ls=":")
+        ax[0].annotate(f"L{lv}", (tl, ax[0].get_ylim()[1] * 0.80), fontsize=7,
+                       color="#00838f")
 
     handles = [plt.Rectangle((0, 0), 1, 1, color=c, alpha=0.35) for c in
                (STATE_COLORS["NAVIGATE"], STATE_COLORS["STALLED"],
@@ -337,7 +361,8 @@ def fig_snapshots(run_dir, out, n=6):
         ax.set_title(f"t={f(d.get('stamp')) - 0.0:.0f}s  {d.get('state')}  "
                      f"dist={f(d.get('dist')):.1f}m  vR={f(d.get('v_ratio')):.2f}\n"
                      f"h_max={np.nanmax(h) if len(h) else 0:.2f}  "
-                     f"mode={e.get('mode', '-')}", fontsize=7.5)
+                     f"mode={e.get('mode', '-')}"
+                     + (f" L{e['level']}" if e.get('level') else ""), fontsize=7.5)
     for k in range(len(snaps), rows_n * cols):
         axes[k // cols][k % cols].set_axis_off()
     fig.suptitle(f"mid-run snapshots: {os.path.basename(os.path.dirname(run_dir))}/"

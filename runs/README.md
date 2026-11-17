@@ -54,6 +54,13 @@ python3 runs/make_report.py
 | valley（0.65 m） | 失败，0.01 m 位移 | 不动，0.13 m 位移 |
 | valley（1.2 m） | 到达 195 s/0.439 m | 到达 190 s/0.444 m |
 
+## V1.3 改动后的验证（2026-11-17）
+
+| 项 | 做法 | 结果 |
+| --- | --- | --- |
+| 出生高度 | `sim.launch.py` 的 `spawn_z` 默认 `auto`：读 world 的 heightmap，在 (spawn_x, spawn_y) 采样，`z = h + 0.09 + 0.20` | valley 0.533→0.823 m，`runs/valley/a3d_auto` **ARRIVED 200 s / 0.44 m**（原来 0.65 m 时 0.01 m 位移） |
+| 分级逃逸 | ESCAPE 内部复用启动门控（D1+进度 / 虚拟点停滞 10 s）；L1→L2 换侧取点，L2 再触发则清空全部层级并重启新逃逸 | 单测 36 项通过；`runs/trap/a3de_n1` 中 L1 的点 12.2 m 停滞 → **L2@92.8 s** → 2 个链点、相位 37.6° → **ARRIVED 338.8 s / 0.495 m** |
+
 三个根因：①valley 的 0.65 m 出生高度会让车卡在出生点（同图 1.2 m 即到达）；
 ②concave 的虚拟点只筛"点处坡度"，未筛"方向可达"，导致在点外 ~3.5 m 绕圈；
 ③逃逸成败对首个随机点敏感（trap 3/3、concave 1/3）。
