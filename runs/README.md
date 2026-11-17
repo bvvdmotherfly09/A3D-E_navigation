@@ -68,17 +68,22 @@ python3 runs/make_report.py
 三个通道：`cmd_vel`（纯插件）、`lower20`（V 指令 20 Hz 经 emulator）、`lower5`（V 指令 5 Hz）。
 结果在 `runs/calib/{plugin_only,with_emulator}.md`。
 
-| 通道 | 偏航 w_true/w_cmd | w_odom/w_cmd | 前进 v_true/v_cmd |
+| 通道 | 偏航 `w_true/w_cmd` | `w_odom/w_cmd` | 前进 `v_true/v_cmd` |
 | --- | --- | --- | --- |
-| cmd_vel，无 emulator | **1.96–1.98** | **2.00** | **1.00** |
-| lower5（5 Hz V） | 1.84–1.96 | 2.00 | 1.00 |
-| lower20（20 Hz V） | 1.48–1.71 | 1.78–1.79 | 0.94–0.95 |
-| cmd_vel，emulator 在跑 | 0.13–0.21 | 0.21–0.28 | 0.05–0.07 |
+| cmd_vel，无 emulator（**修 η 前**） | 1.96–1.98 | **2.00** | **1.00** |
+| V 5 Hz（修 η 前） | 1.84–1.96 | 2.00 | 1.00 |
+| V 20 Hz（修 η 前） | 1.48–1.71 | 1.78–1.79 | 0.94–0.95 |
+| cmd_vel，无 emulator（**修 η 后**） | 0.97–1.02 | **1.00** | **1.00** |
+| V 5 / 20 Hz（**修 η 后**） | 0.76–0.80（纯原地转，履带 ≈0.06 m/s 的静摩擦蠕滑）/ 1.02（带前进） | **1.00** | **1.00** |
 
-结论：**Gazebo 侧实际偏航率 = 指令的 2 倍**（`steering_efficiency=0.5` 把 `B/η`
-算进了指令换算），前进速度增益恰好 1.0；emulator 每收到一条 V 先写一次零速，
-在 20 Hz 下额外吃掉约 25% 的转向（5 Hz 时影响可忽略）；emulator 在 idle 时 50 Hz 写零，
-会让任何直接发 `/cmd_vel` 的上层（例如 `drive_mode:=velocity`）几乎失效。
+**修复前的结论**：Gazebo 侧实际偏航率 = 指令的 **2 倍**（`steering_efficiency=0.5` 把 `B/η`
+算进指令换算），前进增益恰好 1.0；emulator 每收到一条 V 先写一次零、且 idle 时 50 Hz 写零，
+20 Hz 下额外吃掉约 25% 转向，并会让直接发 `/cmd_vel` 的上层几乎失效。
+
+**修复（2026-11-17）**：`steering_efficiency 0.5 → 1.0`；emulator 改为零速**只锁存一次**、
+发 V 时不再先写零、idle 不再周期写零。修后 `w_odom/w_cmd = 1.00`、前进 1.00；
+纯原地转在极低速仍有约 0.8 的蠕滑损失（静摩擦），带前进时恢复到 1.02。
+
 
 ## V1.4 改动后的验证（2026-11-17 晚）
 

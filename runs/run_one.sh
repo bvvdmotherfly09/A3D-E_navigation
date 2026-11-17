@@ -28,13 +28,17 @@ else
 fi
 mkdir -p "${OUT}" "${ROOT}/.run_home"
 
+# spawn_z=auto lets sim.launch.py read the world's heightmap and release the
+# model 0.20 m above the ideal contact height (see sim.launch.py).  An explicit
+# 6th argument still overrides it.
 case "${MAP}" in
-  valley)  WORLD=a3d_valley.sdf   GOAL=32  SPAWN=0.65 ;;
-  concave) WORLD=a3d_concave.sdf  GOAL=26  SPAWN=2.75 ;;
-  slalom)  WORLD=a3d_slalom.sdf   GOAL=28  SPAWN=0.65 ;;
-  trap)    WORLD=a3d_trap.sdf     GOAL=22  SPAWN=2.4  ;;
+  valley)  WORLD=a3d_valley.sdf   GOAL=32 ;;
+  concave) WORLD=a3d_concave.sdf  GOAL=26 ;;
+  slalom)  WORLD=a3d_slalom.sdf   GOAL=28 ;;
+  trap)    WORLD=a3d_trap.sdf     GOAL=22 ;;
   *) echo "unknown map ${MAP}" >&2; exit 2 ;;
 esac
+SPAWN=auto
 [[ -n "${SPAWN_OVERRIDE}" ]] && SPAWN="${SPAWN_OVERRIDE}"
 
 case "${ARM}" in

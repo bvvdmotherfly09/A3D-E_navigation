@@ -413,7 +413,13 @@
       <right_track><link>right_track</link></right_track>
       <tracks_separation>0.15</tracks_separation>
       <tracks_height>0.05</tracks_height>
-      <steering_efficiency>0.5</steering_efficiency>
+      <!-- 1.0 = the plugin's track speeds match the commanded differential
+           (v +- omega*B/2), which is what the real firmware's V,l,r means.
+           With 0.5 the plugin doubles the yaw rate: calibrated on
+           2026-11-17, w_actual/w_cmd was 1.96-1.98 and w_odom/w_cmd 2.00,
+           while the forward gain was exactly 1.00.  Track slip, if it is to
+           be modelled, belongs in a separate explicit factor. -->
+      <steering_efficiency>1.0</steering_efficiency>
       <odom_publish_frequency>50</odom_publish_frequency>
       <frame_id>odom</frame_id>
       <child_frame_id>base_link</child_frame_id>

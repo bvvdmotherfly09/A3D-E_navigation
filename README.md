@@ -272,8 +272,11 @@ v_right = v + ω · B / (2 · η)
 v_left  = v − ω · B / (2 · η)
 ```
 
-`B = tracks_separation = 0.15 m`，`η = steering_efficiency = 0.5`（越小转向越“急”，
-模拟履带滑移），左右履带速度限幅 **±0.5 m/s**（对应实车 3 rps × π × 50 mm ≈ 0.47 m/s）。相关参数在
+`B = tracks_separation = 0.15 m`，**`η = steering_efficiency = 1.0`**（2026-11-17 由 0.5 改回：
+该系数把 `B/η` 算进指令换算，η=0.5 会让实际偏航率变成指令的 **2 倍**——标定实测
+`w_true/w_cmd=1.96–1.98`、`w_odom/w_cmd=2.00`，而前进增益恰为 1.00；改成 1.0 后
+`w_odom/w_cmd=1.00`、`w_true/w_cmd=0.97–1.02`）。履带打滑若要建模，请另加显式系数。
+左右履带速度限幅 **±0.5 m/s**（对应实车 3 rps × π × 50 mm ≈ 0.47 m/s）。相关参数在
 `src/ugv_description/urdf/ugv.urdf.xacro` 末尾的 `<plugin>` 中修改。
 
 > 没有设置 `max_command_age`：单条 `--once` 命令会一直生效。需要“失联停车”时，
@@ -423,7 +426,7 @@ ros2 run tf2_ros tf2_echo odom base_link
 | 点云为空 / 全是 inf | 确认订阅的是 `/livox/lidar/points`（清洗后）；`points_raw` 含 inf 属正常 |
 | `Entity creation successful` 但仍看不到车 | 模型重名；先关掉旧的 gz 进程，或改 `-name` |
 | 仿真很慢、RTF < 0.5 | 见第 11 节；优先 `headless:=true`、降雷达线数、加内存 |
-| 车原地打滑/转向不足 | 调大履带碰撞体 `<mu>`，或调整 `steering_efficiency`（0.4–0.8） |
+| 车原地打滑/转向不足 | 调大履带碰撞体 `<mu>`；`steering_efficiency` 保持 1.0（改小会放大偏航率，见 §8 标定） |
 
 ---
 

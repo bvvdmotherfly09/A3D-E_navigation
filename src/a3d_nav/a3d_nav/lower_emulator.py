@@ -87,6 +87,7 @@ class LowerEmulator(Node):
         self.direct_left = 0.0
         self.direct_right = 0.0
         self.last_direct = 0.0
+        self.zero_latched = True     # nothing commanded yet
 
         self.yaw = 0.0
         self.yaw_raw = 0.0
@@ -116,12 +117,21 @@ class LowerEmulator(Node):
         self.get_logger().debug(f'<- {text}')
 
     def stop_motion(self) -> None:
+        """Stop and latch a single zero Twist.
+
+        The zero is published once, not on every 50 Hz tick: a persistent zero
+        stream would fight any other /cmd_vel publisher (the A3D node in
+        velocity mode) and would also blip the tracks to zero between two V
+        commands.  The latch is re-armed whenever motion starts.
+        """
         self.state = 'idle'
         self.target_distance = None
         self.target_yaw = None
         self.direct_left = 0.0
         self.direct_right = 0.0
-        self.cmd_vel_pub.publish(Twist())
+        if not self.zero_latched:
+            self.cmd_vel_pub.publish(Twist())
+            self.zero_latched = True
 
     def on_imu(self, msg: Imu) -> None:
         q = msg.orientation
@@ -164,11 +174,16 @@ class LowerEmulator(Node):
             except (ValueError, IndexError):
                 self.reply('ERR')
                 return
-            self.stop_motion()
+            # Apply the new track speeds directly: zeroing here would make
+            # every V command blip the tracks to 0 (measured: -25% yaw at
+            # 20 Hz).  Only the action state is cleared.
+            self.target_distance = None
+            self.target_yaw = None
             self.direct_left, self.direct_right = l, r
             self.state = 'direct'
             self.last_direct = self.now_s()
             self.first_cmd = True
+            self.zero_latched = False
             self.reply(f'OK V {l:.3f} {r:.3f}')
             return
 
@@ -232,6 +247,7 @@ class LowerEmulator(Node):
 
         dt = 1.0 / max(self.rate_hz, 1.0)
         if self.state == 'forward':
+            self.zero_latched = False
             v = self.direction * self.forward_speed
             self.cmd_vel_pub.publish(Twist(linear=Vector3(x=v)))
             self.travel += self.forward_speed * dt
@@ -247,6 +263,7 @@ class LowerEmulator(Node):
             else:
                 vl = self.direct_left * 2.0 * math.pi * self.wheel_radius
                 vr = self.direct_right * 2.0 * math.pi * self.wheel_radius
+                self.zero_latched = False
                 self.cmd_vel_pub.publish(Twist(
                     linear=Vector3(x=0.5 * (vl + vr)),
                     angular=Vector3(z=(vr - vl) / self.track_gauge)))
@@ -255,6 +272,7 @@ class LowerEmulator(Node):
             w = clamp(self.turn_kp * err, -self.turn_max_rate, self.turn_max_rate)
             if abs(w) < self.turn_min_rate and abs(err) > math.radians(self.turn_tol_deg):
                 w = math.copysign(self.turn_min_rate, err)
+            self.zero_latched = False
             self.cmd_vel_pub.publish(Twist(angular=Vector3(z=w)))
             if abs(err) <= math.radians(self.turn_tol_deg):
                 letter = 'L' if self.turn_deg > 0 else 'R'
@@ -266,8 +284,8 @@ class LowerEmulator(Node):
                 deg = self.turn_deg
                 self.stop_motion()
                 self.reply(f'DONE {letter} {deg:.1f} TIMEOUT')
-        else:
-            self.cmd_vel_pub.publish(Twist())
+        # idle: stop_motion() already latched a single zero; do not republish,
+        # otherwise a 50 Hz zero stream would keep overriding other publishers
 
 
 def main() -> None:

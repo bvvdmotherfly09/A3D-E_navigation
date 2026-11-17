@@ -60,7 +60,8 @@
 | 速度环 | 10 ms | 同左 |
 
 - 仿真里保留左右饱和差约 5–7%；`TrackedVehicle` 的
-  `tracks_separation=0.15`、`steering_efficiency=0.5`。
+  `tracks_separation=0.15`、`steering_efficiency=1.0`（2026-11-17 标定：0.5 会使实际偏航率
+变成指令的 2 倍，改为 1.0 后指令与实际 1:1）。
 - A3D 的 `v_max=0.28 m/s` 低于右履带 0.298 m/s 上限，留约 6% 余量。
 
 ---
