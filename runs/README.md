@@ -61,6 +61,25 @@ python3 runs/make_report.py
 | 出生高度 | `sim.launch.py` 的 `spawn_z` 默认 `auto`：读 world 的 heightmap，在 (spawn_x, spawn_y) 采样，`z = h + 0.09 + 0.20` | valley 0.533→0.823 m，`runs/valley/a3d_auto` **ARRIVED 200 s / 0.44 m**（原来 0.65 m 时 0.01 m 位移） |
 | 分级逃逸 | ESCAPE 内部复用启动门控（D1+进度 / 虚拟点停滞 10 s）；L1→L2 换侧取点，L2 再触发则清空全部层级并重启新逃逸 | 单测 36 项通过；`runs/trap/a3de_n1` 中 L1 的点 12.2 m 停滞 → **L2@92.8 s** → 2 个链点、相位 37.6° → **ARRIVED 338.8 s / 0.495 m** |
 
+## 转向增益标定（2026-11-17）
+
+`runs/calib.sh` + `runs/calib_steer.py`：只起仿真（不起 A3D），按固定 (v, ω) 各跑 4 s，
+用 `/odom_true`（真值）与 `/odom`（插件按履带指令积分）分别算实际角速度/速度。
+三个通道：`cmd_vel`（纯插件）、`lower20`（V 指令 20 Hz 经 emulator）、`lower5`（V 指令 5 Hz）。
+结果在 `runs/calib/{plugin_only,with_emulator}.md`。
+
+| 通道 | 偏航 w_true/w_cmd | w_odom/w_cmd | 前进 v_true/v_cmd |
+| --- | --- | --- | --- |
+| cmd_vel，无 emulator | **1.96–1.98** | **2.00** | **1.00** |
+| lower5（5 Hz V） | 1.84–1.96 | 2.00 | 1.00 |
+| lower20（20 Hz V） | 1.48–1.71 | 1.78–1.79 | 0.94–0.95 |
+| cmd_vel，emulator 在跑 | 0.13–0.21 | 0.21–0.28 | 0.05–0.07 |
+
+结论：**Gazebo 侧实际偏航率 = 指令的 2 倍**（`steering_efficiency=0.5` 把 `B/η`
+算进了指令换算），前进速度增益恰好 1.0；emulator 每收到一条 V 先写一次零速，
+在 20 Hz 下额外吃掉约 25% 的转向（5 Hz 时影响可忽略）；emulator 在 idle 时 50 Hz 写零，
+会让任何直接发 `/cmd_vel` 的上层（例如 `drive_mode:=velocity`）几乎失效。
+
 ## V1.4 改动后的验证（2026-11-17 晚）
 
 | 项 | 做法 | 结果 |
