@@ -28,7 +28,6 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REMOTE_STOP = True          # 是否允许 POST /estop 远程紧急停机
-MISSION = {"proc": None, "name": ""}   # 正在运行的任务进程（探索）
 WEB_PORT = 8080             # 本机 web 端口（随数据包上报，PC 据此转发停机）
 
 SPEED = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
@@ -435,65 +434,42 @@ ESTOP_FILE = "/home/cat/work_space_A3DE/.estop"
 
 
 def mission_stop() -> str:
-    """停探索进程 + **拉停机闩锁** + 给底盘发 S。
+    """停止：**拉停机闩锁** + 给底盘发 S。
 
-    只 terminate 探索进程是不够的：A3D 是反应式控制器，会继续往 /cmd_vel 发速度，
-    车照样往前走。所以「停止」必须走和「紧急停机」同一条闩锁路径
-    （lower_bridge 现在会读这个闩锁，见 a3d_nav/lower_bridge.py）。
+    本项目只做"目标点导航"，没有自主探索进程；「停止」就是停车。
+    A3D 是反应式控制器，会一直往 /a3d/motion_setpoint 发速度，所以必须靠
+    闩锁让 lower_bridge 停发（见 a3d_nav/lower_bridge.py 的 _estop_active）。
     """
-    p = MISSION.get("proc")
-    stopped_task = False
-    if p is not None and p.poll() is None:
-        p.terminate()
-        try:
-            p.wait(timeout=3)
-        except Exception:  # noqa: BLE001
-            p.kill()
-        MISSION["proc"] = None
-        stopped_task = True
     try:
         with open(ESTOP_FILE, "w") as fh:
             fh.write(str(time.time()))
     except OSError as exc:
         chassis_cmd("S")
-        return f"任务已停，但停机闩锁写入失败（底盘仍收到 S）: {exc}"
+        return f"停机闩锁写入失败（底盘仍收到 S）: {exc}"
     chassis_cmd("S")
-    return ("已停止：探索进程已终止 + 已拉停机闩锁"
-            if stopped_task else "已拉停机闩锁（探索本来没在跑）")
+    print("[MISSION] 已拉停机闩锁", flush=True)
+    return "已停止：已拉停机闩锁（点「启动」可解除）"
 
 
 def mission_start() -> str:
-    """清除停机闩锁 + 启动前沿探索（若已在跑则忽略）。"""
-    import subprocess
-    # 先清闩锁：否则 lower_bridge 一直停在停机状态，启动了也不会动
-    cleared = False
+    """解除停机闩锁，让 A3D 按当前目标继续导航。"""
     try:
         os.remove(ESTOP_FILE)
-        cleared = True
     except FileNotFoundError:
-        pass
+        return "已就绪：本来就没有停机闩锁，A3D 按当前目标导航"
     except OSError as exc:
         return f"清除停机闩锁失败: {exc}"
-    p = MISSION.get("proc")
-    if p is not None and p.poll() is None:
-        return "探索已在运行" + ("（已清除停机闩锁）" if cleared else "")
-    script = "/home/cat/work_space_A3DE/ws_lio/install/a3d_bringup/lib/a3d_bringup/explore_return.py"
-    if not os.path.exists(script):
-        return f"找不到 {script}"
-    if not os.environ.get("AMENT_PREFIX_PATH"):
-        return "板子终端没有 source ROS 环境（env_ros.sh），无法启动探索"
-    MISSION["proc"] = subprocess.Popen([sys.executable, script], env=_ros_env())
-    print("[MISSION] 已启动前沿探索", flush=True)
-    return "已启动前沿探索" + ("（已清除停机闩锁）" if cleared else "")
+    print("[MISSION] 已清除停机闩锁", flush=True)
+    return "已启动：停机闩锁已解除，A3D 按当前目标导航"
 
 
 def mission_status() -> dict:
-    """给 PC 页面用：探索任务在不在跑、是否处于停机闩锁。"""
-    p = MISSION.get("proc")
-    running = p is not None and p.poll() is None
-    return {"running": running,
-            "name": MISSION.get("name") or "前沿探索",
-            "estop": os.path.exists(ESTOP_FILE)}
+    """给 PC 页面用：是否处于停机闩锁 + A3D 当前目标。"""
+    with GOAL_PUB["lock"]:
+        goal = GOAL_PUB["a3d_goal"]
+    return {"estop": os.path.exists(ESTOP_FILE),
+            "latch": os.path.exists(ESTOP_FILE),
+            "goal": list(goal) if goal else None}
 
 
 def goto_xy_msg(x: float, y: float, r: dict) -> str:
@@ -515,40 +491,14 @@ def goto_xy(x: float, y: float) -> str:
     return goto_xy_msg(x, y, publish_goal(x, y))
 
 
-def mission_cancel_explore() -> str:
-    """只终止「前沿探索」，**不**拉停机闩锁。
-
-    下发手动目标时必须走这条：mission_stop() 会拉闩锁把车停死，
-    目标也就走不动了；但探索不停，Nav2 那套控制器会和 A3D 抢车。
-    """
-    p = MISSION.get("proc")
-    was_running = p is not None and p.poll() is None
-    if was_running:
-        p.terminate()
-        try:
-            p.wait(timeout=3)
-        except Exception:  # noqa: BLE001
-            p.kill()
-    MISSION["proc"] = None
-    if was_running:
-        print("[MISSION] 下发手动目标 → 已终止前沿探索", flush=True)
-        return "已停掉前沿探索，改走 A3D 手动目标"
-    return ""
-
-
 def mission_home() -> str:
-    """取消当前任务，导航回原点。"""
-    import subprocess
-    mission_stop()
-    if not os.environ.get("AMENT_PREFIX_PATH"):
-        return "没有 source ROS 环境，无法下发导航目标"
-    cmd = ["ros2", "action", "send_goal", "/navigate_to_pose",
-           "nav2_msgs/action/NavigateToPose",
-           "{pose: {header: {frame_id: 'map'}, "
-           "pose: {position: {x: 0.0, y: 0.0}, orientation: {w: 1.0}}}}"]
-    subprocess.Popen(cmd, env=_ros_env(),
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print("[MISSION] 已下发返回原点目标", flush=True)
+    """回原点（走 A3D 的 /goal_pose）。"""
+    r = publish_goal(0.0, 0.0)
+    if not r.get("ok"):
+        return f"回原点失败: {r.get('error')}"
+    if r.get("confirmed"):
+        return "已下发回原点目标 (0, 0) m，A3D 已确认"
+    return "已发送回原点目标 (0, 0) m，但 A3D 没回显（a3d_node 在跑吗）"
     return "已下发返回原点目标"
 
 
@@ -644,7 +594,9 @@ class Handler(BaseHTTPRequestHandler):
             ctype = "text/html; charset=utf-8"
         elif path == "/data":
             with LOCK:
-                body = json.dumps(STATE, ensure_ascii=False).encode()
+                snap = dict(STATE)
+            snap["mission"] = mission_status()   # 本机页面也能看到闩锁/目标
+            body = json.dumps(snap, ensure_ascii=False).encode()
             ctype = "application/json; charset=utf-8"
         else:
             self.send_response(404)
@@ -674,17 +626,21 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self._reply(400, b'{"ok":false,"error":"bad x/y"}', "application/json")
                 return
-            # 手动目标优先：先停掉「前沿探索」（它是 Nav2 那套控制器，
-            # 不停会和 A3D 抢 /cmd_vel）。注意这里**不**拉停机闩锁，
-            # 否则车会停死、目标也就走不了。
-            stopped = mission_cancel_explore()
+            # 只做目标点导航：直接发给 A3D。
+            # 若车正处在停机闩锁里，先解除，否则给了目标也不会动。
+            if os.path.exists(ESTOP_FILE):
+                try:
+                    os.remove(ESTOP_FILE)
+                    unlocked = "（已自动解除停机闩锁）"
+                except OSError:
+                    unlocked = "（⚠ 停机闩锁还在，车不会动，请点「启动」）"
+            else:
+                unlocked = ""
             r = publish_goal(x, y)
-            msg = goto_xy_msg(x, y, r)
-            if stopped:
-                msg += f"（{stopped}）"
+            msg = goto_xy_msg(x, y, r) + unlocked
             self._reply(200, json.dumps(
                 {"ok": r.get("ok", False), "confirmed": r.get("confirmed", False),
-                 "stopped_explore": stopped, "msg": msg},
+                 "unlocked": unlocked, "msg": msg},
                 ensure_ascii=False).encode(), "application/json")
             return
         if self.path.split("?")[0] == "/mission":

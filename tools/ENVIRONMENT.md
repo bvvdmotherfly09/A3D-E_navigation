@@ -48,10 +48,11 @@ ros2 launch livox_ros_driver2 msg_MID360s_launch.py
 ### 3.2 板子自己跑 SLAM + 导航
 ```bash
 ros2 launch fast_lio mapping.launch.py config_file:=mid360_lite3.yaml rviz:=false
-ros2 launch a3d_bringup nav.launch.py                     # 建图 + Nav2
 ros2 run a3d_bringup cmd_vel_uart.py --dry-run            # 底盘桥（先 dry-run）
-ros2 run a3d_bringup explore_return.py --dry-run          # 前沿探索（先 dry-run）
+# （自主探索已移除，只需要给目标点导航）
 ```
+> `nav.launch.py` / `nav2_light.launch.py` 已随 Nav2 一起删除。
+> 日常直接用一条命令起全套：`./run_a3d.sh`（见 `A3D_RUNBOOK.md`）。
 
 ### 3.3 把数据推给 PC（PC 上跑 Windows 监视器时）
 ```bash

@@ -667,8 +667,8 @@ button.go:disabled,button.halt:disabled{opacity:.4;cursor:not-allowed}
    <button class="go" id="mstart">▶ 启 动</button>
    <button class="halt" id="mstop">■ 停 止</button>
   </div>
-  <div id="mmsg">启动 = 清停机闩锁 + 前沿探索；停止 = 终止探索 + 拉闩锁</div>
-  <div class="r" style="margin-top:6px"><span>任务状态</span><span id="mstate">--</span></div>
+  <div id="mmsg">启动 = 解除停机闩锁；停止 = 拉停机闩锁（车不再动）</div>
+  <div class="r" style="margin-top:6px"><span>状态 / 目标</span><span id="mstate">--</span></div>
  </div>
  <div class="box"><h2>A3D 24 相位势场</h2>
   <canvas id="pol" style="height:280px"></canvas>
@@ -754,10 +754,10 @@ async function tick(){
     $('upd').textContent=d.age_s===null?'--':d.age_s+' s 前';
     $('cs').textContent=(c.state===undefined?'--':'state='+c.state)+' / '+n(c.yaw,1)+'°';
     const ms=p.mission||{}, st=$('mstate');
-    if(ms.running===undefined){st.textContent='--';st.className='';}
-    else if(ms.running){st.textContent='运行中（'+(ms.name||'探索')+'）';st.className='run';}
-    else if(ms.estop){st.textContent='已停止（停机闩锁中）';st.className='halt';}
-    else{st.textContent='空闲';st.className='';}
+    const g=ms.goal;
+    const gt=(g&&g.length===2)?('目标 ('+g[0].toFixed(1)+', '+g[1].toFixed(1)+') m'):'未设目标';
+    if(ms.estop){st.textContent='已停止（停机闩锁中）';st.className='halt';}
+    else{st.textContent='运行中 · '+gt;st.className='run';}
     const errs=(p.errs||[]).filter(Boolean);
     $('warn').style.display=errs.length?'block':'none';
     $('warn').textContent=errs.join(' · ');

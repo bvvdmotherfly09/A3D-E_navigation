@@ -1,5 +1,16 @@
 # SLAM / 导航栈（RK3588 + Livox MID360s + 履带底盘）
 
+> ⚠️ **本文件是历史参考，已部分过时（2026-11）**
+> 文中描述的 `pointcloud_to_laserscan → /scan → slam_toolbox → /map → Nav2`
+> 这一整套**已经从项目里删除**：
+> - `nav.launch.py`、`nav2_light.launch.py`、`nav2_params.yaml`、
+>   `pc2scan.yaml`、`slam_toolbox.yaml` 均已删除
+> - `package.xml` 里的 `nav2_*` / `slam_toolbox` / `pointcloud_to_laserscan` 依赖也已去掉
+> - 导航与探索现在全部由 **A3D** 完成（`/goal_pose` + 24 扇区势场）
+>
+> 现在请以 `A3D_RUNBOOK.md` 为准，启动只用 `./run_a3d.sh`。
+> 下面关于 FAST-LIO、雷达网络、串口的内容仍然有效。
+
 本目录 `ws_lio/` 是在板子上编译的 ROS 2 工作空间，实现：
 
 ```

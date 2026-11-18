@@ -77,7 +77,10 @@ class A3DNode(Node):
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
 
         # ---- task -----------------------------------------------------------
-        self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
+        # 默认目标 = 原点：本项目只做"目标点导航"，没收到 /goal_pose 之前
+        # 应该原地待命。原来默认 (25.0, 0.0)，导致没人下目标时车自己往 25 m
+        # 外跑 —— 现场看着就像"无目的地探索"（PC 下发失败时尤其明显）。
+        self.goal_x = float(self.declare_parameter('goal_x', 0.0).value)
         self.goal_y = float(self.declare_parameter('goal_y', 0.0).value)
         self.goal_tol = float(self.declare_parameter('goal_tolerance', 0.5).value)
 
@@ -550,6 +553,11 @@ class A3DNode(Node):
             'state': self.state,
             # 当前目标：web_ui 靠这个回显确认「前往目标」是否真送到了 A3D
             'goal': [round(float(self.goal_x), 2), round(float(self.goal_y), 2)],
+            # 当前位姿：A3D 自己的里程计坐标系（与 goal 同一参考系），
+            # 原生前沿探索靠它算"往前 5 m"的目标点
+            'x': round(float(self.odom_xy[0]), 3),
+            'y': round(float(self.odom_xy[1]), 3),
+            'yaw': round(float(yaw), 4),
             'dist': round(float(dist), 3),
             'theta': round(float(result.theta), 4),
             'v_ratio': round(float(result.v_ratio), 4),

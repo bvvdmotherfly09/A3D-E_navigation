@@ -2,8 +2,11 @@
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
   <name>a3d_bringup</name>
-  <version>0.1.0</version>
-  <description>A3D 履带机器人：FAST-LIO2 + slam_toolbox + Nav2 + 前沿探索（RK3588 + Livox MID360s）</description>
+  <version>0.2.0</version>
+  <!-- Nav2 / slam_toolbox / pointcloud_to_laserscan 已全部移除：
+       导航与探索都走 A3D 自己（/goal_pose + 24 扇区势场），
+       不再需要 2D 栅格图、全局规划器和行为树。 -->
+  <description>A3D 履带机器人：FAST-LIO2 + A3D 原生导航/探索（RK3588 + Livox MID360s）</description>
   <maintainer email="a3d@example.com">A3D</maintainer>
   <license>Apache-2.0</license>
 
@@ -11,13 +14,10 @@
   <exec_depend>rclpy</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>nav_msgs</exec_depend>
-  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>tf2_geometry_msgs</exec_depend>
-  <exec_depend>nav2_bringup</exec_depend>
-  <exec_depend>slam_toolbox</exec_depend>
-  <exec_depend>pointcloud_to_laserscan</exec_depend>
 
   <export><build_type>ament_cmake</build_type></export>
 </package>

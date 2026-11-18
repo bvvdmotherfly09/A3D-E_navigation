@@ -1,5 +1,11 @@
 # 完整测试指令（寻路 / 探索 / PC 显示）
 
+> ⚠️ **已过时（2026-11）**：本文档基于 `run_stack.sh` + Nav2 + slam_toolbox 那套流程，
+> 而 Nav2 / slam_toolbox / 2D 建图**已从项目中删除**。现在导航与探索全部由 A3D 完成。
+>
+> 请改用 **`A3D_RUNBOOK.md`**；启动只有一条命令：`./run_a3d.sh --pc <PC的IP>`。
+> `run_stack.sh` 已废弃，只把参数转发给 `run_a3d.sh`。
+
 > 所有命令在**开发板**上执行（新终端已自动 `source`）。PC 端单独一节。
 
 ## 0. 一键启动（推荐）
