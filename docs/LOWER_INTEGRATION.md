@@ -258,9 +258,10 @@ actions 的 Jerk/yaw rate 更低，direct 的速度标准差略低、完成时�
    往返约几十 ms；bridge 以 DONE 为节拍，控制周期会随动作长度变化。
 5. **USART3 包协议未启用**：如果以后打开 `packet_handle_init()`，可走 1 Mbps 的
    连续电机速度包；届时需要重新设计“谁闭 yaw 环”，避免和 QMI 环冲突。
-6. **真实系统还缺 `/odom` 源**：当前 bridge 只发动作、不生成里程计；A3D 需要
-   `/odom` 的 x/y（或 body twist）才能定位。实车可用轮速编码器 + IMU 积分，
-   或 GNSS/RTK；如果没有 `/odom`，A3D 只能建图、无法可靠导航。
+6. **`/odom` 源**：bridge 只发动作、不生成里程计。`src/a3de_deploy` 里的
+   `a3de_odom` 先用「指令 setpoint + IMU 航向」做航位推算，让 A3D 能上车跑；
+   它**没有打滑补偿**，10–20 m 内可用。长距离请换成下位机编码器或 LIO
+   （`odom:=false` 关掉它即可），接口见 `src/a3de_deploy/README.md` §11。
 
 ---
 

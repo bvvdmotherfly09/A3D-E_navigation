@@ -46,6 +46,11 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 > 0.361 m ARRIVED**。完整算法与参数见
 > **[docs/A3D_E_V1.2_算法与参数总览.md](docs/A3D_E_V1.2_算法与参数总览.md)**。
 
+**实车部署**：`src/a3de_deploy` 提供完整的上车材料——`a3de_robot.launch.py`、
+`config/robot.yaml`、指令级里程计 `a3de_odom`、上电自检 `a3de_preflight`、车上转向
+标定 `a3de_bench_turn`、systemd/udev 资产；步骤见
+**[src/a3de_deploy/README.md](src/a3de_deploy/README.md)**。
+
 ![terrain](docs/terrain_preview.png)
 
 ---
@@ -108,6 +113,7 @@ ugv_tracked_sim/
     │       └── sim_selftest.py   # 自动自检
     ├── livox_mid360_sim/         # 点云清洗（去 inf / 去近距自遮挡）
     │   └── src/livox_clean.cpp
+    ├── a3de_deploy/               # 实车部署层（launch/参数/里程计/自检/systemd）
     └── a3d_nav/                  # A3D 吸引力势场寻路复现
         ├── a3d_nav/a3d_core.py   # 纯 NumPy 算法（SS-Map/TFSH/TFSF/转向因子/DBSCAN）
         ├── a3d_nav/local_map.py  # 2.5D 局部地图 + 高度 ICP（轻量局部 SLAM）

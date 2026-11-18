@@ -1,0 +1,31 @@
+# A3D-E autonomous navigation, started at boot.
+#
+#   sudo install -m 644 systemd/a3de.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now a3de
+#
+# Adjust User, WorkingDirectory and the workspace path before installing.
+[Unit]
+Description=A3D-E autonomous navigation
+After=network-online.target
+Wants=network-online.target
+# The lidar driver and the UART must be up first; if they are separate
+# services, list them here, e.g. After=livox.service
+
+[Service]
+Type=simple
+User=rover
+Group=dialout
+WorkingDirectory=/home/rover/a3de_ws
+Environment="HOME=/home/rover"
+Environment="ROS_DOMAIN_ID=0"
+Environment="RCUTILS_LOGGING_BUFFERED_STREAM=0"
+Environment="ROS_LOG_DIR=/home/rover/.ros/log"
+# -l makes the sourced setup scripts work under a bare systemd shell
+ExecStart=/bin/bash -lc 'source /opt/ros/$ROS_DISTRO/setup.bash && source install/setup.bash && exec ros2 launch a3de_deploy a3de_robot.launch.py'
+# The planner declares failure itself; a crash should restart, not loop forever
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

@@ -174,7 +174,9 @@ class A3DNode(Node):
         self.dump_every = int(self.declare_parameter('dump_every', 50).value)
         self.dump_max = int(self.declare_parameter('dump_max', 4).value)
 
-        self.log_csv = self.declare_parameter('log_csv', '').value
+        # expanduser: the robot config uses '~/.ros/...'; abspath() alone would
+        # create a literal '~' directory next to the cwd.
+        self.log_csv = os.path.expanduser(str(self.declare_parameter('log_csv', '').value))
         self.marker_z = float(self.declare_parameter('marker_z', -0.35).value)
         self.debug_period = int(self.declare_parameter('debug_period', 20).value)
         self.dump_npy = self.declare_parameter('dump_npy', '').value

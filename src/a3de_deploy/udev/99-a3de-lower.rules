@@ -1,0 +1,10 @@
+# Stable name for the STM32 lower controller (CH340 USB-serial is the common
+# case on this chassis; check with `lsusb` / `udevadm info -a -n /dev/ttyUSB0`
+# and adjust idVendor/idProduct if your board uses another bridge chip).
+#
+#   sudo install -m 644 udev/99-a3de-lower.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#
+# Result: /dev/a3de_lower instead of a ttyUSB number that changes with boot
+# order.  The group/mode let the non-root service open it.
+SUBSYSTEM=="tty", ATTRS{idVendor}=="1a86", ATTRS{idProduct}=="7523", SYMLINK+="a3de_lower", MODE="0666", GROUP="dialout"

@@ -1,0 +1,16 @@
+# One-shot bench check (runs after boot, does not drive the robot).
+[Unit]
+Description=A3D-E preflight self-test
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=rover
+Group=dialout
+WorkingDirectory=/home/rover/a3de_ws
+Environment="HOME=/home/rover"
+ExecStart=/bin/bash -lc 'source /opt/ros/$ROS_DISTRO/setup.bash && source install/setup.bash && exec ros2 run a3de_deploy a3de_preflight'
+RemainAfterExit=no
+
+[Install]
+WantedBy=multi-user.target

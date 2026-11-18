@@ -5,6 +5,10 @@
 
 ---
 
+> **只在实车上跑 A3D-E？** 不需要 Gazebo：见
+> **[src/a3de_deploy/README.md](../src/a3de_deploy/README.md)**。车上工作区只编
+> `a3d_nav` + `a3de_deploy`，本文件剩下的内容只在需要板上复现仿真时才用。
+
 ## 0. 结论
 
 - **推荐原生编译**：在 ARM 板上安装 ROS 2 + `ros_gz` 后，直接 `./build.sh`。本工程 4 个包已统一为 `ament_cmake`，Python 包使用 `ament_cmake_python`，没有 x86 专用汇编/指令集，也没有写死路径。
@@ -21,6 +25,7 @@
 | `ugv_gazebo` | ament_cmake，资源包 | 安装 `worlds/launch/config/models` 与 Python 脚本 |
 | `livox_mid360_sim` | ament_cmake，C++ | C++17 点云清洗节点，链接 `rclcpp`/`sensor_msgs` |
 | `a3d_nav` | ament_cmake + ament_cmake_python | 纯 Python 算法、节点、绘图工具 |
+| `a3de_deploy` | ament_cmake + ament_cmake_python | **实车部署层**（launch/参数/里程计/自检/systemd），只在车上需要 |
 
 Python 包不再依赖 `setup.py`/`entry_points`：CMake 用 `ament_python_install_package()` 安装到 `lib/python3.x/site-packages`，并用 `scripts/` 下的三个薄封装提供 `a3d_node`、`plot_a3d_run`、`plot_a3d_debug` 可执行文件。这样在 Python 3.10（22.04）、3.12（24.04）、3.14（26.04）上安装布局一致。
 

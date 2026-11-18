@@ -1,0 +1,336 @@
+# A3D-E 实车部署包（`a3de_deploy`）
+
+把 `a3d_nav` 的 A3D / A3D-E 从 Gazebo 搬到履带实车上运行所需的一切：机器人
+launch、实车参数、**指令级里程计**、上电自检、车上转向标定、systemd/udev 资产。
+
+本包**不依赖 Gazebo**：车上工作区只需要 `a3d_nav` + `a3de_deploy`（以及
+Livox 驱动）。仿真用的 `ugv_gazebo` / `livox_mid360_sim` / `ugv_description`
+不需要装到车上。
+
+```
+src/a3de_deploy/
+├── CMakeLists.txt / package.xml
+├── launch/a3de_robot.launch.py     # 实车全部节点
+├── config/robot.yaml               # 实车参数（仿真参数的覆盖层）
+├── a3de_deploy/
+│   ├── odom_relay.py               # /a3d/motion_setpoint + IMU -> /odom
+│   ├── odom_math.py                # 纯几何（单测覆盖）
+│   ├── preflight.py                # 上电自检
+│   └── bench_turn.py               # 车上转向增益标定
+├── scripts/a3de_{odom,preflight,bench_turn}
+├── systemd/a3de.service            # 开机自启
+├── systemd/a3de-preflight.service  # 开机自检（不驱动）
+├── udev/99-a3de-lower.rules        # /dev/a3de_lower 固定名
+└── test/test_{odom,config}.py
+```
+
+---
+
+## 0. 一页速查
+
+```bash
+# 车上工作区
+mkdir -p ~/a3de_ws/src && cd ~/a3de_ws/src && git clone <repo> a3de
+cd ~/a3de_ws && colcon build --packages-up-to a3d_nav a3de_deploy
+source install/setup.bash
+
+# 1) 驱动（另开）：Livox Mid-360，PointCloud2 输出
+ros2 launch livox_ros_driver2 msg_MID360_launch.py   # xfer_format:=1
+
+# 2) 自检（不驱动车轮）
+ros2 run a3de_deploy a3de_preflight
+
+# 3) 标定（车轮会转，周围留 1.5 m）
+ros2 run a3de_deploy a3de_bench_turn
+
+# 4) 跑任务
+ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=8.0 goal_y:=0.0
+```
+
+---
+
+## 1. 硬件与接线
+
+| 部件 | 型号 / 规格 | 接口 | 备注 |
+| --- | --- | --- | --- |
+| 计算单元 | RK3588 / Jetson 等 arm64 板 | — | Ubuntu 24.04 + ROS 2 Jazzy 最省事 |
+| 下位机 | STM32F407 + Hiwonder RRC | **UART1，115200 8N1**，板载 TTL Type-C | 若用 USB 转串口，见 §3 的 udev |
+| 激光雷达 | Livox Mid-360 | 以太网（UDP） | 驱动给 `PointCloud2`（`xfer_format:=1`）与 `/livox/imu` |
+| 供电 | 12 V（底盘）→ 板 5 V/12 V | — | 雷达单独 12 V，注意共地 |
+| 急停 | 硬件急停或遥控器 | — | **必须能在软件之外切断履带输出** |
+
+安装几何（与仿真一致，用于论文中的参数表）：
+
+| 项 | 值 |
+| --- | --- |
+| 车体 | 190 × 280 × 100 mm，约 1.84 kg |
+| 履带 | 中心距 **150 mm**，带宽 40 mm，轮径 **50 mm**，接地长 130 mm |
+| 雷达 | 光学中心离地 **195 mm**，**前倾 5°**（`r_min=1.0 m` 依赖这个倾角） |
+| 限速 | 左 2.0 / 右 1.9 rps ≈ 0.314 / 0.298 m/s；`v_max=0.26` 留裕度 |
+
+接线检查三条：
+1. 串口 `tx/rx` 交叉、`gnd` 共地；
+2. 雷达与板在同一网段（`ping 192.168.1.1xx`），`/livox/lidar` 有数据；
+3. 急停按下时履带**不转**（先做这一步再上算法）。
+
+---
+
+## 2. 板端环境
+
+```bash
+# 1) ROS 2（推荐 Jazzy / 24.04；与开发机 Lyrical 的差异只在 Gazebo，本包无关）
+sudo apt install ros-${ROS_DISTRO}-ros-base python3-colcon-common-extensions \
+                 python3-numpy python3-yaml python3-serial
+
+# 2) 编译依赖
+sudo apt install ros-${ROS_DISTRO}-ament-cmake-python ros-${ROS_DISTRO}-ament-cmake-pytest
+
+# 3) Livox 驱动（按官方 README 编译 livox_ros_driver2，或 apt 源）
+```
+
+> 不要在车上装 `ros_gz`：本包与 `a3d_nav` 的运行都不需要它。
+
+---
+
+## 3. 串口与设备名
+
+```bash
+# 一次性：权限
+sudo usermod -aG dialout $USER        # 重新登录生效
+
+# 固定设备名（避免 ttyUSB 编号随开机顺序变化）
+sudo install -m 644 udev/99-a3de-lower.rules /etc/udev/rules.d/
+sudo udevadm control --reload-rules && sudo udevadm trigger
+ls -l /dev/a3de_lower                 # -> ttyUSBx
+```
+
+`99-a3de-lower.rules` 里默认是 CH340（`1a86:7523`）；用 `lsusb` 或
+`udevadm info -a -n /dev/ttyUSB0` 确认后改成你的桥接芯片。
+
+---
+
+## 4. 编译
+
+```bash
+cd ~/a3de_ws
+colcon build --packages-up-to a3d_nav a3de_deploy \
+             --cmake-args -DCMAKE_BUILD_TYPE=Release
+source install/setup.bash
+colcon test --packages-select a3de_deploy && colcon test-result --verbose
+```
+
+`a3de_deploy` 的两个测试是有意加的护栏：
+
+- `test_odom.py`：里程计积分/差速换算（含与 `lower_bridge` 公式一致性）；
+- `test_config.py`：`robot.yaml` 必须用 `/**` 通配键（**这一条是仿真里踩过的坑**：
+  精确节点名会让 launch 的所有覆盖静默失效）、必填参数齐全、`v_max` 不超过履带
+  上限、扫描角/速率/超时自洽。
+
+---
+
+## 5. 上电自检
+
+```bash
+ros2 run a3de_deploy a3de_preflight            # 不驱动车轮
+ros2 run a3de_deploy a3de_preflight --drive    # 最后一项会让车原地转 3 s
+```
+
+```
+================ A3D-E preflight ================
+[PASS] imu    200 Hz, |a|=9.79
+[PASS] cloud  10.0 Hz
+[PASS] odom   30.0 Hz
+[PASS] tf     ok
+[PASS] lower  STATUS state=idle yaw=0.0 ready=1 ...
+================================================
+RESULT: PASS
+```
+
+| 项 | 判据 | 不通过时先查 |
+| --- | --- | --- |
+| `imu` | ≥150 Hz，`\|a\|`≈9.8 | 驱动是否发布 `/livox/imu`；雷达供电 |
+| `cloud` | ≥7 Hz | `xfer_format` 是否为 1；话题名是否 `cloud_topic` |
+| `odom` | ≥15 Hz 且 twist 非 NaN | 是否启动了 `a3de_odom` |
+| `tf` | `base_link ← livox_frame` | 驱动的 `frame_id`；是否有人发 TF |
+| `lower` | `?` 2 s 内回 `STATUS`/`READY` | 串口线序、波特率、`/dev/a3de_lower` |
+| `drive` | 3 s 内 yaw 变化 >10° | 下位机是否接受 `V`；否则用 `control_mode:=actions` |
+
+退出码 0/1，可直接给 systemd 用。
+
+---
+
+## 6. 首次标定（**上新传感器/换车必做**）
+
+### 6.1 转向增益 `w_scale`
+
+```bash
+ros2 run a3de_deploy a3de_bench_turn
+```
+
+它在原地分别给 `w=+0.2 / +0.4 / −0.4 rad/s` 各 4 s，用 **IMU** 测实际角速度：
+
+```
+| case | cmd w | track L/R [rps] | w_measured | gain |
+| spin w=0.40 | +0.40 | -0.19/+0.19 | +0.402 | 1.00 |
+```
+
+- `gain ≈ 1.00`：把 `w_scale: 1.0` 留在 `robot.yaml`；
+- 若 `gain = 1.25`（下位机少转 20%），两种改法二选一：
+  1. `robot.yaml` 里 `w_scale: 1.25`（补偿到**里程计**，不改变 A3D 的指令）；
+  2. 或在 A3D 侧调小 `lookahead` / 提高 `turn_in_place_angle`。
+
+> **为什么必须先在实车上测**：仿真里这一项曾经是 **2.00**（`steering_efficiency=0.5`
+> 把 `B/η` 算进了指令换算），导致所有实验都在"转两倍"的车体上跑；改成 1.0 后
+> 仿真偏航增益才回到 1.00。实车若把 `V` 当履带 rps 用，理论上也是 1.00，但**打滑、
+> 履带张紧、地面材质都会改变它**，必须实测。
+
+### 6.2 前进尺度 `v_scale`
+
+找 2 m 直线，发固定 `V` 或 `v=0.20 m/s` 跑 10 s，量实际位移：
+
+```
+v_scale = 2.0 m / 10 s / 0.20 m/s = 1.0
+```
+
+打滑的地面（草地、沙地）会明显小于 1。写入 `robot.yaml` 的 `v_scale`。
+
+### 6.3 IMU 零偏
+
+车静止 30 s，看 `/livox/imu` 的 `angular_velocity.z` 均值，若 >0.005 rad/s，
+说明 QMI8658/Livox 零偏较大；A3D 的 `theta_lpf=0.6` 能压住一部分，但长跑前
+建议在下位机或驱动侧做零偏标定。
+
+---
+
+## 7. 运行
+
+```bash
+# 默认：direct V 直控 + 指令级里程计 + 启动 360° 扫描
+ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=8.0 goal_y:=0.0
+
+# 只跑算法不接串口（台架/回放）
+ros2 launch a3de_deploy a3de_robot.launch.py dry_run:=true
+
+# 老固件只支持 F/L/R 动作
+ros2 launch a3de_deploy a3de_robot.launch.py control_mode:=actions
+
+# 记录（另开）
+ros2 bag record -o ~/.ros/bags/$(date +%H%M) \
+  /livox/lidar /livox/imu /odom /a3d/motion_setpoint /a3d/status /a3d_e/status
+```
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `goal_x` / `goal_y` | 8 / 0 | **odom 系**下的目标（不是经纬度） |
+| `port` | `/dev/a3de_lower` | UART1 |
+| `v_max` | 0.26 | 上限 0.298，别顶满 |
+| `cloud_topic` | `/livox/lidar` | 驱动 `xfer_format:=1` 的 PointCloud2 |
+| `dry_run` | false | 不启动 `lower_bridge` |
+| `odom` | true | 启动 `a3de_odom` |
+| `control_mode` | `direct` | `direct`=`V,<l>,<r>`；`actions`=`F/B/L/R` |
+| `scan` | true | 启动前与每次逃逸前的 360° 扫描 |
+| `startup_spin` | false | 下位机 `L,90×4` 旧自转，默认关（交给节点级 scan） |
+
+输出：`/cmd_vel`（velocity 模式）、`/a3d/motion_setpoint`、`/a3d/status`、
+`/a3d_e/status`、`~/.ros/a3de/run.csv`（20 Hz 全量）、`~/.ros/a3de/escape.csv`
+（逃逸状态机逐帧，含 `level`）。
+
+---
+
+## 8. 安全
+
+1. **急停优先**：任何一次试跑前确认硬件急停可用；软件侧 `Ctrl-C` 会触发
+   `lower_bridge` 的 `S`（停）与 setpoint 超时（0.5 s）。
+2. **限速**：`v_max ≤ 0.26`、`max_yaw_rate=0.6`；V 模式下 bridge 还会按
+   2.0/1.9 rps 二次限幅。
+3. **净空**：启动扫描与逃逸前扫描都会**原地转 360°**，需要约 0.25 m 半径净空；
+   空间不够时 `scan:=false`（并接受后向点云缺失）。
+4. **失联**：`command_timeout=0.4 s` 无新指令 → 里程计归零；bridge 0.5 s 无
+   setpoint → 发 `S`；下位机自身 60 s 无 `V` 自动停。
+5. **首次测试**：把车架起（履带悬空）先跑 `control_mode:=direct` 的 5 s 前进，
+   确认方向和 `V` 被接受，再落地。
+
+---
+
+## 9. 开机自启
+
+一条命令完成 udev + systemd（先 dry-run 看它要做什么）：
+
+```bash
+# 在工作区根目录
+./src/a3de_deploy/scripts/install_on_robot.sh              # 打印计划
+./src/a3de_deploy/scripts/install_on_robot.sh --apply      # 真正安装（sudo）
+# 自定义：USER_NAME=rover WS=/home/rover/a3de_ws ... --apply
+```
+
+它会：装 `/dev/a3de_lower` 的 udev 规则 → 重载 udev → 把 service 里的
+`User=` 和路径替换成你的实际值 → 写进 `/etc/systemd/system/` → `enable`。
+
+```bash
+journalctl -u a3de -f          # 看运行日志
+systemctl status a3de
+systemctl stop a3de            # 停（会先发 S 停车）
+```
+
+---
+
+## 10. 排障
+
+| 现象 | 原因 / 处理 |
+| --- | --- |
+| `lower` 自检 FAIL，串口无回复 | 波特率不是 115200；tx/rx 反；固件未上电；`/dev/a3de_lower` 指向错设备 |
+| 车不动但 `/a3d/motion_setpoint` 有输出 | 固件不支持 `V` → 改 `control_mode:=actions`；或 bridge 没收到 `READY`（看 `ros2 topic echo /lower/reply`） |
+| 原地转但方向相反 | `V` 的左右 rps 顺序与固件约定相反：把 `lower_bridge` 的 `max_rps_left/right` 对调或串口线序检查 |
+| 走一段后偏离 | `w_scale`/`v_scale` 未标定；IMU 零偏；地面打滑 |
+| 一开始就往墙上撞 | `goal_x/goal_y` 用了仿真坐标；实车目标是 odom 系下的相对量 |
+| `/odom` 跳变 | 有人同时发 TF 或第二个 odom 源 → `publish_tf:=false` 并只留一个里程计 |
+| 启动扫描转不完 | `scan_timeout=60` 内没转够 360°：提高下位机 `V` 转向能力或 `scan_rate` |
+| A3D 频繁 ESCAPE | `vp_progress_radius/frames` 对慢速车太紧（已放宽到 1.0 m/10 s）；或 `w_scale` 没标定导致绕圈 |
+
+---
+
+## 11. 未闭环项（实车必须补的三件事）
+
+按重要性排序，接口都已经隔离好，替换时不需要动 A3D 算法：
+
+1. **里程计精度**。当前 `a3de_odom` 是指令级航位推算：`v` 来自 setpoint，
+   `yaw` 来自 IMU，**没有横向速度、没有打滑补偿**，10–20 m 内可用，长距离会漂。
+   升级路径（任选）：
+   - 读下位机编码器（固件已用 1980 计数/圈做距离闭环，只是没有上报接口）；
+   - 或跑 LIO（Point-LIO/FAST-LIO2）发布 `/odom`，把 `a3de_odom` 关掉（`odom:=false`）。
+2. **GNSS/绝对航向**。`goal_x/goal_y` 现在是 odom 系相对量。要"给经纬度就去"，
+   需要一个 `map->odom` 的定位源（robot_localization + GNSS，或 RTK 双天线）。
+   A3D 只用到"目标方位"，把这层加在 `on_goal` 之前即可。
+3. **下位机电流/堵转反馈**。D2（位置停滞）默认关闭就是因为它分不清"卡住"和"慢"；
+   有电流后可以打开并加"机械卡阻 → 直接 ABORT"的判据。
+
+---
+
+## 12. 与仿真的差异（读一遍再解释数据）
+
+| 项 | 仿真 | 实车 | 影响 |
+| --- | --- | --- | --- |
+| 转向增益 | 已标定为 1.00（原来是 2.00 的 bug） | 未知，需 `a3de_bench_turn` | 直接把 A3D 的纯追踪调参搬过去前**必须**测 |
+| 速度执行 | 精确 1.00 | 打滑 → <1 | 长距离偏慢，靠 `v_scale` 补偿里程计 |
+| 动作量化 | `V` 连续 30 Hz | `direct` 需固件支持；`actions` 是 1–6°/15–50 mm 小步 | actions 模式平均速度只有 0.08–0.1 m/s，是协议限制 |
+| 时延 | 0 | 115200 波特率 + 10 ms 主循环，`DONE` 往返几十 ms | `control_rate_hz=20` 仍够，但 ESCAPE 更慢 |
+| 地图 | Gazebo 高度图 | 真实地形 + 打滑 | `icp_mode=z`（仿真是 none） |
+| 逃逸预算 | 300 s | `max_escape_time=420`（车更慢） | 见 `robot.yaml` |
+
+---
+
+## 13. 文件清单
+
+| 文件 | 作用 |
+| --- | --- |
+| `launch/a3de_robot.launch.py` | 实车节点编排（A3D-E + bridge + odom） |
+| `config/robot.yaml` | 实车参数覆盖层（`/**` 通配键） |
+| `a3de_deploy/odom_relay.py` | 指令级里程计（可替换为编码器/LIO） |
+| `a3de_deploy/preflight.py` | 上电自检（可给 systemd 当门禁） |
+| `a3de_deploy/bench_turn.py` | 车上转向增益标定 |
+| `systemd/*.service` | 开机自启 / 开机自检 |
+| `udev/99-a3de-lower.rules` | `/dev/a3de_lower` 固定名 |
+| `test/test_odom.py`、`test/test_config.py` | 积分/差速与参数护栏 |
+| `../a3d_nav/` | A3D 七模块 + A3D-E（本包只做编排，不改算法） |
+| `../../docs/LOWER_INTEGRATION.md` | 下位机协议、参数、历史验证 |
+| `../../docs/ARM_DEPLOY.md` | 板卡环境与迁移细节 |

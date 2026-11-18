@@ -28,7 +28,8 @@ class A3DENode(A3DNode):
         super().__init__()
         self.escape = A3DEscape(self.params, self._escape_params())
         self.escape_status_pub = self.create_publisher(String, '/a3d_e/status', 10)
-        self.escape_csv_path = str(self.declare_parameter('escape_csv', '').value)
+        self.escape_csv_path = os.path.expanduser(
+            str(self.declare_parameter('escape_csv', '').value))
         self.escape_csv_file = None
         self.escape_csv_writer = None
         self._last_mode = None
