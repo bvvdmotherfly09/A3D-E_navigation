@@ -80,22 +80,114 @@ PC 连上后 IP 一般是 `10.42.0.2` 或 `10.42.0.149`，用 `ipconfig` 确认�
 
 **页面从上到下**：
 1. 紧急停机按钮 + GNSS 状态 + 底盘状态
-2. 3D 点云（拖拽旋转/滚轮缩放/保存 PCD）
-3. Nav2 俯视图（若跑 Nav2 时才有）
-4. **A3D 24 相位势场**（极坐标：红=阻挡/黄=可通行/绿=畅通）+ theta/vR/dist
-5. **A3DE 状态机**（state 大字 + 原始串）
-6. **GNSS 搜星与连接**（定位解/卫星数/HDOP/经纬度）
-7. **GNSS 导航图**（轨迹折线 + 机器人 + 目标点；填经纬度 → 前往目标）
+2. **任务手动启停**（▶ 启动 / ■ 停止 + 任务状态；详见第四节）
+3. 3D 点云（拖拽旋转/滚轮缩放/保存 PCD）
+4. Nav2 俯视图（若跑 Nav2 时才有）
+5. **A3D 24 相位势场**（极坐标：红=阻挡/黄=可通行/绿=畅通）+ theta/vR/dist
+6. **A3DE 状态机**（state 大字 + 原始串）
+7. **GNSS 搜星与连接**（定位解/卫星数/HDOP/经纬度）
+8. **GNSS 导航图**（轨迹折线 + 机器人 + 目标点；填经纬度 → 前往目标）
 
 ## 三、下发 GNSS 目标点
 页面上「GNSS 导航图」栏填入**目标纬度 / 目标经度** → 点「➤ 前往目标」
 → PC 换算成相对原点（首个定位点）的米 → 板子 `/goto` → `ros2 topic pub /goal_pose` → A3D 导航
 
-## 四、紧急停机
-页面红色大按钮 → PC → 板子 `/estop` → 写串口 `S` + 触碰 `~/work_space_A3DE/.estop` 闩锁
-→ `lower_bridge` 若接入也需读该闩锁（⚠️ 待办：`lower_bridge` 目前还没加闩锁检查）
+## 四、紧急停机 / 任务手动启停
 
-## 五、当前已知待办
-1. **`lower_bridge` 未接停机闩锁** —— 按了紧急停机后 A3D 的 `/cmd_vel` 可能又把车开起来
+### 紧急停机（红色大按钮）
+页面红色大按钮 → PC → 板子 `/estop` → 写串口 `S` + 触碰 `~/work_space_A3DE/.estop` 闩锁
+→ **`lower_bridge` 会读这个闩锁并停止底盘**（已实现，见下）
+
+### 任务手动启停（绿色 ▶ / 橙色 ■ 两个按钮）
+| 按钮 | 做了什么 | 结果 |
+|---|---|---|
+| **▶ 启动** | 删除 `.estop` 闩锁 → 启动 `explore_return.py`（前沿探索） | 车开始自主探索 |
+| **■ 停止** | 终止探索进程 → **写 `.estop` 闩锁** → 发 `S` | 车真的停下 |
+
+**为什么「停止」必须拉闩锁**：A3D 是反应式控制器，会一直往 `/cmd_vel`、
+`/a3d/motion_setpoint` 发速度。只 `kill` 探索进程的话车照样往前开 —— 这个坑以前就存在。
+现在 `lower_bridge.tick()` 每 200 ms 检查一次闩锁，闩锁在就只发 `S`、不发 `V/L/R`，
+并且**无需重启**：删掉 `.estop`（或点「启动」）立刻恢复运动。
+
+实测（sim transport + lower_emulator）：
+```
+闩锁存在  → 只有 data: S
+删掉闩锁  → data: V,0.764,0.764   （运动恢复）
+```
+
+页面「任务状态」一栏会显示：`运行中（前沿探索）` / `已停止（停机闩锁中）` / `空闲`。
+
+## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）
+
+先跑自检（**不需要雷达、不动车、几乎不加热**，约 40 秒）：
+```bash
+./tools/link_selftest.sh
+```
+- `PASS` → 桥接程序和 PC 端都没问题，**剩下的问题在「网络」或「雷达数据源」**
+- `FAIL1` → ROS 内部收不到点云（看下面根因 A）
+- `FAIL2` → 桥接收到了但解析失败（看根因 B）
+- `FAIL3` → 端口/程序问题
+
+> 关键认知：**「已连接」≠「有数据」**。桥接现在会主动连接并每秒发一次心跳，
+> 所以 PC 页面「已连接但点云是空的」= 数据源问题，不是网络问题。
+> 板端日志看 `已发 N 帧` 和 `源帧=` 两个数字即可区分。
+
+### 根因 A：`ROS_LOCALHOST_ONLY` 没开 → 板子上谁都收不到 `/livox/lidar`（最坑）
+症状：节点都起来了、日志一切正常，但
+`ros2 topic echo /livox/lidar` 什么都收不到；A3D 不打印 `state=` 行；
+桥接日志一直 `已发 0 帧`。
+原因：`eth0=192.168.1.5/32`（接雷达）与 `wlan0=192.168.1.x/24`（连路由器）**同一网段**，
+再叠加雷达 3 MB/s 的 UDP 流，Fast DDS 挑错了 locator，消息被静默丢弃
+（`ros2 topic list` 能看到话题和发布者，就是收不到数据）。
+修复：`env_ros.sh` 已**强制** `export ROS_LOCALHOST_ONLY=1`。
+验证：
+```bash
+source ~/work_space_A3DE/env_ros.sh && echo $ROS_LOCALHOST_ONLY   # 必须是 1
+ros2 topic echo /livox/lidar --once --field width                 # 应打印 20064 左右
+```
+⚠ 改过环境后要 `ros2 daemon stop`，否则 CLI 的 daemon 还带着老环境，会误报「话题没有发布」。
+
+### 根因 B：解析 livox 点云失败
+症状：`点云解析失败: All fields need to have the same datatype`
+原因：livox 的 PointCloud2 里 x/y/z 是 `float32`，`timestamp` 是 `float64`，
+`sensor_msgs_py.read_points_numpy` 要求所有字段同类型，直接抛异常。
+修复：桥接改成按字段 offset 取 strided view（`cloud_to_xyz`），A3D 本来就是这么做的。
+
+### 根因 C：`--mode cloud` 依赖 FAST-LIO，但 `run_a3d.sh` 不启 FAST-LIO
+症状：`已发 0 帧`，PC 页面全空。
+修复：默认改成 `--mode auto`：有 `/cloud_registered` 就用它，否则退回 `/livox/lidar`。
+顺手记牢：本机雷达 `xfer_format=0`，`/livox/lidar` 发的是 **PointCloud2**，
+所以 `--mode raw`（订阅 CustomMsg）在这台机器上**永远 0 帧**。
+
+### 根因 D：网络压根不通（PC 地址不对）
+板子连 `fuzhe-5G` 时地址是 `192.168.1.110`，此时**没有 10.42.0.x 网段**，
+而脚本默认推 `10.42.0.149` → 必然连不上。二选一：
+```bash
+# ① 板子开热点（板子 10.42.0.1，会断开 fuzhe-5G，SSH 会断）
+sudo ./start_hotspot.sh
+# ② PC 也连同一个路由器 fuzhe-5G，用 PC 的实际 IP
+ipconfig                                  # 在 PC 上查
+./run_a3d.sh --pc 192.168.1.<PC的实际IP>
+```
+在板子上确认：
+```bash
+ip route get <PC的IP>                     # 出口网卡和源地址对不对
+ping -c2 <PC的IP>
+./run_a3d.sh ...                          # 第 7a 步会自动探测 8099/9099
+```
+
+### 「连上就立刻断开」怎么定位
+PC 端日志现在会写断开原因，例如：
+```
+[data] 开发板断开（对端关闭了连接（板子上的桥接退出了？Ctrl-C / 掉电 / 重启））
+```
+- 若是「对端关闭」→ 板子上的进程退出了：**过热重启**是最常见原因
+  （见开头散热警告，`journalctl -k | grep -i thermal`，`last -x reboot` 看重启记录）
+- 若是「连接异常 …reset」→ WiFi/热点本身掉了，先看 `nmcli device` 状态
+- Windows 侧：防火墙要把 8099/9099 放行，且当前网络配置文件要设为「专用网络」
+
+## 六、当前已知待办
+1. ~~`lower_bridge` 未接停机闩锁~~ —— **已修复**：`tick()` 里每 200 ms 检查 `.estop`，
+   闩锁存在就只发 `S`；PC 页面「停止」按钮已复用它（点「启动」可清除闩锁）
 2. 电池信息未显示（STM32 ASCII `STATUS` 无电池字段）
 3. 架空时 A3D 长期 `STALLED` 属正常现象，实地测试才准

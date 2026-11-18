@@ -12,12 +12,13 @@
 | **本项目 ROS 工作空间** | `~/work_space_A3DE/ws_lio`（含 `fast_lio` + `a3d_bringup`） |
 | 统一环境脚本 | `~/work_space_A3DE/env_ros.sh` |
 
-`env_ros.sh` 干了三件事：
+`env_ros.sh` 干了四件事：
 ```bash
 source /opt/ros/humble/setup.bash
 source ~/ws_livox_ros2/install/setup.bash
 source ~/work_space_A3DE/ws_lio/install/setup.bash
 # 另外：ROS 日志写进工作区、OMP_NUM_THREADS=2（省 CPU）
+#       ROS_LOCALHOST_ONLY=1（必须！否则 /livox/lidar 谁都收不到，见第 6 节）
 ```
 
 ## 2. 每开一个新终端，先做这一步
@@ -99,6 +100,28 @@ python3 -c "import socket;s=socket.socket();s.settimeout(3);s.connect(('<PC的IP
 | `Package 'a3d_bringup' not found` | **没 source 环境** | `source ~/work_space_A3DE/env_ros.sh`（新终端自动生效） |
 | `[Errno 111] Connection refused` 连 9099 | PC 上 `a3d_pc_win.py` 没启动 | 先在 PC 上运行它 |
 | 连接一直重试 / 超时 | 板子和 PC 不在同一网段 | 看第 4 节；热点模式下 PC 必须是 `10.42.0.x` |
+| **话题在，但 `echo`/订阅者永远收不到数据** | **`ROS_LOCALHOST_ONLY` 不是 1**（双网卡同网段坑） | `source env_ros.sh && echo $ROS_LOCALHOST_ONLY` 必须是 `1`；改完 `ros2 daemon stop` |
+| `已发 0 帧` 但 PC 显示已连接 | 数据源没起来（雷达/FAST-LIO），**不是网络问题** | `./tools/link_selftest.sh`；看桥接日志的 `源帧=` |
+| `点云解析失败: All fields need to have the same datatype` | livox 点云 x/y/z=float32 而 timestamp=float64 | 已修（桥接改用 strided view）；别再用 `read_points_numpy` |
+| PC 显示「已连接」后立刻「断开」 | 板子进程退出 / 过热重启 / 热点掉了 | 看 PC 端新加的断开原因；`last -x reboot` 查重启 |
 | `Failed to init livox lidar sdk` / `bind failed` | eth0 没有 `192.168.1.5` | `sudo nmcli connection up "Wired connection 1"` |
 | 雷达话题没有数据 | 雷达没上电 / 网线松 | `ping 192.168.1.176` |
 | 串口不存在 `/dev/ttyACM0` | 下位机没插/没上电 | `ls /dev/ttyACM*` |
+| `Address already in use` | 上一轮的进程没退干净 | `./run_a3d.sh --stop` |
+
+## 6. 为什么要 `ROS_LOCALHOST_ONLY=1`（踩过的坑，别再改回去）
+
+板子同时有两个「192.168.1.x」：`eth0=192.168.1.5/32` 接雷达，
+`wlan0` 连路由器时也是 `192.168.1.x/24`。雷达还在以 ~3 MB/s 往 eth0 灌 UDP。
+这种组合下 Fast DDS 会选到错误的 locator，**消息静默丢失**：
+
+- `ros2 topic list` / `ros2 topic info` 一切正常，能看到话题和发布者
+- 但任何订阅者（`ros2 topic echo`、A3D、桥接）都收不到数据
+- 表现就是：A3D 不打印 `state=`，桥接一直 `已发 0 帧`，PC 页面空白
+
+板子上所有 ROS 节点都在同一台机器，而 PC 监视器走的是裸 TCP（不用 DDS），
+所以强制 `ROS_LOCALHOST_ONLY=1` 没有副作用。真要跨机器用 DDS（例如 PC 上开 rviz）：
+
+```bash
+A3D_ALLOW_NETWORK_DDS=1 source env_ros.sh
+```

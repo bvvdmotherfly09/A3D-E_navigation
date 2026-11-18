@@ -1,34 +1,42 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""板子端：把**已配准的全局点云**（FAST-LIO 的 /cloud_registered）发给 PC。
+"""板子端：把点云/地图/位姿/面板推给 PC。
 
-SLAM 与导航都在板子上跑，PC 只负责接收显示，所以默认发 world 系点云，
-PC 端不需要任何配准算法（--mode raw 可改回发原始雷达帧）。
+数据源自动选择（--mode auto，默认）
+------------------------------------
+本机雷达驱动 xfer_format=0，`/livox/lidar` 发的是 **PointCloud2**（不是 CustomMsg），
+而 `/cloud_registered` 又只有 FAST-LIO 起来才有。所以三种源都要能接：
+
+  auto   ：有 /cloud_registered 就优先用它（world 系，PC 直接堆叠即可），
+           否则退回 /livox/lidar 的 PointCloud2，再否则退回 CustomMsg。
+  cloud  ：只订阅 /cloud_registered（PointCloud2）
+  points ：只订阅 /livox/lidar 当 PointCloud2 用（没有 FAST-LIO 时用这个）
+  raw    ：只订阅 /livox/lidar 的 CustomMsg（xfer_format=1 时才有）
 
 帧格式（小端）： [1B kind][4B 长度][payload]
-    kind=2  已配准点云：N×3 个 float32（x y z，world 系）
-    kind=0  原始 CustomMsg（--mode raw）
-    kind=1  Imu（--mode raw）
+    kind=0  原始 CustomMsg      kind=1  Imu
+    kind=2  点云 N×3 float32    kind=3  2D 栅格地图
+    kind=4  位姿+路径           kind=5  A3D/GNSS 面板 JSON
 
-    ros2 run a3d_bringup livox_bridge_tx.py --host 10.42.0.2 --port 9099
+连接策略
+--------
+主动连接（不等有数据才连）：连上后即使还没收到点云，也会每秒推一次面板 JSON，
+所以 PC 页面能立刻显示「已连接」+ GNSS/状态，点云为空就是数据源没起来——
+一眼能分清「网络不通」还是「没有数据」。
 
-帧格式（小端）： [1B kind][4B payload 长度][payload]
-    kind=0  livox_ros_driver2/msg/CustomMsg
-    kind=1  sensor_msgs/msg/Imu
-payload 就是 ROS 序列化字节，PC 端用 rclpy.serialization.deserialize_message 还原。
-
-带宽提示：MID360s 点云约 400 KB/帧 × 10 Hz ≈ 4 MB/s（32 Mbps）。
-WiFi 吃力时用 --rate-div 2/3 抽帧（FAST-LIO 在 PC 侧仍能跑，只是帧率降低）。
+发送在自己的线程里做，ROS 回调绝不阻塞；带 TCP keepalive + 发送超时，
+链路半死（WiFi 掉线/PC 休眠）时会被检测出来并打印原因，而不是卡住。
 """
 
 import argparse
 import json
 import math
+import queue
 import socket
 import struct
 import sys
+import threading
 import time
-from collections import deque
 
 import numpy as np
 import rclpy
@@ -36,8 +44,7 @@ from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from nav_msgs.msg import OccupancyGrid, Path
 from std_msgs.msg import Float32MultiArray, String
-from sensor_msgs.msg import Imu, PointCloud2
-from sensor_msgs_py import point_cloud2
+from sensor_msgs.msg import Imu, NavSatFix, PointCloud2
 from tf2_ros import Buffer, TransformListener
 
 try:
@@ -47,11 +54,39 @@ except ImportError:
 
 KIND_LIDAR = 0
 KIND_IMU = 1
-KIND_POINTS = 2          # 已配准点云：直接是 float32 xyz 数组
-KIND_MAP = 3             # 2D 栅格地图（nav_msgs/OccupancyGrid 压缩版）
+KIND_POINTS = 2          # 点云：N×3 float32（x y z）
+KIND_MAP = 3             # 2D 栅格地图
 KIND_NAV = 4             # 机器人位姿 + 规划路径
 KIND_PANEL = 5           # A3D 面板：24 相位势场 + 状态机 + GNSS
 HEADER = struct.Struct('<BI')
+
+PCD_TYPES = ('sensor_msgs/msg/PointCloud2',)
+CUSTOM_TYPES = ('livox_ros_driver2/msg/CustomMsg',)
+
+
+def cloud_to_xyz(msg: PointCloud2) -> np.ndarray:
+    """PointCloud2 → (P,3) float32，去掉非有限点。
+
+    不能用 sensor_msgs_py.read_points_numpy：livox 的 PointCloud2 里
+    x/y/z 是 float32，但 timestamp 是 float64，混了数据类型，它会直接抛
+    "All fields need to have the same datatype"。所以按字段偏移自己看视图。
+    """
+    n = int(msg.width) * int(msg.height)
+    if n <= 0 or msg.point_step <= 0:
+        return np.zeros((0, 3), dtype=np.float32)
+    offsets = {f.name: int(f.offset) for f in msg.fields}
+    if not {'x', 'y', 'z'} <= set(offsets):
+        return np.zeros((0, 3), dtype=np.float32)
+    dt = np.dtype('>f4' if msg.is_bigendian else '<f4')
+    step = int(msg.point_step)
+    cols = []
+    for name in ('x', 'y', 'z'):
+        if offsets[name] + 4 > step:            # 字段越界，数据不合法
+            return np.zeros((0, 3), dtype=np.float32)
+        cols.append(np.ndarray((n,), dtype=dt, buffer=msg.data,
+                               offset=offsets[name], strides=(step,)))
+    pts = np.stack(cols, axis=1).astype(np.float32)
+    return pts[np.isfinite(pts).all(axis=1)]
 
 
 class BridgeTx(Node):
@@ -59,63 +94,116 @@ class BridgeTx(Node):
         super().__init__('livox_bridge_tx')
         self.args = args
         self.sock = None
-        self.queue = deque(maxlen=args.max_queue)
+        self.tx_q = queue.Queue(maxsize=args.max_queue)
+        self.lock = threading.Lock()
         self.sent_frames = 0
         self.sent_bytes = 0
         self.dropped = 0
-        self.lidar_seen = 0
-        self.last_connect_try = 0.0
+        self.recv_frames = 0          # 从 ROS 收到的源帧数
+        self.connected_at = 0.0
+        self.disconnects = 0
+        self.stop_evt = threading.Event()
+        self.source = None            # 'cloud' | 'points' | 'raw'
+        self._probe_count = 0
 
-        qos = qos_profile_sensor_data
-        self.cloud_seen = 0
-        if args.mode == 'cloud':
-            self.create_subscription(PointCloud2, args.cloud_topic, self.on_cloud, qos)
-            self.get_logger().info(f"发送已配准点云 {args.cloud_topic}（voxel={args.voxel} m）")
-        else:
-            if CustomMsg is not None:
-                self.create_subscription(CustomMsg, args.lidar_topic, self.on_lidar, qos, raw=True)
-            else:
-                self.get_logger().error('没有 livox_ros_driver2，无法订阅点云')
-            self.create_subscription(Imu, args.imu_topic, self.on_imu, qos, raw=True)
-
-        # 2D 地图 + 位姿 + 路径（只在 cloud 模式下一起发，PC 端画俯视图）
-        self.map_seen = 0
-        self.last_map_send = 0.0
+        # ---- 2D 地图 / 位姿 / 路径（所有模式都发，PC 画俯视图） ----
         self.path = np.zeros((0, 2), dtype=np.float32)
         self.tf_buf = Buffer()
         TransformListener(self.tf_buf, self)
         self.create_subscription(OccupancyGrid, args.map_topic, self.on_map, 1)
         self.create_subscription(Path, args.plan_topic, self.on_plan, 1)
-        self.create_timer(0.5, self.send_nav)
 
-        # A3D 面板（24 相位势场 / 状态机 / GNSS），2 Hz 打包成 JSON
+        # ---- A3D 面板（2 Hz 推 JSON，同时充当链路心跳） ----
         self.panel = {"sectors": [], "a3d_status": "", "gnss_status": "",
                       "gnss_fix": None}
         self.create_subscription(Float32MultiArray, '/a3d/sectors',
                                  self.on_sectors, 5)
         self.create_subscription(String, '/a3d/status', self.on_a3d_status, 10)
         self.create_subscription(String, '/gnss/status', self.on_gnss_status, 10)
-        try:
-            from sensor_msgs.msg import NavSatFix
-            self.create_subscription(NavSatFix, '/gnss/fix', self.on_gnss_fix, 10)
-        except ImportError:  # pragma: no cover
-            pass
+        self.create_subscription(NavSatFix, '/gnss/fix', self.on_gnss_fix, 10)
+
+        self.create_timer(0.5, self.send_nav)
         self.create_timer(0.5, self.send_panel)
-
-        self.create_timer(0.005, self.flush)      # 200 Hz 冲刷队列
         self.create_timer(5.0, self.report)
-        self.get_logger().info(
-            f"转发 {args.lidar_topic} + {args.imu_topic} → {args.host}:{args.port}"
-            f"（rate_div={args.rate_div}）")
 
-    # ------------------------------------------------------------ 订阅
-    def on_cloud(self, msg: PointCloud2) -> None:
-        self.cloud_seen += 1
-        if self.args.rate_div > 1 and self.cloud_seen % self.args.rate_div:
+        # ---- 数据源 ----
+        if args.mode == 'auto':
+            self.create_timer(1.0, self.choose_source)
+            self.choose_source()
+        else:
+            self.bind_source(args.mode)
+
+        # ---- 发送线程（与 ROS executor 解耦） ----
+        self.tx_thread = threading.Thread(target=self._tx_loop, daemon=True)
+        self.tx_thread.start()
+
+        self.get_logger().info(
+            f"目标 PC {args.host}:{args.port}（mode={args.mode} "
+            f"rate_div={args.rate_div} voxel={args.voxel}）")
+
+    # ------------------------------------------------------------ 数据源选择
+    def bind_source(self, mode):
+        if self.source == mode:
+            return
+        qos = qos_profile_sensor_data
+        if mode == 'cloud':
+            self.create_subscription(PointCloud2, self.args.cloud_topic,
+                                     self.on_cloud_pc, qos)
+            self.get_logger().info(
+                f"数据源 = {self.args.cloud_topic}（PointCloud2，world 系已配准）")
+        elif mode == 'points':
+            self.create_subscription(PointCloud2, self.args.lidar_topic,
+                                     self.on_lidar_pc, qos)
+            self.get_logger().info(
+                f"数据源 = {self.args.lidar_topic}（PointCloud2，雷达原始系）")
+        elif mode == 'raw':
+            if CustomMsg is None:
+                self.get_logger().error(
+                    '没有 livox_ros_driver2，raw 模式不可用；改用 --mode points')
+                return
+            self.create_subscription(CustomMsg, self.args.lidar_topic,
+                                     self.on_lidar, qos, raw=True)
+            self.get_logger().info(
+                f"数据源 = {self.args.lidar_topic}（CustomMsg，需 xfer_format=1）")
+        else:
+            self.get_logger().error(f'未知 mode: {mode}')
+            return
+        self.source = mode
+
+    def choose_source(self):
+        """auto：优先进程内已有的 /cloud_registered，否则退回雷达话题。"""
+        if self.source is not None:
+            return
+        self._probe_count += 1
+        types = {}
+        try:
+            types = dict(self.get_topic_names_and_types())
+        except Exception:  # noqa: BLE001
+            pass
+        cloud_types = types.get(self.args.cloud_topic, [])
+        lidar_types = types.get(self.args.lidar_topic, [])
+        if cloud_types and self.count_publishers(self.args.cloud_topic) > 0:
+            self.bind_source('cloud')
+        elif lidar_types and self.count_publishers(self.args.lidar_topic) > 0:
+            if any(t in PCD_TYPES for t in lidar_types):
+                self.bind_source('points')
+            elif any(t in CUSTOM_TYPES for t in lidar_types):
+                self.bind_source('raw')
+            else:
+                self.get_logger().warn(
+                    f"{self.args.lidar_topic} 类型 {lidar_types} 不认识", once=True)
+        elif self._probe_count == 15:
+            self.get_logger().error(
+                f"还没找到点云源：{self.args.cloud_topic} 和 {self.args.lidar_topic} "
+                f"都没有发布者。雷达驱动起来了吗？", once=True)
+
+    # ------------------------------------------------------------ 点云回调
+    def _emit_points(self, msg: PointCloud2) -> None:
+        self.recv_frames += 1
+        if self.args.rate_div > 1 and self.recv_frames % self.args.rate_div:
             return
         try:
-            pts = point_cloud2.read_points_numpy(
-                msg, field_names=('x', 'y', 'z'), skip_nans=True)
+            pts = cloud_to_xyz(msg)
         except Exception as exc:  # noqa: BLE001
             self.get_logger().warn(f"点云解析失败: {exc}", once=True)
             return
@@ -128,9 +216,22 @@ class BridgeTx(Node):
             arr = arr[idx]
         self.push(KIND_POINTS, np.ascontiguousarray(arr, dtype='<f4').tobytes())
 
+    def on_cloud_pc(self, msg: PointCloud2) -> None:
+        self._emit_points(msg)
+
+    def on_lidar_pc(self, msg: PointCloud2) -> None:
+        self._emit_points(msg)
+
+    def on_lidar(self, data: bytes) -> None:
+        self.recv_frames += 1
+        if self.args.rate_div > 1 and self.recv_frames % self.args.rate_div:
+            return
+        self.push(KIND_LIDAR, data)
+
+    # ------------------------------------------------------------ 地图/位姿/面板
     def on_map(self, msg: OccupancyGrid) -> None:
         now = time.time()
-        if now - self.last_map_send < self.args.map_period:
+        if now - getattr(self, 'last_map_send', 0.0) < self.args.map_period:
             return
         self.last_map_send = now
         info = msg.info
@@ -149,10 +250,9 @@ class BridgeTx(Node):
 
     def send_nav(self) -> None:
         """位姿（map 系）+ 当前规划路径。"""
-        if self.sock is None:
-            return
         try:
-            tf = self.tf_buf.lookup_transform(self.args.map_frame, self.args.base_frame,
+            tf = self.tf_buf.lookup_transform(self.args.map_frame,
+                                              self.args.base_frame,
                                               rclpy.time.Time())
         except Exception:  # noqa: BLE001 - TF 还没建立
             return
@@ -180,85 +280,137 @@ class BridgeTx(Node):
         self.panel["gnss_fix"] = [round(msg.latitude, 7), round(msg.longitude, 7)]
 
     def send_panel(self) -> None:
-        if self.sock is None:
-            return
         payload = json.dumps(self.panel, ensure_ascii=False).encode()
         self.push(KIND_PANEL, payload)
 
-    def on_lidar(self, data: bytes) -> None:
-        self.lidar_seen += 1
-        if self.args.rate_div > 1 and self.lidar_seen % self.args.rate_div:
-            return
-        self.push(KIND_LIDAR, data)
-
-    def on_imu(self, data: bytes) -> None:
-        self.push(KIND_IMU, data)
-
+    # ------------------------------------------------------------ 队列
     def push(self, kind: int, data: bytes) -> None:
-        if len(self.queue) >= self.queue.maxlen:
+        """入队；满就丢最旧的（宁可丢帧也不阻塞 ROS 回调）。"""
+        try:
+            self.tx_q.put_nowait((kind, data))
+        except queue.Full:
             self.dropped += 1
-            return
-        self.queue.append((kind, data))
+            try:
+                self.tx_q.get_nowait()          # 丢最旧
+                self.tx_q.put_nowait((kind, data))
+            except (queue.Empty, queue.Full):
+                pass
 
-    # ------------------------------------------------------------ 发送
-    def connect(self) -> bool:
-        now = time.monotonic()
-        if now - self.last_connect_try < 2.0:
-            return False
-        self.last_connect_try = now
+    # ------------------------------------------------------------ 发送线程
+    def _tune(self, s: socket.socket) -> None:
+        s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1 << 20)
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+        for opt, val in (('TCP_KEEPIDLE', 10), ('TCP_KEEPINTVL', 5),
+                         ('TCP_KEEPCNT', 3)):
+            if hasattr(socket, opt):
+                try:
+                    s.setsockopt(socket.IPPROTO_TCP, getattr(socket, opt), val)
+                except OSError:
+                    pass
+        s.settimeout(10.0)      # sendall 卡死超过 10s 就当链路断了
+
+    def _connect(self) -> bool:
         try:
-            s = socket.create_connection((self.args.host, self.args.port), timeout=3)
-            s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 1 << 20)
-            self.sock = s
-            self.get_logger().info(f"已连接 PC {self.args.host}:{self.args.port}")
-            return True
+            s = socket.create_connection((self.args.host, self.args.port),
+                                         timeout=3)
         except OSError as exc:
-            self.get_logger().warn(f"连接失败（重试中）: {exc}", once=True)
+            import errno
+            name = errno.errorcode.get(getattr(exc, 'errno', 0), '?')
+            hint = {
+                errno.ECONNREFUSED: '对端没监听该端口 → PC 上 a3d_pc_win.py 没起 / 端口不对',
+                errno.ETIMEDOUT: '超时 → 不在同一网段，或被 Windows 防火墙丢弃',
+                errno.EHOSTUNREACH: '主机不可达 → 网段/热点问题（ip route get 查出口）',
+                errno.ENETUNREACH: '网络不可达 → 板子没有到该网段的路由',
+            }.get(getattr(exc, 'errno', 0), '')
+            self.get_logger().error(
+                f"连接 {self.args.host}:{self.args.port} 失败 [{name}] {exc}  "
+                f"{hint}", throttle_duration_sec=5.0)
+            try:
+                sk = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                sk.connect((self.args.host, self.args.port))
+                local = sk.getsockname()[0]
+                sk.close()
+                self.get_logger().error(
+                    f"本机出口地址 = {local}（应和 PC 同网段）", once=True)
+            except OSError as e2:  # noqa: BLE001
+                self.get_logger().error(f"连路由都选不出来: {e2}", once=True)
             return False
+        self._tune(s)
+        self.sock = s
+        self.connected_at = time.time()
+        self.get_logger().info(
+            f"已连接 PC {self.args.host}:{self.args.port}"
+            f"（数据源={self.source or '等待中'}）")
+        return True
 
-    def flush(self) -> None:
-        if not self.queue:
-            return
-        if self.sock is None and not self.connect():
-            self.queue.clear()
-            return
-        try:
-            while self.queue:
-                kind, payload = self.queue.popleft()
-                self.sock.sendall(HEADER.pack(kind, len(payload)) + payload)
+    def _drop(self, why: str) -> None:
+        with self.lock:
+            s, self.sock = self.sock, None
+        if s is not None:
+            try:
+                s.close()
+            except OSError:
+                pass
+            self.disconnects += 1
+            lived = time.time() - self.connected_at if self.connected_at else 0
+            self.get_logger().warn(f"断开 PC（{why}，连接存活 {lived:.1f}s），将自动重连")
+
+    def _tx_loop(self) -> None:
+        while not self.stop_evt.is_set():
+            if self.sock is None and not self._connect():
+                self.stop_evt.wait(2.0)
+                continue
+            try:
+                kind, payload = self.tx_q.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            try:
+                with self.lock:
+                    if self.sock is None:
+                        break
+                    self.sock.sendall(HEADER.pack(kind, len(payload)) + payload)
                 self.sent_frames += 1
                 self.sent_bytes += len(payload) + HEADER.size
-        except OSError as exc:
-            self.get_logger().warn(f"发送中断，重连: {exc}")
-            try:
-                self.sock.close()
-            except OSError:
-                pass
-            self.sock = None
-            self.queue.clear()
+            except socket.timeout:
+                self._drop("发送超时 10s，PC 收不动/链路卡死")
+                try:
+                    self.tx_q.get_nowait()      # 丢掉这批积压
+                except queue.Empty:
+                    pass
+            except OSError as exc:
+                self._drop(f"发送失败 {exc}")
 
+    # ------------------------------------------------------------ 报告
     def report(self) -> None:
         mb = self.sent_bytes / 1e6
-        self.get_logger().info(
-            f"已发 {self.sent_frames} 帧 / {mb:.1f} MB，丢 {self.dropped}")
         self.sent_bytes = 0
+        link = '已连接' if self.sock else '未连接'
+        src = self.source or '无'
+        if self.recv_frames == 0:
+            self.get_logger().warn(
+                f"[{link}] 数据源={src} 但还没收到任何帧 → 检查雷达/FAST-LIO；"
+                f"已发 {self.sent_frames} 帧 / {mb:.1f} MB，丢 {self.dropped}")
+        else:
+            self.get_logger().info(
+                f"[{link}] 数据源={src} 源帧={self.recv_frames} "
+                f"已发 {self.sent_frames} 帧 / {mb:.1f} MB，丢 {self.dropped}，"
+                f"重连 {self.disconnects} 次")
 
     def destroy_node(self) -> bool:
-        if self.sock:
-            try:
-                self.sock.close()
-            except OSError:
-                pass
+        self.stop_evt.set()
+        self._drop('节点退出')
         return super().destroy_node()
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description='板子→PC 转发 livox 数据')
+    ap = argparse.ArgumentParser(description='板子→PC 转发点云/地图/位姿/面板')
     ap.add_argument('--host', required=True, help='PC 的 IP')
     ap.add_argument('--port', type=int, default=9099)
-    ap.add_argument('--mode', choices=['cloud', 'raw'], default='cloud',
-                    help='cloud=发 FAST-LIO 已配准的 world 系点云（默认）；raw=发原始雷达帧')
+    ap.add_argument('--mode', choices=['auto', 'cloud', 'points', 'raw'],
+                    default='auto',
+                    help='auto=自动选源（默认）；cloud=/cloud_registered；'
+                         'points=/livox/lidar 当 PointCloud2；raw=CustomMsg')
     ap.add_argument('--cloud-topic', default='/cloud_registered')
     ap.add_argument('--map-topic', default='/map')
     ap.add_argument('--plan-topic', default='/plan')
@@ -271,7 +423,7 @@ def main() -> int:
     ap.add_argument('--lidar-topic', default='/livox/lidar')
     ap.add_argument('--imu-topic', default='/livox/imu')
     ap.add_argument('--rate-div', type=int, default=1,
-                    help='点云抽帧：1=每帧都发，2=隔帧发（带宽减半）')
+                    help='抽帧：1=每帧都发，2=隔帧发（带宽减半）')
     ap.add_argument('--max-queue', type=int, default=20)
     a = ap.parse_args()
 
@@ -279,11 +431,14 @@ def main() -> int:
     node = BridgeTx(a)
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, Exception):  # noqa: BLE001 - Ctrl-C/关窗都算正常退出
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        try:
+            rclpy.shutdown()
+        except Exception:  # noqa: BLE001 - 已经 shutdown 过就忽略
+            pass
     return 0
 
 

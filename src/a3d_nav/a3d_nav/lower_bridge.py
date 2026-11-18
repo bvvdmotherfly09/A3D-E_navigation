@@ -21,8 +21,10 @@ Transports:
 """
 
 import math
+import os
 import queue
 import threading
+import time
 from collections import deque
 
 import rclpy
@@ -178,6 +180,15 @@ class LowerBridge(Node):
         self.n_turn = 0
         self.n_stop = 0
 
+        # 紧急停机闩锁：web_ui.py 的 /estop 和 PC 的「停止」按钮都会写这个文件。
+        # 以前只有 cmd_vel_uart.py 看这个闩锁，lower_bridge 不看，所以按下停机后
+        # A3D 继续发 /cmd_vel，车又会被开起来（RUNBOOK 待办 #1）。
+        self.estop_path = str(
+            self.declare_parameter('estop_file',
+                                   '/home/cat/work_space_A3DE/.estop').value)
+        self._estop_latched = False
+        self._estop_checked = 0.0
+
         spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.spin_done_pub = self.create_publisher(
             Bool, '/a3d/startup_spin_done', spin_qos)
@@ -318,11 +329,37 @@ class LowerBridge(Node):
             self.last_direct_send = now
             self.last_action = line
 
+    def _estop_active(self) -> bool:
+        """停机闩锁是否生效（文件系统查询，节流到 5 Hz）。"""
+        now = time.monotonic()
+        if now - self._estop_checked < 0.2:
+            return self._estop_latched
+        self._estop_checked = now
+        latched = os.path.exists(self.estop_path)
+        if latched != self._estop_latched:
+            self._estop_latched = latched
+            if latched:
+                self.get_logger().warning(
+                    f'检测到停机闩锁 {self.estop_path} → 停止底盘，'
+                    f'删除该文件（或 PC 页面点「启动」）才能继续')
+            else:
+                self.get_logger().info('停机闩锁已清除 → 可以继续运动')
+        return latched
+
     def tick(self) -> None:
         now = self.now_s()
         for line in self.transport.poll():
             self._handle_reply(line)
         if not self.ready:
+            return
+
+        # 停机闩锁优先于一切：连启动旋转也要打断
+        if self._estop_active():
+            self.busy = False
+            self.spin_active = False
+            self.spin_remaining = 0.0
+            if not self.stopped:
+                self._stop()
             return
 
         # The startup spin is a single long action per chunk; do not let the
@@ -426,9 +463,14 @@ def main() -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
+    except Exception as exc:  # noqa: BLE001
+        # Ctrl-C / SIGTERM 正常退出，别打 traceback（见 a3d_node.main 注释）
+        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
+            raise
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

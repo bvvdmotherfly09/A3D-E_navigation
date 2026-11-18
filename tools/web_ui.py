@@ -336,7 +336,12 @@ def lidar_watch() -> None:
         publish()
         rclpy.spin(node)
     except Exception as exc:  # noqa: BLE001
-        set_state(lidar={"status": f"雷达监控异常：{exc}"})
+        # Ctrl-C / SIGTERM 时 rclpy 抛 ExternalShutdownException，这属于正常退出。
+        # 原来会把它当成故障写进页面（显示「雷达监控异常：」后面还什么都没有），
+        # 正常停机时吓人一跳，所以这里只报真正的错误。
+        if type(exc).__name__ not in ('ExternalShutdownException',
+                                      'KeyboardInterrupt'):
+            set_state(lidar={"status": f"雷达监控异常：{exc}"})
     finally:
         try:
             node.destroy_node()
@@ -356,9 +361,18 @@ def _ros_env():
     return env
 
 
+ESTOP_FILE = "/home/cat/work_space_A3DE/.estop"
+
+
 def mission_stop() -> str:
-    """停探索进程 + 给底盘发 S。"""
+    """停探索进程 + **拉停机闩锁** + 给底盘发 S。
+
+    只 terminate 探索进程是不够的：A3D 是反应式控制器，会继续往 /cmd_vel 发速度，
+    车照样往前走。所以「停止」必须走和「紧急停机」同一条闩锁路径
+    （lower_bridge 现在会读这个闩锁，见 a3d_nav/lower_bridge.py）。
+    """
     p = MISSION.get("proc")
+    stopped_task = False
     if p is not None and p.poll() is None:
         p.terminate()
         try:
@@ -366,16 +380,33 @@ def mission_stop() -> str:
         except Exception:  # noqa: BLE001
             p.kill()
         MISSION["proc"] = None
+        stopped_task = True
+    try:
+        with open(ESTOP_FILE, "w") as fh:
+            fh.write(str(time.time()))
+    except OSError as exc:
+        chassis_cmd("S")
+        return f"任务已停，但停机闩锁写入失败（底盘仍收到 S）: {exc}"
     chassis_cmd("S")
-    return "已停止"
+    return ("已停止：探索进程已终止 + 已拉停机闩锁"
+            if stopped_task else "已拉停机闩锁（探索本来没在跑）")
 
 
 def mission_start() -> str:
-    """启动前沿探索（若已在跑则忽略）。"""
+    """清除停机闩锁 + 启动前沿探索（若已在跑则忽略）。"""
     import subprocess
+    # 先清闩锁：否则 lower_bridge 一直停在停机状态，启动了也不会动
+    cleared = False
+    try:
+        os.remove(ESTOP_FILE)
+        cleared = True
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        return f"清除停机闩锁失败: {exc}"
     p = MISSION.get("proc")
     if p is not None and p.poll() is None:
-        return "探索已在运行"
+        return "探索已在运行" + ("（已清除停机闩锁）" if cleared else "")
     script = "/home/cat/work_space_A3DE/ws_lio/install/a3d_bringup/lib/a3d_bringup/explore_return.py"
     if not os.path.exists(script):
         return f"找不到 {script}"
@@ -383,7 +414,16 @@ def mission_start() -> str:
         return "板子终端没有 source ROS 环境（env_ros.sh），无法启动探索"
     MISSION["proc"] = subprocess.Popen([sys.executable, script], env=_ros_env())
     print("[MISSION] 已启动前沿探索", flush=True)
-    return "已启动前沿探索"
+    return "已启动前沿探索" + ("（已清除停机闩锁）" if cleared else "")
+
+
+def mission_status() -> dict:
+    """给 PC 页面用：探索任务在不在跑、是否处于停机闩锁。"""
+    p = MISSION.get("proc")
+    running = p is not None and p.poll() is None
+    return {"running": running,
+            "name": MISSION.get("name") or "前沿探索",
+            "estop": os.path.exists(ESTOP_FILE)}
 
 
 def goto_xy(x: float, y: float) -> str:
@@ -621,23 +661,44 @@ def pusher(url: str) -> None:
     import urllib.parse
     import urllib.request
 
+    # 粘贴命令时经常带进 ~ / 引号 / 空格，URL 里有这些字符会直接解析失败，
+    # 而下面又是静默重试 —— 结果就是「PC 那边什么都没收到，板上也不报错」。
+    url = url.strip().strip('\'"').replace('`', '').replace('~', '')
+    if '://' not in url:
+        url = 'http://' + url.lstrip('/')
+
     pc_host = urllib.parse.urlparse(url).hostname or ""
     my_ip = board_ip(pc_host)
     print(f"[push] 本机在到 PC({pc_host}) 的链路上是 {my_ip}", flush=True)
 
+    fails = 0
     while True:
         with LOCK:
             snap = dict(STATE)
         snap.update({"host": socket.gethostname(), "ip": my_ip,
-                     "web_port": WEB_PORT})
+                     "web_port": WEB_PORT, "mission": mission_status()})
         try:
             req = urllib.request.Request(
                 url, data=json.dumps(snap, ensure_ascii=False).encode(),
                 headers={"Content-Type": "application/json"}, method="POST")
             with urllib.request.urlopen(req, timeout=2) as resp:
                 resp.read()
-        except Exception:  # noqa: BLE001 - PC 没起来就静默重试
-            pass
+            if fails:
+                print(f"[push] 已恢复推送（之前失败 {fails} 次）", flush=True)
+                fails = 0
+        except Exception as exc:  # noqa: BLE001 - 继续重试，但不再静默
+            fails += 1
+            # 只在前几次和每 30 次打印一次，避免刷屏
+            if fails <= 3 or fails % 30 == 0:
+                print(f"[push] 推送失败第 {fails} 次 → {url} : "
+                      f"{type(exc).__name__}: {exc}", flush=True)
+                if fails == 1:
+                    print(f"[push]   PC 地址对不对？在板子上先自检："
+                          f"ping -c2 {pc_host} && "
+                          f"python3 -c \"import socket;s=socket.socket();"
+                          f"s.settimeout(3);s.connect(('{pc_host}',"
+                          f"{urllib.parse.urlparse(url).port or 8099}));"
+                          f"print('端口 OK')\"", flush=True)
         time.sleep(1.0)
 
 

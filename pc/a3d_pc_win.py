@@ -43,8 +43,8 @@ import numpy as np
 
 LOCK = threading.Lock()
 STATE: dict = {"state": None, "board": "", "rx": 0, "last_rx": 0.0, "estop": None}
-CLOUD: dict = {"chunks": [], "keys": set(), "version": 0, "count": 0,
-               "t": 0.0, "err": ""}
+CLOUD: dict = {"chunks": [], "keys": set(), "keyarr": None, "version": 0,
+               "count": 0, "t": 0.0, "err": ""}
 MAP: dict = {"w": 0, "h": 0, "res": 0.05, "ox": 0.0, "oy": 0.0,
              "data": None, "version": 0}
 NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
@@ -82,6 +82,7 @@ def update_panel(d: dict) -> None:
                 trail.append(gps)
                 del trail[:-600]
         PANEL["t"] = time.time()
+_FRAME_ERR: dict = {}
 LINK: dict = {"connected": False, "peer": "", "lidar_frames": 0,
               "imu_frames": 0, "bytes": 0, "lidar_hz": 0.0, "imu_hz": 0.0}
 
@@ -129,7 +130,13 @@ def parse_custom_msg(buf: bytes) -> tuple[np.ndarray, int]:
 # 点云累积
 # --------------------------------------------------------------------------- #
 def add_points(pts: np.ndarray) -> None:
-    """增量加入：只对新点做体素判重，避免每帧全量 np.unique（省 CPU）。"""
+    """增量加入：只对新点做体素判重。
+
+    判重用「有序 int64 键数组 + searchsorted」（全 numpy/C 速度）。
+    早先用的是 `[i for i, v in enumerate(enc.tolist()) if v not in seen]`：
+    每帧要遍历几十万个 Python 整数，10 Hz 点云直接跟不过来 —— 跟不上就会
+    TCP 反压，板子的 sendall 卡住，表现就是「PC 卡死/掉线」，所以必须向量化。
+    """
     if pts.size == 0:
         return
     keys = np.floor(pts / ARGS.voxel).astype(np.int64)
@@ -137,12 +144,18 @@ def add_points(pts: np.ndarray) -> None:
     enc = (((keys[:, 0] + off) << 42) | ((keys[:, 1] + off) << 21)
            | (keys[:, 2] + off))
     with LOCK:
-        seen = CLOUD["keys"]
-        fresh = [i for i, v in enumerate(enc.tolist()) if v not in seen]
-        if not fresh:
+        seen = CLOUD["keyarr"]
+        if seen is None or seen.size == 0:
+            fresh = np.ones(enc.shape, dtype=bool)
+        else:
+            pos = np.searchsorted(seen, enc)
+            np.clip(pos, 0, seen.size - 1, out=pos)
+            fresh = seen[pos] != enc          # 已存在的体素 → 丢掉
+        if not fresh.any():
             return
         add = pts[fresh]
-        seen.update(enc[fresh].tolist())
+        CLOUD["keyarr"] = np.union1d(seen, enc[fresh]) if seen is not None else \
+            np.unique(enc)
         CLOUD["chunks"].append(add)
         CLOUD["count"] += int(add.shape[0])
         # 超过上限就丢最旧的块
@@ -176,6 +189,7 @@ def cloud_info() -> dict:
 # --------------------------------------------------------------------------- #
 HEADER = struct.Struct('<BI')
 KIND_LIDAR, KIND_IMU, KIND_POINTS, KIND_MAP, KIND_NAV = 0, 1, 2, 3, 4
+KIND_PANEL = 5
 KIND_PANEL = 5
 
 
@@ -398,12 +412,16 @@ def data_server() -> None:
             LINK["peer"] = f"{addr[0]}:{addr[1]}"
         print(f"[data] 开发板已连接 {addr[0]}:{addr[1]}", flush=True)
         t_last = time.time()
+        t_conn = time.time()
+        hinted = False
         n0 = {"lidar": 0, "imu": 0}
+        why = ""
         try:
             buf = b""
             while True:
                 chunk = conn.recv(1 << 20)
                 if not chunk:
+                    why = "对端关闭了连接（板子上的桥接退出了？Ctrl-C / 掉电 / 重启）"
                     break
                 buf += chunk
                 with LOCK:
@@ -415,59 +433,47 @@ def data_server() -> None:
                         break
                     payload = buf[HEADER.size:total]
                     buf = buf[total:]
-                    if kind == KIND_POINTS:
-                        # 板子已经用 FAST-LIO 配准好了，直接并入地图（无需 ICP）
-                        n0["lidar"] += 1
-                        try:
+                    try:
+                        # ---- 逐帧解析：任何异常都不允许中断连接 ----
+                        if kind == KIND_POINTS:
+                            n0["lidar"] += 1
                             arr = np.frombuffer(payload, dtype='<f4')
                             if arr.size >= 3:
                                 add_points(arr[: arr.size - arr.size % 3]
                                            .reshape(-1, 3).astype(np.float32))
-                        except Exception as exc:  # noqa: BLE001
-                            with LOCK:
-                                CLOUD["err"] = f"点云解析失败：{exc}"
-                    elif kind == KIND_LIDAR:
-                        n0["lidar"] += 1
-                        try:
-                            pts, _pn = parse_custom_msg(payload)
-                            feed_frame(pts)
-                        except Exception as exc:  # noqa: BLE001
-                            with LOCK:
-                                CLOUD["err"] = f"点云解析失败：{exc}"
-                    elif kind == KIND_PANEL:
-                        try:
+                        elif kind == KIND_PANEL:
                             update_panel(json.loads(payload.decode('utf-8')))
-                        except Exception:  # noqa: BLE001
-                            pass
-                    elif kind == KIND_MAP:
-                        try:
+                        elif kind == KIND_MAP:
                             w, h, res, ox, oy, ver = struct.unpack_from('<HHfffI', payload, 0)
-                            grid = np.frombuffer(payload, dtype=np.int8,
-                                                 count=w * h, offset=struct.calcsize('<HHfffI'))
+                            grid = np.frombuffer(payload, dtype=np.int8, count=w * h,
+                                                 offset=struct.calcsize('<HHfffI'))
                             with LOCK:
                                 MAP.update({"w": w, "h": h, "res": res, "ox": ox,
                                             "oy": oy, "data": grid.copy(),
                                             "version": MAP["version"] + 1})
-                        except Exception as exc:  # noqa: BLE001
-                            with LOCK:
-                                CLOUD["err"] = f"地图解析失败：{exc}"
-                    elif kind == KIND_NAV:
-                        try:
+                        elif kind == KIND_NAV:
                             x, y, yaw = struct.unpack_from('<fff', payload, 0)
-                            (n,) = struct.unpack_from('<I', payload, 12)
+                            (nn,) = struct.unpack_from('<I', payload, 12)
                             path = []
-                            if n:
-                                arr = np.frombuffer(payload, dtype='<f4', count=n * 2,
-                                                    offset=16).reshape(n, 2)
+                            if nn:
+                                arr = np.frombuffer(payload, dtype='<f4', count=nn * 2,
+                                                    offset=16).reshape(nn, 2)
                                 path = arr.tolist()
                             with LOCK:
                                 NAV.update({"x": x, "y": y, "yaw": yaw,
                                             "path": path, "t": time.time()})
-                        except Exception:  # noqa: BLE001
-                            pass
-                    elif kind == KIND_IMU:
-                        n0["imu"] += 1
-                        on_imu(payload)
+                        elif kind == KIND_LIDAR:
+                            n0["lidar"] += 1
+                            pts, _pn = parse_custom_msg(payload)
+                            feed_frame(pts)
+                        elif kind == KIND_IMU:
+                            n0["imu"] += 1
+                            on_imu(payload)
+                    except Exception as exc:  # 单帧坏了只记一次，不关连接
+                        if not _FRAME_ERR.get(kind):
+                            _FRAME_ERR[kind] = True
+                            print(f"[data] 帧解析异常 kind={kind} len={len(payload)}: "
+                                  f"{type(exc).__name__}: {exc}", flush=True)
                     now = time.time()
                     if now - t_last >= 2.0:
                         with LOCK:
@@ -475,10 +481,18 @@ def data_server() -> None:
                             LINK["imu_frames"] += n0["imu"]
                             LINK["lidar_hz"] = round(n0["lidar"] / (now - t_last), 1)
                             LINK["imu_hz"] = round(n0["imu"] / (now - t_last), 1)
+                            got = LINK["bytes"]
                         n0 = {"lidar": 0, "imu": 0}
                         t_last = now
+                        # 连上了却几乎没有数据 —— 这是板子端数据源的问题，不是网络
+                        if not hinted and now - t_conn > 8.0 and got < 20000:
+                            hinted = True
+                            print("[data] ⚠ 已连接但几乎收不到数据（只有面板/心跳）。"
+                                  "板子上多半是雷达话题没起来，看板端日志："
+                                  "tail -f ~/work_space_A3DE/.a3d_run/bridge.log",
+                                  flush=True)
         except Exception as exc:  # noqa: BLE001
-            print(f"[data] 连接异常：{exc}", flush=True)
+            why = f"连接异常 {type(exc).__name__}: {exc}"
         finally:
             try:
                 conn.close()
@@ -487,7 +501,7 @@ def data_server() -> None:
             with LOCK:
                 LINK["connected"] = False
                 LINK["lidar_hz"] = LINK["imu_hz"] = 0.0
-            print("[data] 开发板断开", flush=True)
+            print(f"[data] 开发板断开（{why or '未知原因'}）", flush=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -596,10 +610,10 @@ def save_pcd() -> dict:
 # --------------------------------------------------------------------------- #
 PAGE = r"""<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>A3D 监视 (PC)</title><style>
+<title>A3D 导航 (PC)</title><style>
 *{box-sizing:border-box}
 body{margin:0;background:#0f1216;color:#e6edf3;font:14px/1.55 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif}
-.wrap{max-width:1200px;margin:0 auto;padding:14px 18px}
+.wrap{max-width:1240px;margin:0 auto;padding:14px 18px}
 h1{font-size:17px;margin:0}
 .top{display:flex;align-items:center;gap:10px;margin-bottom:2px}
 .dot{width:9px;height:9px;border-radius:50%;background:#f85149;display:inline-block}
@@ -608,419 +622,145 @@ h1{font-size:17px;margin:0}
 .grid{display:grid;gap:12px;grid-template-columns:1fr 1fr 1fr}
 .box{background:#171c22;border:1px solid #2a313a;border-radius:8px;padding:10px 14px}
 .box h2{font-size:11px;color:#8b949e;margin:0 0 6px;font-weight:600;letter-spacing:.5px}
-.r{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums}
-.r span:first-child{color:#8b949e}
-.ok{color:#3fb950}.bad{color:#f85149}.big{font-size:17px;font-weight:600}
-#stop{width:100%;padding:16px;font-size:22px;font-weight:700;letter-spacing:5px;color:#fff;
-  background:#c62828;border:none;border-radius:9px;cursor:pointer;box-shadow:0 4px 0 #7f1d1d;transition:.08s}
+.r{display:flex;justify-content:space-between;padding:2px 0;font-variant-numeric:tabular-nums;gap:8px}
+.r span:first-child{color:#8b949e;flex:none}
+.ok{color:#3fb950}.bad{color:#f85149}.warnc{color:#d29922}.big{font-size:18px;font-weight:600}
+#stop{width:100%;padding:16px;font-size:21px;font-weight:700;letter-spacing:5px;color:#fff;
+ background:#c62828;border:none;border-radius:9px;cursor:pointer;box-shadow:0 4px 0 #7f1d1d}
 #stop:hover{background:#e53935}#stop:active{transform:translateY(3px);box-shadow:0 1px 0 #7f1d1d}
-#stopmsg{margin-top:7px;font-size:12px;min-height:18px;color:#8b949e}
+#stopmsg{margin-top:6px;font-size:12px;min-height:16px;color:#8b949e}
 #stopmsg.ok{color:#3fb950}#stopmsg.bad{color:#f85149}
-#cv{width:100%;height:520px;display:block;background:#080b0f;border-radius:8px;
-  border:1px solid #2a313a;cursor:grab}
-#cv:active{cursor:grabbing}
-.viewbar{display:flex;align-items:center;gap:12px;color:#8b949e;font-size:12px;margin:10px 0 8px;flex-wrap:wrap}
-.viewbar button{background:#222831;color:#c9d1d9;border:1px solid #2a313a;border-radius:6px;
-  padding:4px 10px;cursor:pointer;font-size:12px}
-.viewbar button:hover{background:#2d3540}
-.warn{background:#2a1a1a;border:1px solid #7f1d1d;color:#ffb4ab;padding:8px 12px;
-  border-radius:8px;margin:10px 0;font-size:12px;display:none}
+canvas{display:block;width:100%;border-radius:8px;border:1px solid #2a313a;background:#080b0f}
+.viewbar{display:flex;align-items:center;gap:10px;color:#8b949e;font-size:12px;margin:14px 0 8px;flex-wrap:wrap}
+input{width:150px;background:#222831;color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px}
+button.b{background:#222831;color:#c9d1d9;border:1px solid #2a313a;border-radius:6px;padding:5px 12px;cursor:pointer}
+button.b:hover{background:#2d3540}
+/* ---- 任务手动启停 ---- */
+.mbtns{display:flex;gap:10px}
+button.go{flex:1;background:#12341c;color:#7ee787;border:1px solid #2ea043;border-radius:6px;
+ padding:10px 14px;cursor:pointer;font-size:14px;font-weight:600}
+button.go:hover{background:#1a4a28}
+button.halt{flex:1;background:#331f13;color:#ffb27a;border:1px solid #b26a2e;border-radius:6px;
+ padding:10px 14px;cursor:pointer;font-size:14px;font-weight:600}
+button.halt:hover{background:#452a19}
+button.go:disabled,button.halt:disabled{opacity:.4;cursor:not-allowed}
+#mmsg{margin-top:8px;font-size:12px;min-height:16px;color:#8b949e}
+#mmsg.ok{color:#3fb950}#mmsg.bad{color:#f85149}
+#mstate.run{color:#3fb950}#mstate.halt{color:#ffb27a}
+.warn{background:#2a1a1a;border:1px solid #7f1d1d;color:#ffb4ab;padding:8px 12px;border-radius:8px;
+ margin:10px 0;font-size:12px;display:none}
 </style></head><body><div class="wrap">
-<div class="top"><h1>A3D 远程监视</h1><span class="dot" id="dot"></span>
-  <span id="conn" class="sub" style="margin:0">连接中</span></div>
-<p class="sub">板子 <b id="board">--</b> · 收包 <b id="rx">0</b> · 更新 <b id="upd">--</b></p>
-
-<div class="grid">
-  <div class="box">
-    <h2>紧急停机</h2>
-    <button id="stop">紧 急 停 机</button>
-    <div id="stopmsg">点击立即向底盘发送停止指令（S）</div>
-  </div>
-  <div class="box"><h2>GNSS</h2>
-    <div class="r"><span>定位</span><span class="big" id="fix">--</span></div>
-    <div class="r"><span>卫星 可见/使用</span><span id="sats">--</span></div>
-    <div class="r"><span>纬度 / 经度</span><span id="ll">--</span></div>
-    <div class="r"><span>海拔 / HDOP</span><span id="alt">--</span></div>
-    <div class="r"><span>天线</span><span id="ant">--</span></div>
-  </div>
-  <div class="box"><h2>底盘 / 数据链路</h2>
-    <div class="r"><span>state</span><span class="big" id="cs">--</span></div>
-    <div class="r"><span>yaw</span><span id="cyaw">--</span></div>
-    <div class="r"><span>点云帧率</span><span id="lhz">--</span></div>
-    <div class="r"><span>IMU 帧率</span><span id="ihz">--</span></div>
-    <div class="r"><span>配准内点率</span><span id="sfit">--</span></div>
-    <div class="r"><span>建图帧 成功/失败</span><span id="sfrm">--</span></div>
-    <div class="r"><span>位姿 x / y / yaw</span><span id="spose">--</span></div>
-  </div>
-</div>
-
+<div class="top"><h1>A3D 导航监视</h1><span class="dot" id="dot"></span>
+ <span id="conn" class="sub" style="margin:0">连接中</span></div>
+<p class="sub">板子 <b id="board">--</b> · 更新 <b id="upd">--</b></p>
 <div class="warn" id="warn"></div>
 
+<div class="grid">
+ <div class="box"><h2>紧急停机</h2>
+  <button id="stop">紧 急 停 机</button>
+  <div id="stopmsg">点击立即向底盘发送 S</div>
+  <div class="r" style="margin-top:6px"><span>底盘 state / yaw</span><span id="cs">--</span></div>
+ </div>
+ <div class="box"><h2>任务手动启停</h2>
+  <div class="mbtns">
+   <button class="go" id="mstart">▶ 启 动</button>
+   <button class="halt" id="mstop">■ 停 止</button>
+  </div>
+  <div id="mmsg">启动 = 清停机闩锁 + 前沿探索；停止 = 终止探索 + 拉闩锁</div>
+  <div class="r" style="margin-top:6px"><span>任务状态</span><span id="mstate">--</span></div>
+ </div>
+ <div class="box"><h2>A3D 24 相位势场</h2>
+  <canvas id="pol" style="height:280px"></canvas>
+  <div class="r"><span>theta / vR / dist</span><span id="pth">--</span></div>
+ </div>
+ <div class="box"><h2>A3DE 状态机</h2>
+  <div class="r"><span>state</span><span class="big" id="pst">--</span></div>
+  <div class="r"><span>状态串</span><span id="praw" style="font-size:11px">--</span></div>
+  <div class="r"><span>GNSS 解 / 卫星</span><span id="gfix">--</span></div>
+  <div class="r"><span>HDOP / 经纬度</span><span id="ghdop">--</span></div>
+ </div>
+</div>
+
 <div class="viewbar">
-  <b style="color:#e6edf3">3D 点云</b>
-  <span id="cinfo">等待点云…</span>
-  <button id="btnreset">复位视角</button>
-  <button id="btntop">俯视</button>
-  <button id="btnsave">保存 PCD</button>
-  <span>拖拽旋转 · 滚轮缩放</span>
+ <b style="color:#e6edf3">GNSS 导航图</b><span id="navinfo">等待定位…</span>
+ <input id="glat" placeholder="目标纬度"><input id="glon" placeholder="目标经度">
+ <button class="b" id="btngoto">➤ 前往目标</button><span id="gotomsg"></span>
 </div>
-<canvas id="cv"></canvas>
-
-<div class="viewbar" style="margin-top:14px">
-  <b style="color:#e6edf3">Nav2 俯视图</b>
-  <span id="minfo">等待地图…</span>
-  <button id="btnstart">▶ 开始探索</button>
-  <button id="btnhome">⌂ 返回原点</button>
-  <button id="btnstop2" style="border-color:#7f1d1d;color:#ffb4ab">■ 停止</button>
-  <span id="mmsg"></span>
+<canvas id="gn" style="height:420px"></canvas>
 </div>
-<canvas id="mv" style="width:100%;height:460px;display:block;background:#080b0f;
-  border-radius:8px;border:1px solid #2a313a"></canvas>
-
-<div class="grid" style="margin-top:14px">
-  <div class="box">
-    <h2>A3D 24 相位势场</h2>
-    <canvas id="pol" style="width:100%;height:300px;display:block"></canvas>
-    <div class="r" style="margin-top:6px"><span>theta / vR / dist</span><span id="pth">--</span></div>
-  </div>
-  <div class="box">
-    <h2>A3DE 状态机</h2>
-    <div class="r"><span>state</span><span class="big" id="pst">--</span></div>
-    <div class="r"><span>原始状态串</span><span id="praw" style="font-size:11px">--</span></div>
-  </div>
-  <div class="box">
-    <h2>GNSS 搜星 / 连接</h2>
-    <div class="r"><span>定位解</span><span class="big" id="gfix">--</span></div>
-    <div class="r"><span>卫星数</span><span id="gsat">--</span></div>
-    <div class="r"><span>HDOP</span><span id="ghdop">--</span></div>
-    <div class="r"><span>经纬度</span><span id="gll" style="font-size:11px">--</span></div>
-  </div>
-</div>
-
-<div class="viewbar" style="margin-top:14px">
-  <b style="color:#e6edf3">GNSS 导航图</b>
-  <span id="navinfo">等待定位…</span>
-  <input id="glat" placeholder="目标纬度 lat" style="width:150px;background:#222831;
-    color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px">
-  <input id="glon" placeholder="目标经度 lon" style="width:150px;background:#222831;
-    color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px">
-  <button id="btngoto">➤ 前往目标</button>
-  <span id="gotomsg"></span>
-</div>
-<canvas id="gn" style="width:100%;height:420px;display:block;background:#080b0f;
-  border-radius:8px;border:1px solid #2a313a"></canvas>
-</div>
-
 <script>
 const $=i=>document.getElementById(i);
 const n=(v,d=2)=>(v===null||v===undefined||v==='')?'--':(typeof v==='number'?v.toFixed(d):v);
-
-async function tick(){
-  try{
-    const d=await (await fetch('/data?t='+Date.now())).json();
-    const p=d.state||{}, g=p.gnss||{}, c=p.chassis||{};
-    const ci=await (await fetch('/cloud_info?t='+Date.now())).json();
-    const lk=ci.link||{};
-    $('dot').className='dot'+(d.online?' on':'');
-    $('conn').textContent=d.online?'状态在线':'等板子状态推送';
-    $('board').textContent=d.board||'--';
-    $('rx').textContent=d.rx;
-    $('upd').textContent=d.age_s===null?'--':d.age_s+' s 前';
-    $('fix').textContent=g.fix||'--';
-    $('fix').className='big '+((g.fix&&g.fix!=='未定位'&&g.fix!=='--')?'ok':'bad');
-    $('sats').textContent=(g.sats??'--')+' / '+(g.used??'--');
-    $('ll').textContent=(g.lat===null||g.lat===undefined?'--':g.lat.toFixed(6))+' / '+
-                        (g.lon===null||g.lon===undefined?'--':g.lon.toFixed(6));
-    $('alt').textContent=n(g.alt,1)+' m / '+n(g.hdop,1);
-    $('ant').textContent=g.antenna||'--';
-    $('cs').textContent=c.state===undefined?'--':'state='+c.state;
-    $('cyaw').textContent=n(c.yaw,1)+'°';
-    $('lhz').textContent=lk.connected?(n(lk.lidar_hz,1)+' Hz'):'未连接';
-    $('ihz').textContent=lk.connected?(n(lk.imu_hz,1)+' Hz'):'--';
-    try{
-      const si=await (await fetch('/slam_info?t='+Date.now())).json();
-      if(si.mode==='icp'){
-        $('sfit').textContent=(si.fitness*100).toFixed(0)+' %';
-        $('sfit').className = si.fitness>0.5?'ok':(si.fitness>0.25?'':'bad');
-        $('sfrm').textContent=si.ok+' / '+si.fail;
-        const p=si.pose||{};
-        $('spose').textContent=(p.x??0).toFixed(2)+' / '+(p.y??0).toFixed(2)+' / '+(p.yaw??0).toFixed(0)+'°';
-      }else{
-        $('sfit').textContent='板端 FAST-LIO';
-        $('sfit').className='ok';
-        $('sfrm').textContent='PC 不做配准';
-        $('spose').textContent='见板端 /Odometry';
-      }
-    }catch(e){}
-  }catch(e){ $('dot').className='dot'; $('conn').textContent='与本地服务断开'; }
-}
-
-$('stop').onclick=async()=>{
-  const b=$('stop'), m=$('stopmsg');
-  b.disabled=true; m.className=''; m.textContent='正在发送停止指令…';
-  try{
-    const r=await (await fetch('/estop',{method:'POST'})).json();
-    const at=new Date().toLocaleTimeString();
-    if(r.ok){ m.className='ok';
-      m.textContent='✔ 已发送（'+at+'）底盘回复：'+((r.reply&&r.reply.join(' '))||'无回显'); }
-    else{ m.className='bad'; m.textContent='✘ 停机失败（'+at+'）：'+(r.error||JSON.stringify(r)); }
-  }catch(e){ m.className='bad'; m.textContent='✘ 请求失败：'+e; }
-  b.disabled=false;
-};
-
-const cv=$('cv'), gl=cv.getContext('webgl',{antialias:true});
-let prog=null, buf=null, count=0, viewVersion=-1;
-let cam={yaw:0.6, pitch:0.75, dist:16, target:[0,0,0]};
-
-function initGL(){
-  if(!gl) return;
-  const vs='attribute vec3 p;attribute float h;uniform mat4 m;uniform float s;'+
-    'varying float vh;void main(){vh=h;gl_Position=m*vec4(p*s,1.0);gl_PointSize=2.4;}';
-  const fs='precision mediump float;varying float vh;'+
-    'void main(){float t=clamp((vh+1.0)*0.5,0.0,1.0);'+
-    'vec3 c=mix(vec3(0.25,0.55,1.0),vec3(1.0,0.72,0.25),t);gl_FragColor=vec4(c,0.95);}';
-  function mk(t,src){const sh=gl.createShader(t);gl.shaderSource(sh,src);gl.compileShader(sh);
-    if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(sh));return sh;}
-  prog=gl.createProgram();
-  gl.attachShader(prog,mk(gl.VERTEX_SHADER,vs));
-  gl.attachShader(prog,mk(gl.FRAGMENT_SHADER,fs));
-  gl.linkProgram(prog); gl.useProgram(prog);
-  buf=gl.createBuffer(); gl.enable(gl.DEPTH_TEST); gl.clearColor(0.03,0.04,0.06,1.0);
-}
-const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
-function perspective(fovy,aspect,near,far){
-  const f=1/Math.tan(fovy/2), nf=1/(near-far);
-  return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
-}
-function lookAt(eye,ctr,up){
-  const z=norm(sub(eye,ctr)), x=norm(cross(up,z)), y=cross(z,x);
-  return new Float32Array([x[0],y[0],z[0],0, x[1],y[1],z[1],0, x[2],y[2],z[2],0,
-    -dot(x,eye),-dot(y,eye),-dot(z,eye),1]);
-}
-function mul4(a,b){const o=new Float32Array(16);
-  for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;
-    for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k]; o[i*4+j]=s;} return o;}
-function draw(){
-  if(!gl||!prog) return;
-  const w=cv.clientWidth, h=cv.clientHeight;
-  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
-  gl.viewport(0,0,w,h); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  if(count){
-    const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
-    const eye=[cam.target[0]+cam.dist*cp*Math.sin(cam.yaw),
-               cam.target[1]+cam.dist*sp,
-               cam.target[2]+cam.dist*cp*Math.cos(cam.yaw)];
-    const proj=perspective(0.9,w/h,0.1,600);
-    const view=lookAt(eye,cam.target,[0,1,0]);
-    gl.uniformMatrix4fv(gl.getUniformLocation(prog,'m'),false,mul4(proj,view));
-    gl.uniform1f(gl.getUniformLocation(prog,'s'),1.0);
-    gl.drawArrays(gl.POINTS,0,count);
-  }
-  requestAnimationFrame(draw);
-}
-async function pullCloud(){
-  try{
-    const info=await (await fetch('/cloud_info?t='+Date.now())).json();
-    if(info.err){ $('cinfo').textContent='点云：'+info.err; return; }
-    if(info.version===viewVersion) return;
-    const ab=await (await fetch('/cloud.bin')).arrayBuffer();
-    const f=new Float32Array(ab);
-    const nPts=f.length/3;
-    if(!nPts){ $('cinfo').textContent='点云为空'; return; }
-    let zmin=1e9,zmax=-1e9;
-    for(let i=0;i<nPts;i++){const z=f[i*3+1]; if(z<zmin)zmin=z; if(z>zmax)zmax=z;}
-    const span=Math.max(0.5,zmax-zmin);
-    const arr=new Float32Array(nPts*4);
-    for(let i=0;i<nPts;i++){
-      arr[i*4]=f[i*3]; arr[i*4+1]=f[i*3+1]; arr[i*4+2]=f[i*3+2];
-      arr[i*4+3]=(f[i*3+1]-zmin)/span*2-1;
-    }
-    gl.bindBuffer(gl.ARRAY_BUFFER,buf);
-    gl.bufferData(gl.ARRAY_BUFFER,arr,gl.STATIC_DRAW);
-    const pl=gl.getAttribLocation(prog,'p'), hl=gl.getAttribLocation(prog,'h');
-    gl.enableVertexAttribArray(pl); gl.vertexAttribPointer(pl,3,gl.FLOAT,false,16,0);
-    gl.enableVertexAttribArray(hl); gl.vertexAttribPointer(hl,1,gl.FLOAT,false,16,12);
-    count=nPts; viewVersion=info.version;
-    $('cinfo').textContent=nPts+' 点 · 体素去重 · 更新 '+
-      (info.t?new Date(info.t*1000).toLocaleTimeString():'--');
-  }catch(e){}
-}
-let drag=null;
-cv.addEventListener('mousedown',e=>{drag=[e.clientX,e.clientY];});
-window.addEventListener('mouseup',()=>{drag=null;});
-window.addEventListener('mousemove',e=>{
-  if(!drag)return;
-  cam.yaw-=(e.clientX-drag[0])*0.006;
-  cam.pitch=Math.max(-1.45,Math.min(1.45,cam.pitch+(e.clientY-drag[1])*0.006));
-  drag=[e.clientX,e.clientY];
-});
-cv.addEventListener('wheel',e=>{e.preventDefault();
-  cam.dist=Math.max(1.5,Math.min(150,cam.dist*(1+Math.sign(e.deltaY)*0.12)));},{passive:false});
-$('btnreset').onclick=()=>{cam={yaw:0.6,pitch:0.75,dist:16,target:[0,0,0]};};
-$('btntop').onclick=()=>{cam={yaw:0.0,pitch:1.45,dist:18,target:[0,0,0]};};
-$('btnsave').onclick=async()=>{
-  const r=await (await fetch('/save_pcd',{method:'POST'})).json();
-  $('cinfo').textContent = r.ok ? ('已保存 '+r.points+' 点 → '+r.file) : ('保存失败：'+r.error);
-};
-/* ---------------- Nav2 俯视图 ---------------- */
-const mv=$('mv'), mg=mv.getContext('2d');
-let mapVer=-1, mapMeta=null, mapData=null, mapImg=null;
-
-async function pullMap(){
-  try{
-    const m=await (await fetch('/map_data?t='+Date.now())).json();
-    if(!m.w){ return; }
-    mapMeta=m;
-    if(m.version!==mapVer){
-      const buf=await (await fetch('/map.bin')).arrayBuffer();
-      if(buf.byteLength===m.w*m.h){
-        mapData=new Int8Array(buf);
-        // 生成调色后的离屏图
-        const off=document.createElement('canvas');
-        off.width=m.w; off.height=m.h;
-        const oc=off.getContext('2d');
-        const img=oc.createImageData(m.w,m.h);
-        for(let i=0;i<mapData.length;i++){
-          const v=mapData[i];
-          let r,g,b;
-          if(v<0){ r=26;g=31;b=38; }                 // 未知
-          else if(v>=50){ r=8;g=10;b=14; }           // 障碍
-          else { const t=v/50; r=232-t*90; g=238-t*90; b=245-t*90; }  // 空闲
-          img.data[i*4]=r; img.data[i*4+1]=g; img.data[i*4+2]=b; img.data[i*4+3]=255;
-        }
-        oc.putImageData(img,0,0);
-        mapImg=off; mapVer=m.version;
-      }
-    }
-    drawMap();
-    $('minfo').textContent=`${m.w}×${m.h} @ ${m.res.toFixed(2)}m · 更新 ${new Date().toLocaleTimeString()}`;
-  }catch(e){}
-}
-
-function drawMap(){
-  const W=mv.clientWidth, H=mv.clientHeight;
-  if(mv.width!==W||mv.height!==H){mv.width=W;mv.height=H;}
-  mg.clearRect(0,0,W,H);
-  if(!mapMeta||!mapImg) return;
-  const {w,h,res,ox,oy}=mapMeta;
-  const scale=Math.min(W/w, H/h);
-  const dw=w*scale, dh=h*scale;
-  const dx=(W-dw)/2, dy=(H-dh)/2;
-  mg.imageSmoothingEnabled=false;
-  // ROS 栅格第 0 行是地图底部，而 canvas 第 0 行在顶部 → 必须垂直翻转
-  mg.save(); mg.translate(dx, dy + dh); mg.scale(1, -1);
-  mg.drawImage(mapImg, 0, 0, dw, dh);
-  mg.restore();
-  // 世界坐标 → 画布坐标（注意 y 轴翻转）
-  const toPx=(x,y)=>[dx+((x-ox)/res)*scale, dy+dh-((y-oy)/res)*scale];
-  // 规划路径
-  if(NAVC.path&&NAVC.path.length>1){
-    mg.strokeStyle='#58a6ff'; mg.lineWidth=2; mg.beginPath();
-    NAVC.path.forEach((p,i)=>{ const q=toPx(p[0],p[1]); i?mg.lineTo(q[0],q[1]):mg.moveTo(q[0],q[1]); });
-    mg.stroke();
-    const goal=toPx(NAVC.path[NAVC.path.length-1][0], NAVC.path[NAVC.path.length-1][1]);
-    mg.fillStyle='#f0b132'; mg.beginPath(); mg.arc(goal[0],goal[1],5,0,6.3); mg.fill();
-  }
-  // 机器人
-  const rp=toPx(NAVC.x, NAVC.y);
-  mg.save(); mg.translate(rp[0],rp[1]); mg.rotate(-NAVC.yaw);
-  mg.fillStyle='#3fb950'; mg.beginPath();
-  mg.moveTo(9,0); mg.lineTo(-6,6); mg.lineTo(-6,-6); mg.closePath(); mg.fill();
-  mg.restore();
-}
-function pullNav(){
-  fetch('/nav_data?t='+Date.now()).then(r=>r.json()).then(n=>{
-    const moved = (Math.abs(n.x-NAVC.x)>1e-3||Math.abs(n.y-NAVC.y)>1e-3||
-                   Math.abs(n.yaw-NAVC.yaw)>1e-3||(n.path||[]).length!==(NAVC.path||[]).length);
-    NAVC=n;
-    if(moved) drawMap();
-  }).catch(()=>{});
-}
-let NAVC={x:0,y:0,yaw:0,path:[]};
-
-async function mission(action){
-  $('mmsg').textContent='发送中…';
-  try{
-    const r=await (await fetch('/mission?action='+action,{method:'POST'})).json();
-    $('mmsg').textContent = r.ok ? ('✔ '+(r.msg||action)) : ('✘ '+(r.error||'失败'));
-  }catch(e){ $('mmsg').textContent='✘ '+e; }
-}
-$('btnstart').onclick=()=>mission('start');
-$('btnhome').onclick=()=>mission('home');
-$('btnstop2').onclick=()=>mission('stop');
-
-/* ---------------- A3D 面板 ---------------- */
-const pol=$('pol'), pg=pol.getContext('2d');
-const gn=$('gn'), gg=gn.getContext('2d');
 let PD=null, GOAL=null;
+const pol=$('pol'), pg=pol.getContext('2d'), gn=$('gn'), gg=gn.getContext('2d');
 
 function drawPolar(){
-  const W=pol.clientWidth, H=pol.clientHeight;
+  const W=pol.clientWidth,H=pol.clientHeight;
   if(pol.width!==W||pol.height!==H){pol.width=W;pol.height=H;}
   pg.clearRect(0,0,W,H);
   const cx=W/2, cy=H/2, R=Math.min(W,H)*0.42;
   pg.strokeStyle='#2a313a'; pg.lineWidth=1;
-  for(let r=1;r<=3;r++){ pg.beginPath(); pg.arc(cx,cy,R*r/3,0,6.3); pg.stroke(); }
+  for(let r=1;r<=3;r++){pg.beginPath();pg.arc(cx,cy,R*r/3,0,6.3);pg.stroke();}
   if(!PD||!PD.sectors||!PD.sectors.length) return;
-  const n=24, step=2*Math.PI/n;
-  const maxv=Math.max(0.3, ...PD.sectors);
-  for(let i=0;i<n;i++){
-    const v=PD.sectors[i]/maxv;
-    const a=-Math.PI/2 + i*step;
-    const x=cx+Math.cos(a)*R*v, y=cy+Math.sin(a)*R*v;
-    const blocked = PD.sectors[i] < 0.15;
-    pg.strokeStyle = blocked ? '#f85149' : (v>0.5?'#3fb950':'#d29922');
-    pg.lineWidth=Math.max(3, W/60);
-    pg.beginPath(); pg.moveTo(cx,cy); pg.lineTo(x,y); pg.stroke();
+  const maxv=Math.max(0.3,...PD.sectors), step=2*Math.PI/24;
+  for(let i=0;i<24;i++){
+    const v=PD.sectors[i]/maxv, a=-Math.PI/2+i*step;
+    pg.strokeStyle=PD.sectors[i]<0.15?'#f85149':(v>0.5?'#3fb950':'#d29922');
+    pg.lineWidth=Math.max(3,W/60);
+    pg.beginPath();pg.moveTo(cx,cy);pg.lineTo(cx+Math.cos(a)*R*v, cy+Math.sin(a)*R*v);pg.stroke();
   }
-  // 机器人朝向
-  pg.strokeStyle='#58a6ff'; pg.lineWidth=3;
-  pg.beginPath(); pg.moveTo(cx,cy);
-  pg.lineTo(cx+Math.cos(-Math.PI/2)*R*0.85, cy+Math.sin(-Math.PI/2)*R*0.85);
-  pg.stroke();
+  pg.strokeStyle='#58a6ff'; pg.lineWidth=3; pg.beginPath(); pg.moveTo(cx,cy);
+  pg.lineTo(cx, cy-R*0.85); pg.stroke();
   pg.fillStyle='#58a6ff'; pg.beginPath(); pg.arc(cx,cy,4,0,6.3); pg.fill();
 }
 
 function drawNav(){
-  const W=gn.clientWidth, H=gn.clientHeight;
+  const W=gn.clientWidth,H=gn.clientHeight;
   if(gn.width!==W||gn.height!==H){gn.width=W;gn.height=H;}
   gg.clearRect(0,0,W,H);
-  if(!PD||!PD.trail||PD.trail.length<1) return;
+  if(!PD||!PD.trail||!PD.trail.length){$('navinfo').textContent='等待 GNSS 定位…';return;}
   const tr=PD.trail, lat0=tr[0][0], lon0=tr[0][1];
-  const R=6378137, k=Math.PI/180*R, kc=Math.cos(lat0*Math.PI/180);
-  const M=tr.map(p=>[ (p[1]-lon0)*k*kc, (p[0]-lat0)*k ]);
-  if(GOAL){ M.push([(GOAL[1]-lon0)*k*kc, (GOAL[0]-lat0)*k]); }
-  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
-  M.forEach(p=>{minx=Math.min(minx,p[0]);maxx=Math.max(maxx,p[0]);
-                miny=Math.min(miny,p[1]);maxy=Math.max(maxy,p[1]);});
-  const pad=3, span=Math.max(4, maxx-minx, maxy-miny)+pad*2;
-  const s=Math.min(W,H)/span;
-  const cxm=(minx+maxx)/2, cym=(miny+maxy)/2;
-  const T=(x,y)=>[W/2+(x-cxm)*s, H/2-(y-cym)*s];
-  // 网格
-  gg.strokeStyle='#1e242c'; gg.lineWidth=1;
-  for(let g=-10;g<=10;g++){
-    const p=T(cxm+g*2,cym); gg.beginPath(); gg.moveTo(p[0],0); gg.lineTo(p[0],H); gg.stroke();
-    const q=T(cxm,cym+g*2); gg.beginPath(); gg.moveTo(0,q[1]); gg.lineTo(W,q[1]); gg.stroke();
-  }
-  // 轨迹
+  const k=Math.PI/180*6378137, kc=Math.cos(lat0*Math.PI/180);
+  const toXY=p=>[(p[1]-lon0)*k*kc,(p[0]-lat0)*k];
+  const M=tr.map(toXY);
+  if(GOAL) M.push(toXY(GOAL));
+  let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;
+  M.forEach(p=>{mnx=Math.min(mnx,p[0]);mxx=Math.max(mxx,p[0]);mny=Math.min(mny,p[1]);mxy=Math.max(mxy,p[1]);});
+  const span=Math.max(4,mxx-mnx,mxy-mny)+6, sc=Math.min(W,H)/span;
+  const cx=(mnx+mxx)/2, cy=(mny+mxy)/2;
+  const T=(x,y)=>[W/2+(x-cx)*sc, H/2-(y-cy)*sc];
+  gg.strokeStyle='#1e242c';
+  for(let g0=-10;g0<=10;g0++){const p=T(cx+g0*2,cy);gg.beginPath();gg.moveTo(p[0],0);gg.lineTo(p[0],H);gg.stroke();
+    const q=T(cx,cy+g0*2);gg.beginPath();gg.moveTo(0,q[1]);gg.lineTo(W,q[1]);gg.stroke();}
   gg.strokeStyle='#3fb950'; gg.lineWidth=2; gg.beginPath();
-  tr.forEach((p,i)=>{ const m=T((p[1]-lon0)*k*kc,(p[0]-lat0)*k);
-    i?gg.lineTo(m[0],m[1]):gg.moveTo(m[0],m[1]); });
+  tr.forEach((p,i)=>{const m=T(...toXY(p)); i?gg.lineTo(m[0],m[1]):gg.moveTo(m[0],m[1]);});
   gg.stroke();
-  // 目标
-  if(GOAL){ const m=T((GOAL[1]-lon0)*k*kc,(GOAL[0]-lat0)*k);
-    gg.fillStyle='#f0b132'; gg.beginPath(); gg.arc(m[0],m[1],6,0,6.3); gg.fill();
-    gg.strokeStyle='#f0b132'; gg.beginPath(); gg.arc(m[0],m[1],11,0,6.3); gg.stroke(); }
-  // 机器人
-  const cur=tr[tr.length-1];
-  const m=T((cur[1]-lon0)*k*kc,(cur[0]-lat0)*k);
+  if(GOAL){const m=T(...toXY(GOAL));
+    gg.fillStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],6,0,6.3);gg.fill();
+    gg.strokeStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],11,0,6.3);gg.stroke();}
+  const cur=tr[tr.length-1], m=T(...toXY(cur));
   gg.fillStyle='#58a6ff'; gg.beginPath(); gg.arc(m[0],m[1],6,0,6.3); gg.fill();
-  $('navinfo').textContent=
-    `当前 ${cur[0].toFixed(6)}, ${cur[1].toFixed(6)} · 轨迹 ${tr.length} 点`;
+  $('navinfo').textContent=`当前 ${cur[0].toFixed(6)}, ${cur[1].toFixed(6)} · 轨迹 ${tr.length} 点`;
+}
+
+async function tick(){
+  try{
+    const d=await (await fetch('/data?t='+Date.now())).json();
+    const p=d.state||{}, c=p.chassis||{};
+    $('dot').className='dot'+(d.online?' on':'');
+    $('conn').textContent=d.online?'在线':'等板子状态';
+    $('board').textContent=d.board||'--';
+    $('upd').textContent=d.age_s===null?'--':d.age_s+' s 前';
+    $('cs').textContent=(c.state===undefined?'--':'state='+c.state)+' / '+n(c.yaw,1)+'°';
+    const ms=p.mission||{}, st=$('mstate');
+    if(ms.running===undefined){st.textContent='--';st.className='';}
+    else if(ms.running){st.textContent='运行中（'+(ms.name||'探索')+'）';st.className='run';}
+    else if(ms.estop){st.textContent='已停止（停机闩锁中）';st.className='halt';}
+    else{st.textContent='空闲';st.className='';}
+    const errs=(p.errs||[]).filter(Boolean);
+    $('warn').style.display=errs.length?'block':'none';
+    $('warn').textContent=errs.join(' · ');
+  }catch(e){$('dot').className='dot';$('conn').textContent='与本地服务断开';}
 }
 
 async function pullPanel(){
@@ -1028,39 +768,61 @@ async function pullPanel(){
     const d=await (await fetch('/panel_data?t='+Date.now())).json();
     PD=d;
     $('pth').textContent=(d.theta!==undefined?(d.theta*180/Math.PI).toFixed(0):'--')+'° / '+
-      (d.vratio!==undefined?d.vratio.toFixed(2):'--')+' / '+
-      (d.dist!==undefined?d.dist.toFixed(1):'--')+' m';
+      n(d.vratio,2)+' / '+n(d.dist,1)+' m';
     const st=(d.state||'').match(/state=([A-Z_]+)/);
     $('pst').textContent=st?st[1]:(d.state?'—':'--');
-    $('pst').className='big '+(st&&st[1]==='DRIVE'?'ok':'warn');
-    $('praw').textContent=(d.state||'--').slice(0,90);
+    $('pst').className='big '+((st&&st[1]==='NAVIGATE')?'ok':((st&&st[1]==='STALLED')?'warnc':''));
+    $('praw').textContent=(d.state||'--').slice(0,80);
     const g=d.gnss||{};
-    $('gfix').textContent=g.fix>0?('✔ '+g.fix):'✘ 无解';
-    $('gfix').className='big '+(g.fix>0?'ok':'bad');
-    $('gsat').textContent=(g.sats??'--')+' 颗';
-    $('ghdop').textContent=g.hdop!==null&&g.hdop!==undefined?g.hdop.toFixed(1):'--';
-    $('gll').textContent=d.gps?(d.gps[0].toFixed(6)+', '+d.gps[1].toFixed(6)):'--';
+    $('gfix').textContent=(g.fix>0?'✔ '+g.fix:'✘ 无解')+' / '+(g.sats??'--')+' 颗';
+    $('gfix').className=(g.fix>0?'ok':'bad');
+    $('ghdop').textContent=(g.hdop!==null&&g.hdop!==undefined?g.hdop.toFixed(1):'--')+' · '+
+      (d.gps?(d.gps[0].toFixed(5)+', '+d.gps[1].toFixed(5)):'无定位');
     drawPolar(); drawNav();
   }catch(e){}
 }
+
+$('stop').onclick=async()=>{
+  const b=$('stop'), m=$('stopmsg');
+  b.disabled=true; m.className=''; m.textContent='发送中…';
+  try{
+    const r=await (await fetch('/estop',{method:'POST'})).json();
+    if(r.ok){m.className='ok';m.textContent='✔ 已停机 '+new Date().toLocaleTimeString()+
+      ' '+((r.reply&&r.reply.join(' '))||'');}
+    else{m.className='bad';m.textContent='✘ '+(r.error||'失败');}
+  }catch(e){m.className='bad';m.textContent='✘ '+e;}
+  b.disabled=false;
+  tick();
+};
+// ---- 任务手动启停：转给板子 /mission?action=start|stop ----
+async function mission(action){
+  const m=$('mmsg'), a=$('mstart'), b=$('mstop');
+  m.className=''; m.textContent=(action==='start'?'启动中…':'停止中…');
+  a.disabled=true; b.disabled=true;
+  try{
+    const r=await (await fetch('/mission?action='+action,{method:'POST'})).json();
+    if(r.ok){m.className='ok';
+      m.textContent='✔ '+(r.msg||(action==='start'?'已启动':'已停止'))
+        +' · '+new Date().toLocaleTimeString();}
+    else{m.className='bad';m.textContent='✘ '+(r.error||'失败');}
+  }catch(e){m.className='bad';m.textContent='✘ '+e;}
+  a.disabled=false; b.disabled=false;
+  tick();
+}
+$('mstart').onclick=()=>mission('start');
+$('mstop').onclick=()=>mission('stop');
 $('btngoto').onclick=async()=>{
   const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
-  if(isNaN(lat)||isNaN(lon)){ $('gotomsg').textContent='请输入经纬度'; return; }
+  if(isNaN(lat)||isNaN(lon)){$('gotomsg').textContent='请输入经纬度';return;}
   $('gotomsg').textContent='下发中…';
   try{
     const r=await (await fetch(`/goto?lat=${lat}&lon=${lon}`,{method:'POST'})).json();
-    if(r.ok){ GOAL=[lat,lon]; $('gotomsg').textContent='✔ 目标已下发 '+
-      JSON.stringify(r.target_m||''); drawNav(); }
+    if(r.ok){GOAL=[lat,lon];$('gotomsg').textContent='✔ 已下发 '+JSON.stringify(r.target_m||'');drawNav();}
     else $('gotomsg').textContent='✘ '+(r.error||'失败');
-  }catch(e){ $('gotomsg').textContent='✘ '+e; }
+  }catch(e){$('gotomsg').textContent='✘ '+e;}
 };
-
-initGL(); draw();
 tick(); setInterval(tick,1000);
 pullPanel(); setInterval(pullPanel,600);
-pullMap(); setInterval(pullMap,1500);
-pullNav(); setInterval(pullNav,400);
-pullCloud(); setInterval(pullCloud,2000);
 </script></body></html>
 """
 

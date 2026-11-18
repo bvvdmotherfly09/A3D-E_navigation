@@ -734,9 +734,15 @@ def main() -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
+    except Exception as exc:  # noqa: BLE001
+        # Ctrl-C / SIGTERM / 关终端时 rclpy 抛 ExternalShutdownException。
+        # 这属于正常退出，不该打一大段吓人的 traceback —— 真正的错误反而被淹没。
+        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
+            raise
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':

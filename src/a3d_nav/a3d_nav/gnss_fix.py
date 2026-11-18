@@ -115,9 +115,14 @@ def main(argv=None) -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
+    except Exception as exc:  # noqa: BLE001
+        # Ctrl-C / SIGTERM 正常退出，别打 traceback（见 a3d_node.main 注释）
+        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
+            raise
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        if rclpy.ok():
+            rclpy.shutdown()
 
 
 if __name__ == '__main__':
