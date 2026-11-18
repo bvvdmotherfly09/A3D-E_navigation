@@ -548,6 +548,8 @@ class A3DNode(Node):
     def _publish_status(self, result, dist: float, yaw: float) -> None:
         payload = {
             'state': self.state,
+            # 当前目标：web_ui 靠这个回显确认「前往目标」是否真送到了 A3D
+            'goal': [round(float(self.goal_x), 2), round(float(self.goal_y), 2)],
             'dist': round(float(dist), 3),
             'theta': round(float(result.theta), 4),
             'v_ratio': round(float(result.v_ratio), 4),

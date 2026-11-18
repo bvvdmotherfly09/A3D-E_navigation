@@ -278,10 +278,51 @@ def collector(gnss_port, gnss_baud, chassis_port, chassis_baud,
 # 雷达（可选）：订阅 /livox/lidar 与 /livox/imu，只统计频率/点数/消息数
 # 不硬编码消息类型（xfer_format 0=PointCloud2，1=livox CustomMsg 都能吃）
 # --------------------------------------------------------------------------- #
+# 常驻的 /goal_pose 发布器：由 lidar_watch 里的 monitor 节点创建。
+# 以前下发目标是 subprocess 起一次 `ros2 topic pub --once`：发完立刻退出，
+# 既可能撞上发现竞态丢消息，又把 stdout/stderr 丢进 DEVNULL —— 失败完全看不见，
+# 日志还照样打印「已下发目标」。现在改成常驻发布器 + 等 A3D 回显确认。
+GOAL_PUB = {"pub": None, "lock": threading.Lock(), "a3d_goal": None,
+            "last_error": ""}
+
+
+def publish_goal(x: float, y: float, wait_s: float = 2.5) -> dict:
+    """把目标发给 A3D，并等它通过 /a3d/status 回显确认。"""
+    with GOAL_PUB["lock"]:
+        pub = GOAL_PUB["pub"]
+    if pub is None:
+        return {"ok": False,
+                "error": "web_ui 的 ROS 监控节点没起来（用了 --no-lidar？或没 source ROS）"}
+    try:
+        from geometry_msgs.msg import PoseStamped
+
+        msg = PoseStamped()
+        msg.header.frame_id = 'map'
+        msg.pose.position.x = float(x)
+        msg.pose.position.y = float(y)
+        msg.pose.orientation.w = 1.0
+        for _ in range(5):                 # 连发几次，绕开刚启动时的发现延迟
+            pub.publish(msg)
+            time.sleep(0.1)
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"发布 /goal_pose 失败: {exc}"}
+
+    # 等 A3D 回显（它的 /a3d/status 里现在带 goal 字段）
+    end = time.time() + wait_s
+    while time.time() < end:
+        with GOAL_PUB["lock"]:
+            g = GOAL_PUB["a3d_goal"]
+        if g and abs(g[0] - x) < 0.05 and abs(g[1] - y) < 0.05:
+            return {"ok": True, "confirmed": True}
+        time.sleep(0.1)
+    return {"ok": True, "confirmed": False}
+
+
 def lidar_watch() -> None:
     try:
         import rclpy
-        from rclpy.qos import qos_profile_sensor_data
+        from rclpy.qos import (DurabilityPolicy, QoSProfile,
+                               ReliabilityPolicy, qos_profile_sensor_data)
         from rosidl_runtime_py.utilities import get_message
     except Exception as exc:  # noqa: BLE001 - 没装 ROS 或没 source
         set_state(lidar={"status": "ROS 不可用，先 source /opt/ros/$ROS_DISTRO/setup.bash",
@@ -294,6 +335,35 @@ def lidar_watch() -> None:
     kinds: dict = {}
     subs: dict = {}
     topics = (("/livox/lidar", "lidar"), ("/livox/imu", "imu"))
+
+    # 常驻目标发布器：进程一启动就建好，用户点「前往目标」时早已完成发现/匹配
+    try:
+        from geometry_msgs.msg import PoseStamped
+        from std_msgs.msg import String as _String
+
+        goal_qos = QoSProfile(
+            depth=1, reliability=ReliabilityPolicy.RELIABLE,
+            durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        with GOAL_PUB["lock"]:
+            GOAL_PUB["pub"] = node.create_publisher(
+                PoseStamped, '/goal_pose', goal_qos)
+
+        def on_a3d_status(msg: _String) -> None:
+            """记录 A3D 当前目标，用来确认下发是否真的生效。"""
+            try:
+                d = json.loads(msg.data)
+                g = d.get('goal')
+                if g:
+                    with GOAL_PUB["lock"]:
+                        GOAL_PUB["a3d_goal"] = (float(g[0]), float(g[1]))
+            except Exception:  # noqa: BLE001 - 状态串不是 JSON 就忽略
+                pass
+
+        node.create_subscription(_String, '/a3d/status', on_a3d_status, 10)
+    except Exception as exc:  # noqa: BLE001
+        with GOAL_PUB["lock"]:
+            GOAL_PUB["last_error"] = f"{type(exc).__name__}: {exc}"
+        print(f"[GOAL] 目标发布器创建失败: {exc}", flush=True)
 
     def cb_for(key):
         # raw=True：回调收到的是序列化字节，不做反序列化。
@@ -426,21 +496,44 @@ def mission_status() -> dict:
             "estop": os.path.exists(ESTOP_FILE)}
 
 
+def goto_xy_msg(x: float, y: float, r: dict) -> str:
+    """把 publish_goal 的结果翻成人话（日志与页面提示共用）。"""
+    if not r.get("ok"):
+        msg = f"下发失败: {r.get('error')}"
+        print(f"[GOTO] {msg}", flush=True)
+        return msg
+    if r.get("confirmed"):
+        print(f"[GOTO] /goal_pose x={x:.2f} y={y:.2f} 已确认", flush=True)
+        return f"已下发目标 ({x:.2f}, {y:.2f}) m，A3D 已确认收到"
+    print(f"[GOTO] /goal_pose x={x:.2f} y={y:.2f} 未确认（A3D 没回显）", flush=True)
+    return (f"已发送目标 ({x:.2f}, {y:.2f}) m，但 2.5 秒内没收到 A3D 回显 —— "
+            f"a3d_node 在跑吗？看 tail .a3d_run/a3d.log | grep 'new goal'")
+
+
 def goto_xy(x: float, y: float) -> str:
-    """把米制目标点发给 A3D（它订阅 /goal_pose）。"""
-    import subprocess
-    qos = ("--qos-durability transient_local --qos-reliability reliable")
-    msg = ("\"{header: {frame_id: 'map'}, pose: {position: {x: %.3f, y: %.3f},"
-           " orientation: {w: 1.0}}}\"") % (x, y)
-    cmd = ["ros2", "topic", "pub", "--once", "/goal_pose",
-           "geometry_msgs/msg/PoseStamped", msg]
-    try:
-        subprocess.Popen(cmd, env=_ros_env(),
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print(f"[GOTO] /goal_pose x={x:.2f} y={y:.2f}", flush=True)
-        return f"已下发目标 ({x:.2f}, {y:.2f}) m"
-    except Exception as exc:  # noqa: BLE001
-        return f"下发失败: {exc}"
+    """兼容旧调用：下发目标并返回提示语。"""
+    return goto_xy_msg(x, y, publish_goal(x, y))
+
+
+def mission_cancel_explore() -> str:
+    """只终止「前沿探索」，**不**拉停机闩锁。
+
+    下发手动目标时必须走这条：mission_stop() 会拉闩锁把车停死，
+    目标也就走不动了；但探索不停，Nav2 那套控制器会和 A3D 抢车。
+    """
+    p = MISSION.get("proc")
+    was_running = p is not None and p.poll() is None
+    if was_running:
+        p.terminate()
+        try:
+            p.wait(timeout=3)
+        except Exception:  # noqa: BLE001
+            p.kill()
+    MISSION["proc"] = None
+    if was_running:
+        print("[MISSION] 下发手动目标 → 已终止前沿探索", flush=True)
+        return "已停掉前沿探索，改走 A3D 手动目标"
+    return ""
 
 
 def mission_home() -> str:
@@ -581,9 +674,18 @@ class Handler(BaseHTTPRequestHandler):
             except ValueError:
                 self._reply(400, b'{"ok":false,"error":"bad x/y"}', "application/json")
                 return
-            msg = goto_xy(x, y)
-            self._reply(200, json.dumps({"ok": True, "msg": msg}).encode(),
-                        "application/json")
+            # 手动目标优先：先停掉「前沿探索」（它是 Nav2 那套控制器，
+            # 不停会和 A3D 抢 /cmd_vel）。注意这里**不**拉停机闩锁，
+            # 否则车会停死、目标也就走不了。
+            stopped = mission_cancel_explore()
+            r = publish_goal(x, y)
+            msg = goto_xy_msg(x, y, r)
+            if stopped:
+                msg += f"（{stopped}）"
+            self._reply(200, json.dumps(
+                {"ok": r.get("ok", False), "confirmed": r.get("confirmed", False),
+                 "stopped_explore": stopped, "msg": msg},
+                ensure_ascii=False).encode(), "application/json")
             return
         if self.path.split("?")[0] == "/mission":
             _mission_handler(self, self.path)

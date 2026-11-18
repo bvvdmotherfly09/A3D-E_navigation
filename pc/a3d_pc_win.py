@@ -557,7 +557,8 @@ def goto_gps(lat: float, lon: float) -> dict:
         req = urllib.request.Request(url, data=b"{}",
                                      headers={"Content-Type": "application/json"},
                                      method="POST")
-        with urllib.request.urlopen(req, timeout=6) as resp:
+        # 板子要先停探索、再连发目标、再等 A3D 回显，最坏约 6 秒，别用 6 秒超时
+        with urllib.request.urlopen(req, timeout=15) as resp:
             r = json.loads(resp.read().decode() or "{}")
         r.update({"target_m": [round(de, 2), round(dn, 2)],
                   "origin": [round(lat0, 7), round(lon0, 7)]})
@@ -814,11 +815,19 @@ $('mstop').onclick=()=>mission('stop');
 $('btngoto').onclick=async()=>{
   const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
   if(isNaN(lat)||isNaN(lon)){$('gotomsg').textContent='请输入经纬度';return;}
-  $('gotomsg').textContent='下发中…';
+  $('gotomsg').textContent='下发中…（板子在等 A3D 确认，最多几秒）';
   try{
     const r=await (await fetch(`/goto?lat=${lat}&lon=${lon}`,{method:'POST'})).json();
-    if(r.ok){GOAL=[lat,lon];$('gotomsg').textContent='✔ 已下发 '+JSON.stringify(r.target_m||'');drawNav();}
-    else $('gotomsg').textContent='✘ '+(r.error||'失败');
+    // 板子现在回 confirmed：只有 A3D 回显了同样的目标才算真的接上了
+    if(r.ok&&r.confirmed!==false){
+      GOAL=[lat,lon];
+      $('gotomsg').textContent='✔ '+(r.msg||('已下发 '+JSON.stringify(r.target_m||'')));
+      drawNav();
+    }else if(r.ok){
+      $('gotomsg').textContent='⚠ '+(r.msg||'已发送但 A3D 未确认');
+    }else{
+      $('gotomsg').textContent='✘ '+(r.error||r.msg||'失败');
+    }
   }catch(e){$('gotomsg').textContent='✘ '+e;}
 };
 tick(); setInterval(tick,1000);
