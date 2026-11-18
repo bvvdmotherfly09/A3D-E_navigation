@@ -386,6 +386,23 @@ def mission_start() -> str:
     return "已启动前沿探索"
 
 
+def goto_xy(x: float, y: float) -> str:
+    """把米制目标点发给 A3D（它订阅 /goal_pose）。"""
+    import subprocess
+    qos = ("--qos-durability transient_local --qos-reliability reliable")
+    msg = ("\"{header: {frame_id: 'map'}, pose: {position: {x: %.3f, y: %.3f},"
+           " orientation: {w: 1.0}}}\"") % (x, y)
+    cmd = ["ros2", "topic", "pub", "--once", "/goal_pose",
+           "geometry_msgs/msg/PoseStamped", msg]
+    try:
+        subprocess.Popen(cmd, env=_ros_env(),
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        print(f"[GOTO] /goal_pose x={x:.2f} y={y:.2f}", flush=True)
+        return f"已下发目标 ({x:.2f}, {y:.2f}) m"
+    except Exception as exc:  # noqa: BLE001
+        return f"下发失败: {exc}"
+
+
 def mission_home() -> str:
     """取消当前任务，导航回原点。"""
     import subprocess
@@ -515,6 +532,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802
         """POST /estop 紧急停机；POST /mission?action=start|stop|home 任务控制。"""
+        if self.path.split("?")[0] == "/goto":
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                x = float((q.get("x") or ["0"])[0])
+                y = float((q.get("y") or ["0"])[0])
+            except ValueError:
+                self._reply(400, b'{"ok":false,"error":"bad x/y"}', "application/json")
+                return
+            msg = goto_xy(x, y)
+            self._reply(200, json.dumps({"ok": True, "msg": msg}).encode(),
+                        "application/json")
+            return
         if self.path.split("?")[0] == "/mission":
             _mission_handler(self, self.path)
             return

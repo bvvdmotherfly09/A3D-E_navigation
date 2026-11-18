@@ -207,6 +207,16 @@ class A3DNode(Node):
         self.status_pub = self.create_publisher(String, '/a3d/status', 10)
         self.theta_pub = self.create_publisher(Float32, '/a3d/theta', 10)
         self.vratio_pub = self.create_publisher(Float32, '/a3d/v_ratio', 10)
+        # 24 相位势场（供网页极坐标图）——降频发布，减轻板子负担
+        self.sector_pub = self.create_publisher(
+            Float32MultiArray, '/a3d/sectors', 5)
+        self.sector_period = float(
+            self.declare_parameter('sector_publish_hz', 2.0).value)
+        self._last_sector_t = 0.0
+        self.last_h = [0.0] * 24
+        self.last_theta = 0.0
+        self.last_vratio = 0.0
+        self.last_dist = 0.0
 
         if self.log_csv:
             directory = os.path.dirname(os.path.abspath(self.log_csv))
@@ -431,6 +441,14 @@ class A3DNode(Node):
 
         self.frames += 1
         self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+        # 缓存本轮 24 相位势场（低频发布给网页）
+        try:
+            self.last_h = [float(v) for v in result.h]
+            self.last_theta = float(result.theta)
+            self.last_vratio = float(result.v_ratio)
+            self.last_dist = float(dist)
+        except Exception:  # noqa: BLE001
+            pass
         if self.debug_period > 0 and self.frames % self.debug_period == 0:
             h = result.h
             self.get_logger().info(
@@ -593,6 +611,21 @@ class A3DNode(Node):
         g.pose.position.y = s * dx + c * dy
         g.pose.position.z = 0.2
         arr.markers.append(g)
+
+        # ---- 24 相位势场（低频）--------------------------------------
+        now_s = self.get_clock().now().nanoseconds * 1e-9
+        per = 1.0 / max(0.2, self.sector_period)
+        if (now_s - self._last_sector_t) >= per:
+            self._last_sector_t = now_s
+            sectors = Float32MultiArray()
+            try:
+                sectors.data = ([float(x) for x in self.last_h]
+                                + [float(self.last_theta),
+                                   float(self.last_vratio),
+                                   float(self.last_dist)])
+            except Exception:  # noqa: BLE001
+                sectors.data = []
+            self.sector_pub.publish(sectors)
 
         self.marker_pub.publish(arr)
 

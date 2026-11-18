@@ -48,6 +48,40 @@ CLOUD: dict = {"chunks": [], "keys": set(), "version": 0, "count": 0,
 MAP: dict = {"w": 0, "h": 0, "res": 0.05, "ox": 0.0, "oy": 0.0,
              "data": None, "version": 0}
 NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
+PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
+               "state": "", "gnss": {"fix": 0, "sats": 0, "hdop": None,
+                                     "alive": False},
+               "gps": None, "trail": [], "t": 0.0}
+
+
+def update_panel(d: dict) -> None:
+    """A3D 面板帧：24 扇区 + theta + 状态机 + GNSS。"""
+    import json as _json
+    with LOCK:
+        sec = d.get("sectors") or []
+        if len(sec) >= 24:
+            PANEL["sectors"] = sec[:24]
+            if len(sec) >= 27:
+                PANEL["theta"], PANEL["vratio"], PANEL["dist"] = sec[24], sec[25], sec[26]
+        st = d.get("a3d_status") or ""
+        PANEL["state"] = st
+        gs = d.get("gnss_status")
+        if gs:
+            try:
+                g = _json.loads(gs)
+                PANEL["gnss"] = {"fix": g.get("fix", 0), "sats": g.get("sats", 0),
+                                 "hdop": g.get("hdop"), "alive": g.get("alive", False)}
+            except Exception:  # noqa: BLE001
+                pass
+        gps = d.get("gnss_fix")
+        if gps:
+            PANEL["gps"] = gps
+            trail = PANEL["trail"]
+            if not trail or (abs(trail[-1][0] - gps[0]) > 1e-7
+                             or abs(trail[-1][1] - gps[1]) > 1e-7):
+                trail.append(gps)
+                del trail[:-600]
+        PANEL["t"] = time.time()
 LINK: dict = {"connected": False, "peer": "", "lidar_frames": 0,
               "imu_frames": 0, "bytes": 0, "lidar_hz": 0.0, "imu_hz": 0.0}
 
@@ -142,6 +176,7 @@ def cloud_info() -> dict:
 # --------------------------------------------------------------------------- #
 HEADER = struct.Struct('<BI')
 KIND_LIDAR, KIND_IMU, KIND_POINTS, KIND_MAP, KIND_NAV = 0, 1, 2, 3, 4
+KIND_PANEL = 5
 
 
 # --------------------------------------------------------------------------- #
@@ -399,6 +434,11 @@ def data_server() -> None:
                         except Exception as exc:  # noqa: BLE001
                             with LOCK:
                                 CLOUD["err"] = f"点云解析失败：{exc}"
+                    elif kind == KIND_PANEL:
+                        try:
+                            update_panel(json.loads(payload.decode('utf-8')))
+                        except Exception:  # noqa: BLE001
+                            pass
                     elif kind == KIND_MAP:
                         try:
                             w, h, res, ox, oy, ver = struct.unpack_from('<HHfffI', payload, 0)
@@ -480,6 +520,37 @@ def forward_stop() -> dict:
     except (urllib.error.URLError, socket.timeout, ValueError) as exc:
         print(f"[ESTOP] 失败 {url}: {exc}", flush=True)
         return {"ok": False, "error": str(exc), "board": board}
+
+
+def goto_gps(lat: float, lon: float) -> dict:
+    """经纬度目标 → 相对首个 GNSS 原点的米制坐标 → 让板子发 /goal_pose。"""
+    import math
+    with LOCK:
+        origin = PANEL["trail"][0] if PANEL["trail"] else PANEL["gps"]
+    if not origin:
+        return {"ok": False, "error": "还没有 GNSS 定位，无法换算"}
+    R = 6378137.0
+    lat0, lon0 = origin
+    dn = (lat - lat0) * math.pi / 180.0 * R
+    de = ((lon - lon0) * math.pi / 180.0 * R * math.cos(lat0 * math.pi / 180.0))
+    snap = snapshot()
+    board = BOARD_FIXED or snap["board"]
+    web_port = ((snap["state"] or {}).get("web_port")) or BOARD_PORT
+    if not board:
+        return {"ok": False, "error": "不知道板子地址"}
+    url = f"http://{board}:{web_port}/goto?x={de:.3f}&y={dn:.3f}"
+    try:
+        req = urllib.request.Request(url, data=b"{}",
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            r = json.loads(resp.read().decode() or "{}")
+        r.update({"target_m": [round(de, 2), round(dn, 2)],
+                  "origin": [round(lat0, 7), round(lon0, 7)]})
+        print(f"[GOTO] ({lat},{lon}) → 米 ({de:.2f},{dn:.2f}) : {r}", flush=True)
+        return r
+    except (urllib.error.URLError, socket.timeout, ValueError) as exc:
+        return {"ok": False, "error": str(exc)}
 
 
 def forward_mission(action: str) -> dict:
@@ -604,6 +675,39 @@ h1{font-size:17px;margin:0}
   <span id="mmsg"></span>
 </div>
 <canvas id="mv" style="width:100%;height:460px;display:block;background:#080b0f;
+  border-radius:8px;border:1px solid #2a313a"></canvas>
+
+<div class="grid" style="margin-top:14px">
+  <div class="box">
+    <h2>A3D 24 相位势场</h2>
+    <canvas id="pol" style="width:100%;height:300px;display:block"></canvas>
+    <div class="r" style="margin-top:6px"><span>theta / vR / dist</span><span id="pth">--</span></div>
+  </div>
+  <div class="box">
+    <h2>A3DE 状态机</h2>
+    <div class="r"><span>state</span><span class="big" id="pst">--</span></div>
+    <div class="r"><span>原始状态串</span><span id="praw" style="font-size:11px">--</span></div>
+  </div>
+  <div class="box">
+    <h2>GNSS 搜星 / 连接</h2>
+    <div class="r"><span>定位解</span><span class="big" id="gfix">--</span></div>
+    <div class="r"><span>卫星数</span><span id="gsat">--</span></div>
+    <div class="r"><span>HDOP</span><span id="ghdop">--</span></div>
+    <div class="r"><span>经纬度</span><span id="gll" style="font-size:11px">--</span></div>
+  </div>
+</div>
+
+<div class="viewbar" style="margin-top:14px">
+  <b style="color:#e6edf3">GNSS 导航图</b>
+  <span id="navinfo">等待定位…</span>
+  <input id="glat" placeholder="目标纬度 lat" style="width:150px;background:#222831;
+    color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px">
+  <input id="glon" placeholder="目标经度 lon" style="width:150px;background:#222831;
+    color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px">
+  <button id="btngoto">➤ 前往目标</button>
+  <span id="gotomsg"></span>
+</div>
+<canvas id="gn" style="width:100%;height:420px;display:block;background:#080b0f;
   border-radius:8px;border:1px solid #2a313a"></canvas>
 </div>
 
@@ -848,8 +952,112 @@ $('btnstart').onclick=()=>mission('start');
 $('btnhome').onclick=()=>mission('home');
 $('btnstop2').onclick=()=>mission('stop');
 
+/* ---------------- A3D 面板 ---------------- */
+const pol=$('pol'), pg=pol.getContext('2d');
+const gn=$('gn'), gg=gn.getContext('2d');
+let PD=null, GOAL=null;
+
+function drawPolar(){
+  const W=pol.clientWidth, H=pol.clientHeight;
+  if(pol.width!==W||pol.height!==H){pol.width=W;pol.height=H;}
+  pg.clearRect(0,0,W,H);
+  const cx=W/2, cy=H/2, R=Math.min(W,H)*0.42;
+  pg.strokeStyle='#2a313a'; pg.lineWidth=1;
+  for(let r=1;r<=3;r++){ pg.beginPath(); pg.arc(cx,cy,R*r/3,0,6.3); pg.stroke(); }
+  if(!PD||!PD.sectors||!PD.sectors.length) return;
+  const n=24, step=2*Math.PI/n;
+  const maxv=Math.max(0.3, ...PD.sectors);
+  for(let i=0;i<n;i++){
+    const v=PD.sectors[i]/maxv;
+    const a=-Math.PI/2 + i*step;
+    const x=cx+Math.cos(a)*R*v, y=cy+Math.sin(a)*R*v;
+    const blocked = PD.sectors[i] < 0.15;
+    pg.strokeStyle = blocked ? '#f85149' : (v>0.5?'#3fb950':'#d29922');
+    pg.lineWidth=Math.max(3, W/60);
+    pg.beginPath(); pg.moveTo(cx,cy); pg.lineTo(x,y); pg.stroke();
+  }
+  // 机器人朝向
+  pg.strokeStyle='#58a6ff'; pg.lineWidth=3;
+  pg.beginPath(); pg.moveTo(cx,cy);
+  pg.lineTo(cx+Math.cos(-Math.PI/2)*R*0.85, cy+Math.sin(-Math.PI/2)*R*0.85);
+  pg.stroke();
+  pg.fillStyle='#58a6ff'; pg.beginPath(); pg.arc(cx,cy,4,0,6.3); pg.fill();
+}
+
+function drawNav(){
+  const W=gn.clientWidth, H=gn.clientHeight;
+  if(gn.width!==W||gn.height!==H){gn.width=W;gn.height=H;}
+  gg.clearRect(0,0,W,H);
+  if(!PD||!PD.trail||PD.trail.length<1) return;
+  const tr=PD.trail, lat0=tr[0][0], lon0=tr[0][1];
+  const R=6378137, k=Math.PI/180*R, kc=Math.cos(lat0*Math.PI/180);
+  const M=tr.map(p=>[ (p[1]-lon0)*k*kc, (p[0]-lat0)*k ]);
+  if(GOAL){ M.push([(GOAL[1]-lon0)*k*kc, (GOAL[0]-lat0)*k]); }
+  let minx=1e9,maxx=-1e9,miny=1e9,maxy=-1e9;
+  M.forEach(p=>{minx=Math.min(minx,p[0]);maxx=Math.max(maxx,p[0]);
+                miny=Math.min(miny,p[1]);maxy=Math.max(maxy,p[1]);});
+  const pad=3, span=Math.max(4, maxx-minx, maxy-miny)+pad*2;
+  const s=Math.min(W,H)/span;
+  const cxm=(minx+maxx)/2, cym=(miny+maxy)/2;
+  const T=(x,y)=>[W/2+(x-cxm)*s, H/2-(y-cym)*s];
+  // 网格
+  gg.strokeStyle='#1e242c'; gg.lineWidth=1;
+  for(let g=-10;g<=10;g++){
+    const p=T(cxm+g*2,cym); gg.beginPath(); gg.moveTo(p[0],0); gg.lineTo(p[0],H); gg.stroke();
+    const q=T(cxm,cym+g*2); gg.beginPath(); gg.moveTo(0,q[1]); gg.lineTo(W,q[1]); gg.stroke();
+  }
+  // 轨迹
+  gg.strokeStyle='#3fb950'; gg.lineWidth=2; gg.beginPath();
+  tr.forEach((p,i)=>{ const m=T((p[1]-lon0)*k*kc,(p[0]-lat0)*k);
+    i?gg.lineTo(m[0],m[1]):gg.moveTo(m[0],m[1]); });
+  gg.stroke();
+  // 目标
+  if(GOAL){ const m=T((GOAL[1]-lon0)*k*kc,(GOAL[0]-lat0)*k);
+    gg.fillStyle='#f0b132'; gg.beginPath(); gg.arc(m[0],m[1],6,0,6.3); gg.fill();
+    gg.strokeStyle='#f0b132'; gg.beginPath(); gg.arc(m[0],m[1],11,0,6.3); gg.stroke(); }
+  // 机器人
+  const cur=tr[tr.length-1];
+  const m=T((cur[1]-lon0)*k*kc,(cur[0]-lat0)*k);
+  gg.fillStyle='#58a6ff'; gg.beginPath(); gg.arc(m[0],m[1],6,0,6.3); gg.fill();
+  $('navinfo').textContent=
+    `当前 ${cur[0].toFixed(6)}, ${cur[1].toFixed(6)} · 轨迹 ${tr.length} 点`;
+}
+
+async function pullPanel(){
+  try{
+    const d=await (await fetch('/panel_data?t='+Date.now())).json();
+    PD=d;
+    $('pth').textContent=(d.theta!==undefined?(d.theta*180/Math.PI).toFixed(0):'--')+'° / '+
+      (d.vratio!==undefined?d.vratio.toFixed(2):'--')+' / '+
+      (d.dist!==undefined?d.dist.toFixed(1):'--')+' m';
+    const st=(d.state||'').match(/state=([A-Z_]+)/);
+    $('pst').textContent=st?st[1]:(d.state?'—':'--');
+    $('pst').className='big '+(st&&st[1]==='DRIVE'?'ok':'warn');
+    $('praw').textContent=(d.state||'--').slice(0,90);
+    const g=d.gnss||{};
+    $('gfix').textContent=g.fix>0?('✔ '+g.fix):'✘ 无解';
+    $('gfix').className='big '+(g.fix>0?'ok':'bad');
+    $('gsat').textContent=(g.sats??'--')+' 颗';
+    $('ghdop').textContent=g.hdop!==null&&g.hdop!==undefined?g.hdop.toFixed(1):'--';
+    $('gll').textContent=d.gps?(d.gps[0].toFixed(6)+', '+d.gps[1].toFixed(6)):'--';
+    drawPolar(); drawNav();
+  }catch(e){}
+}
+$('btngoto').onclick=async()=>{
+  const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
+  if(isNaN(lat)||isNaN(lon)){ $('gotomsg').textContent='请输入经纬度'; return; }
+  $('gotomsg').textContent='下发中…';
+  try{
+    const r=await (await fetch(`/goto?lat=${lat}&lon=${lon}`,{method:'POST'})).json();
+    if(r.ok){ GOAL=[lat,lon]; $('gotomsg').textContent='✔ 目标已下发 '+
+      JSON.stringify(r.target_m||''); drawNav(); }
+    else $('gotomsg').textContent='✘ '+(r.error||'失败');
+  }catch(e){ $('gotomsg').textContent='✘ '+e; }
+};
+
 initGL(); draw();
 tick(); setInterval(tick,1000);
+pullPanel(); setInterval(pullPanel,600);
 pullMap(); setInterval(pullMap,1500);
 pullNav(); setInterval(pullNav,400);
 pullCloud(); setInterval(pullCloud,2000);
@@ -879,6 +1087,13 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
         elif path == "/data":
             self._reply(200, json.dumps(snapshot(), ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
+        elif path == "/panel_data":
+            import json as _json
+            with LOCK:
+                d = _json.loads(_json.dumps(PANEL))
+            d["server_time"] = time.strftime("%H:%M:%S")
+            self._reply(200, _json.dumps(d, ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
         elif path == "/map_data":
             with LOCK:
@@ -919,6 +1134,17 @@ class Handler(BaseHTTPRequestHandler):
                 return
             r = forward_mission(action)
             self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
+            return
+        if path == "/goto":
+            q = parse_qs(urlparse(self.path).query)
+            try:
+                lat = float((q.get("lat") or ["0"])[0])
+                lon = float((q.get("lon") or ["0"])[0])
+            except ValueError:
+                self._reply(400, b'{"ok":false,"error":"bad lat/lon"}', "application/json")
+                return
+            self._reply(200, json.dumps(goto_gps(lat, lon), ensure_ascii=False).encode(),
                         "application/json")
             return
         if path == "/push":

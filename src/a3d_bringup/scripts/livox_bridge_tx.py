@@ -22,6 +22,7 @@ WiFi 吃力时用 --rate-div 2/3 抽帧（FAST-LIO 在 PC 侧仍能跑，只是�
 """
 
 import argparse
+import json
 import math
 import socket
 import struct
@@ -34,6 +35,7 @@ import rclpy
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from nav_msgs.msg import OccupancyGrid, Path
+from std_msgs.msg import Float32MultiArray, String
 from sensor_msgs.msg import Imu, PointCloud2
 from sensor_msgs_py import point_cloud2
 from tf2_ros import Buffer, TransformListener
@@ -48,6 +50,7 @@ KIND_IMU = 1
 KIND_POINTS = 2          # 已配准点云：直接是 float32 xyz 数组
 KIND_MAP = 3             # 2D 栅格地图（nav_msgs/OccupancyGrid 压缩版）
 KIND_NAV = 4             # 机器人位姿 + 规划路径
+KIND_PANEL = 5           # A3D 面板：24 相位势场 + 状态机 + GNSS
 HEADER = struct.Struct('<BI')
 
 
@@ -84,6 +87,20 @@ class BridgeTx(Node):
         self.create_subscription(OccupancyGrid, args.map_topic, self.on_map, 1)
         self.create_subscription(Path, args.plan_topic, self.on_plan, 1)
         self.create_timer(0.5, self.send_nav)
+
+        # A3D 面板（24 相位势场 / 状态机 / GNSS），2 Hz 打包成 JSON
+        self.panel = {"sectors": [], "a3d_status": "", "gnss_status": "",
+                      "gnss_fix": None}
+        self.create_subscription(Float32MultiArray, '/a3d/sectors',
+                                 self.on_sectors, 5)
+        self.create_subscription(String, '/a3d/status', self.on_a3d_status, 10)
+        self.create_subscription(String, '/gnss/status', self.on_gnss_status, 10)
+        try:
+            from sensor_msgs.msg import NavSatFix
+            self.create_subscription(NavSatFix, '/gnss/fix', self.on_gnss_fix, 10)
+        except ImportError:  # pragma: no cover
+            pass
+        self.create_timer(0.5, self.send_panel)
 
         self.create_timer(0.005, self.flush)      # 200 Hz 冲刷队列
         self.create_timer(5.0, self.report)
@@ -147,6 +164,26 @@ class BridgeTx(Node):
         payload = struct.pack('<fff', float(t.x), float(t.y), float(yaw))
         payload += struct.pack('<I', n) + self.path.tobytes()
         self.push(KIND_NAV, payload)
+
+    def on_sectors(self, msg: Float32MultiArray) -> None:
+        self.panel["sectors"] = [round(float(x), 3) for x in msg.data]
+
+    def on_a3d_status(self, msg: String) -> None:
+        self.panel["a3d_status"] = msg.data[:200]
+
+    def on_gnss_status(self, msg: String) -> None:
+        self.panel["gnss_status"] = msg.data[:200]
+
+    def on_gnss_fix(self, msg) -> None:
+        if msg.status.status < 0 or (msg.latitude == 0.0 and msg.longitude == 0.0):
+            return
+        self.panel["gnss_fix"] = [round(msg.latitude, 7), round(msg.longitude, 7)]
+
+    def send_panel(self) -> None:
+        if self.sock is None:
+            return
+        payload = json.dumps(self.panel, ensure_ascii=False).encode()
+        self.push(KIND_PANEL, payload)
 
     def on_lidar(self, data: bytes) -> None:
         self.lidar_seen += 1
