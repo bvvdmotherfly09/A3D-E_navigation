@@ -274,7 +274,7 @@ class LowerBridge(Node):
             return
         chunk = min(self.spin_remaining, self.startup_spin_chunk_deg)
         self.spin_remaining -= chunk
-        self._send(f'L,{chunk:.1f}')
+        self._send(f'L,{max(1, int(round(chunk)))}')
         self.get_logger().info(
             f'spin: L,{chunk:.1f} (remaining {self.spin_remaining:.1f} deg)')
 
@@ -382,7 +382,8 @@ class LowerBridge(Node):
                          -math.radians(self.turn_max_deg),
                          math.radians(self.turn_max_deg))
             letter = 'L' if step > 0.0 else 'R'
-            line = f'{letter},{abs(math.degrees(step)):.2f}'
+            # STM32 固件只接受整数角度（float 会回 ERR）
+            line = f'{letter},{max(1, int(round(abs(math.degrees(step)))))}'
             self.pending_turn -= step
             self._send(line)
         elif (abs(self.pending_turn) < math.radians(self.turn_hold_deg)

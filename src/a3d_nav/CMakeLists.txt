@@ -29,6 +29,8 @@ install(PROGRAMS
   scripts/plot_a3d_debug
   scripts/lower_bridge
   scripts/lower_emulator
+  scripts/a3d_odom
+  scripts/gnss_fix
   DESTINATION lib/${PROJECT_NAME}
 )
 
