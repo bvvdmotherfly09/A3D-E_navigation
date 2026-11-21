@@ -432,6 +432,191 @@ def _ros_env():
 
 ESTOP_FILE = "/home/cat/work_space_A3DE/.estop"
 
+# --------------------------------------------------------------------------- #
+# ROSBAG 录制
+# --------------------------------------------------------------------------- #
+BAG_ROOT = "/home/cat/work_space_A3DE/bags"
+
+# 想录的话题：点云 / IMU / 里程计 / TF / GNSS / A3D 势场与决策 / SS-Map。
+# 启动时按"当前真存在的话题"过滤，不存在的跳过（比如没起 FAST-LIO 就没有
+# /cloud_registered），免得 rosbag 因为话题不存在报错。
+BAG_TOPICS = [
+    "/livox/lidar",            # 点云（PointCloud2）
+    "/livox/imu",              # IMU
+    "/cloud_registered",       # FAST-LIO 已配准点云（起了才有）
+    "/odom",                   # 里程计
+    "/tf", "/tf_static",       # 坐标变换
+    "/gnss/fix",               # GNSS 定位解
+    "/gnss/status",            # GNSS 搜星/状态串
+    "/a3d/status",             # A3D 决策：state/theta/v_ratio/h/flatness/candidates/goal/位姿
+    "/a3d/sectors",            # 24 扇区势场（导航势场的原始数值）
+    "/a3d/theta", "/a3d/v_ratio",
+    "/a3d/markers",            # 势场/候选方向可视化
+    "/a3d/ssmap",              # SS-Map（局部 2.5D 高程面）
+    "/a3d/motion_setpoint",    # 发给底盘的速度
+    "/cmd_vel",
+]
+
+BAG = {"proc": None, "dir": "", "started": 0.0, "topics": [], "skipped": [],
+       "log": "", "meta": {}, "error": ""}
+BAG_LOCK = threading.Lock()
+
+
+def _ros_topic_list() -> set:
+    """当前真实存在的话题名（用 ros2 topic list，失败就返回空集）。"""
+    import subprocess
+    try:
+        out = subprocess.run(["ros2", "topic", "list"], env=_ros_env(),
+                             capture_output=True, text=True, timeout=8)
+        return {ln.strip() for ln in out.stdout.splitlines() if ln.strip()}
+    except Exception:  # noqa: BLE001
+        return set()
+
+
+def bag_status() -> dict:
+    """给页面用：是否在录、目录、时长、大小、实际录了哪些话题。"""
+    with BAG_LOCK:
+        proc, d = BAG["proc"], BAG["dir"]
+        started = BAG["started"]
+        topics = list(BAG["topics"])
+        skipped = list(BAG["skipped"])
+        err = BAG["error"]
+        log = BAG["log"]
+    running = proc is not None and proc.poll() is None
+    size_mb = 0.0
+    if d and os.path.isdir(d):
+        total = 0
+        for root, _dirs, files in os.walk(d):
+            for f in files:
+                try:
+                    total += os.path.getsize(os.path.join(root, f))
+                except OSError:
+                    pass
+        size_mb = total / 1e6
+    return {"running": running,
+            "dir": d,
+            "duration_s": round(time.time() - started, 1) if started else 0.0,
+            "size_mb": round(size_mb, 1),
+            "topics": topics, "skipped": skipped,
+            "log": log, "error": err}
+
+
+def bag_start(tag: str = "") -> tuple[bool, str]:
+    """开始录 bag：过滤话题 → 建目录 → 起 ros2 bag record。"""
+    import signal  # noqa: F401 - 停止时用
+    import subprocess
+
+    with BAG_LOCK:
+        cur = BAG["proc"]
+        if cur is not None and cur.poll() is None:
+            return False, f"已经在录制：{BAG['dir']}"
+
+    # 磁盘余量：点云 10 Hz 约 4 MB/s ≈ 240 MB/分钟，至少留 2 GB
+    try:
+        st = os.statvfs(BAG_ROOT if os.path.isdir(BAG_ROOT) else "/home/cat")
+        free_gb = st.f_bavail * st.f_frsize / 1e9
+        if free_gb < 2.0:
+            return False, f"磁盘只剩 {free_gb:.1f} GB，不够录（建议先清 bags/）"
+    except OSError:
+        free_gb = float("nan")
+
+    avail = _ros_topic_list()
+    if not avail:
+        return False, "拿不到话题列表（ros2 topic list 失败）—— 板子终端 source 过 ROS 环境吗？"
+    use = [t for t in BAG_TOPICS if t in avail]
+    skipped = [t for t in BAG_TOPICS if t not in avail]
+    if not use:
+        return False, "一个要录的话题都不存在，先确认雷达/A3D 起来了"
+
+    os.makedirs(BAG_ROOT, exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    suffix = f"_{tag}" if tag else ""
+    bag_dir = os.path.join(BAG_ROOT, f"a3d_{stamp}{suffix}")
+    os.makedirs(bag_dir, exist_ok=True)
+    log_path = os.path.join(bag_dir, "record.log")
+
+    # -o <dir>/bag：rosbag2 会在该路径下生成 bag/ 子目录（.db3 + metadata.yaml），
+    # 这样同一个目录里还能并排放 meta.json 和日志，方便整包拷走分析。
+    cmd = ["ros2", "bag", "record", "-o", os.path.join(bag_dir, "bag")] + use
+    print(f"[BAG] 开始录制 → {bag_dir}\n      话题 {len(use)} 个: {' '.join(use)}"
+          + (f"\n      跳过（不存在）: {' '.join(skipped)}" if skipped else ""),
+          flush=True)
+    try:
+        log_fh = open(log_path, "w")
+        proc = subprocess.Popen(cmd, env=_ros_env(), stdout=log_fh,
+                                stderr=subprocess.STDOUT)
+    except Exception as exc:  # noqa: BLE001
+        return False, f"启动 ros2 bag record 失败: {exc}"
+
+    # 记一份元信息，方便以后对着 bag 做数据分析
+    meta = {"created": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "topics": use, "skipped": skipped,
+            "note": "message 自身 header.stamp 与 rosbag 记录时间都在 bag 里；"
+                    "gnss/status 与 a3d/status 是 JSON 字符串，按字符串解析",
+            "a3d_params": "见 a3d_node 启动参数 / tools/A3D_RUNBOOK.md",
+            "free_gb_at_start": round(free_gb, 1) if free_gb == free_gb else None}
+    try:
+        with open(os.path.join(bag_dir, "meta.json"), "w") as fh:
+            json.dump(meta, fh, ensure_ascii=False, indent=2)
+    except OSError:
+        pass
+
+    with BAG_LOCK:
+        BAG.update({"proc": proc, "dir": bag_dir, "started": time.time(),
+                    "topics": use, "skipped": skipped, "log": log_path,
+                    "meta": meta, "error": ""})
+    return True, (f"已开始录制 → {bag_dir}（{len(use)} 个话题"
+                  + (f"，跳过 {len(skipped)} 个不存在" if skipped else "") + "）")
+
+
+def bag_stop() -> tuple[bool, str]:
+    """停止录制：给 ros2 bag record 发 SIGINT，等它写元数据收尾。"""
+    import signal
+
+    with BAG_LOCK:
+        proc, d = BAG["proc"], BAG["dir"]
+    if proc is None or proc.poll() is not None:
+        with BAG_LOCK:
+            BAG["proc"] = None
+        return False, "当前没有在录制"
+
+    dur = time.time() - (BAG["started"] or time.time())
+    print(f"[BAG] 停止录制（已录 {dur:.0f}s）→ 发 SIGINT", flush=True)
+    try:
+        proc.send_signal(signal.SIGINT)
+    except Exception as exc:  # noqa: BLE001
+        print(f"[BAG] 发 SIGINT 失败: {exc}", flush=True)
+    # rosbag2 正常要几秒把 metadata.yaml / db3 收尾写完
+    for _ in range(80):
+        if proc.poll() is not None:
+            break
+        time.sleep(0.1)
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
+            proc.kill()
+
+    st = bag_status()
+    with BAG_LOCK:
+        BAG["proc"] = None
+        BAG["started"] = 0.0
+    if st["size_mb"] <= 0:
+        note = _tail(BAG["log"], 3)
+        print(f"[BAG] 停止后大小 0 MB，record.log 末尾: {note}", flush=True)
+        return False, f"已停止，但 bag 是空的（0 MB）——看 {BAG['log']}"
+    print(f"[BAG] 已停止：{d}  时长 {dur:.0f}s  大小 {st['size_mb']} MB", flush=True)
+    return True, (f"已停止录制：时长 {dur:.0f}s，大小 {st['size_mb']} MB → {d}")
+
+
+def _tail(path: str, n: int = 3) -> str:
+    try:
+        with open(path, "r", errors="replace") as fh:
+            return " | ".join(fh.read().strip().splitlines()[-n:])
+    except OSError:
+        return ""
+
 
 def mission_stop() -> str:
     """停止：**拉停机闩锁** + 给底盘发 S。
@@ -596,6 +781,7 @@ class Handler(BaseHTTPRequestHandler):
             with LOCK:
                 snap = dict(STATE)
             snap["mission"] = mission_status()   # 本机页面也能看到闩锁/目标
+            snap["bag"] = bag_status()           # 录制状态
             body = json.dumps(snap, ensure_ascii=False).encode()
             ctype = "application/json; charset=utf-8"
         else:
@@ -645,6 +831,21 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path.split("?")[0] == "/mission":
             _mission_handler(self, self.path)
+            return
+        if self.path.split("?")[0] == "/record":
+            from urllib.parse import parse_qs, urlparse
+            q = parse_qs(urlparse(self.path).query)
+            action = (q.get("action") or ["status"])[0]
+            if action == "start":
+                ok, msg = bag_start((q.get("tag") or [""])[0])
+            elif action == "stop":
+                ok, msg = bag_stop()
+            else:
+                ok, msg = True, "录制状态"
+            st = bag_status()
+            st.update({"ok": ok, "msg": msg})
+            self._reply(200, json.dumps(st, ensure_ascii=False).encode(),
+                        "application/json")
             return
         if self.path.split("?")[0] != "/estop":
             self._reply(404, b'{"error":"not found"}', "application/json")
@@ -734,7 +935,8 @@ def pusher(url: str) -> None:
         with LOCK:
             snap = dict(STATE)
         snap.update({"host": socket.gethostname(), "ip": my_ip,
-                     "web_port": WEB_PORT, "mission": mission_status()})
+                     "web_port": WEB_PORT, "mission": mission_status(),
+                     "bag": bag_status()})
         try:
             req = urllib.request.Request(
                 url, data=json.dumps(snap, ensure_ascii=False).encode(),
@@ -825,6 +1027,15 @@ def main() -> int:
     except KeyboardInterrupt:
         print("\n退出")
     finally:
+        # 正在录制时直接 Ctrl-C，也要让 rosbag2 把 metadata.yaml 写完，
+        # 否则 bag 会缺元数据、后面读不出来
+        try:
+            if BAG["proc"] is not None and BAG["proc"].poll() is None:
+                print("[BAG] 退出前先停止录制…", flush=True)
+                ok, msg = bag_stop()
+                print(f"[BAG] {msg}", flush=True)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[BAG] 停止录制失败: {exc}", flush=True)
         httpd.server_close()
     return 0
 

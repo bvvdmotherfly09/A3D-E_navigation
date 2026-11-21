@@ -24,7 +24,7 @@ from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.time import Time
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
-from sensor_msgs.msg import Imu, PointCloud2
+from sensor_msgs.msg import Imu, PointCloud2, PointField
 from std_msgs.msg import Bool, Float32, Float32MultiArray, String
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
@@ -75,6 +75,8 @@ class A3DNode(Node):
         self.use_odom_twist = bool(
             self.declare_parameter('use_odom_twist', True).value)
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
+        # A3D 内部坐标系（与 /goal_pose 的 frame_id 保持一致）
+        self.map_frame = str(self.declare_parameter('map_frame', 'map').value)
 
         # ---- task -----------------------------------------------------------
         # 默认目标 = 原点：本项目只做"目标点导航"，没收到 /goal_pose 之前
@@ -220,6 +222,16 @@ class A3DNode(Node):
         self.last_theta = 0.0
         self.last_vratio = 0.0
         self.last_dist = 0.0
+
+        # SS-Map（局部 2.5D 高程面）→ PointCloud2，供 rosbag 录制/离线分析。
+        # 默认 2 Hz、0 表示关闭；cells 多时这一帧也就几十 KB。
+        self.ssmap_hz = float(
+            self.declare_parameter('ssmap_publish_hz', 2.0).value)
+        self._last_ssmap_t = 0.0
+        self.ssmap_pub = None
+        if self.ssmap_hz > 0.0:
+            self.ssmap_pub = self.create_publisher(
+                PointCloud2, '/a3d/ssmap', 5)
 
         if self.log_csv:
             directory = os.path.dirname(os.path.abspath(self.log_csv))
@@ -572,6 +584,46 @@ class A3DNode(Node):
         self.status_pub.publish(String(data=json.dumps(payload)))
         self.theta_pub.publish(Float32(data=float(result.theta)))
         self.vratio_pub.publish(Float32(data=float(result.v_ratio)))
+        self._publish_ssmap()
+
+    def _publish_ssmap(self) -> None:
+        """把 SS-Map（局部 2.5D 高程面）发成 PointCloud2，供录制/离线分析。
+
+        local_map 里攒的是 (x, y, 平均高程) 的栅格；surface() 把有观测的格子
+        全部吐成 (N,3)。这里降频发（默认 2 Hz），单元多时一帧也就几十 KB。
+        """
+        if self.ssmap_pub is None or self.map is None:
+            return
+        now = time.time()
+        if now - self._last_ssmap_t < 1.0 / max(self.ssmap_hz, 1e-3):
+            return
+        self._last_ssmap_t = now
+        try:
+            pts = self.map.surface()
+        except Exception:  # noqa: BLE001 - 地图不该拖垮控制循环
+            return
+        if pts is None or getattr(pts, 'shape', (0,))[0] == 0:
+            return
+        arr = np.ascontiguousarray(pts, dtype=np.float32)
+        msg = PointCloud2()
+        msg.header.frame_id = self.map_frame
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.height = 1
+        msg.width = int(arr.shape[0])
+        msg.fields = [
+            PointField(name='x', offset=0, datatype=PointField.FLOAT32, count=1),
+            PointField(name='y', offset=4, datatype=PointField.FLOAT32, count=1),
+            PointField(name='z', offset=8, datatype=PointField.FLOAT32, count=1),
+        ]
+        msg.is_bigendian = False
+        msg.point_step = 12
+        msg.row_step = 12 * int(arr.shape[0])
+        msg.is_dense = True
+        msg.data = arr.tobytes()
+        try:
+            self.ssmap_pub.publish(msg)
+        except Exception:  # noqa: BLE001
+            pass
 
     def _publish_markers(self, result, x: float, y: float, yaw: float) -> None:
         arr = MarkerArray()

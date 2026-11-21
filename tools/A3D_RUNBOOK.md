@@ -80,12 +80,13 @@ PC 连上后 IP 一般是 `10.42.0.2` 或 `10.42.0.149`，用 `ipconfig` 确认�
 
 **页面从上到下**：
 1. 紧急停机按钮 + GNSS 状态 + 底盘状态
-2. **任务手动启停**（▶ 启动 / ■ 停止 + 任务状态；详见第四节）
-3. 3D 点云（拖拽旋转/滚轮缩放/保存 PCD）
-4. **A3D 24 相位势场**（极坐标：红=阻挡/黄=可通行/绿=畅通）+ theta/vR/dist
-5. **A3DE 状态机**（state 大字 + 原始串）
-6. **GNSS 搜星与连接**（定位解/卫星数/HDOP/经纬度）
-7. **GNSS 导航图**（轨迹折线 + 机器人 + 目标点；填经纬度 → 前往目标）
+2. **任务手动启停**（▶ 启动 / ■ 停止 + 状态 / 目标；详见第四节）
+3. **ROSBAG 录制**（● 录制 / ■ 停止录制 + 时长/话题数/大小；详见第四节·六）
+4. 3D 点云（拖拽旋转/滚轮缩放/保存 PCD）
+5. **A3D 24 相位势场**（极坐标：红=阻挡/黄=可通行/绿=畅通）+ theta/vR/dist
+6. **A3DE 状态机**（state 大字 + 原始串）
+7. **GNSS 搜星与连接**（定位解/卫星数/HDOP/经纬度）
+8. **GNSS 导航图**（轨迹折线 + 机器人 + 目标点；填经纬度 → 前往目标）
 
 > 原来的「Nav2 俯视图」已经没有了 —— Nav2 和 2D 建图整条链路都已删除，
 > 现在只有「目标点导航」，由 A3D 自己完成（没有自主探索）。
@@ -165,6 +166,46 @@ PC 连上后 IP 一般是 `10.42.0.2` 或 `10.42.0.149`，用 `ipconfig` 确认�
 - 目标下发：PC → `/goto` → `/goal_pose` → A3D
 - `src/a3d_nav` 就是 Host_Computer 分支那份 A3D 实现（代码默认值与该分支
   `config/a3d_params.yaml` 逐项一致），没有另写导航策略
+
+## 四·六、ROSBAG 录制（PC 页面「录制 / 停止录制」）
+
+页面「ROSBAG 录制」框里两个按钮：**● 录制** / **■ 停止录制**，
+点一下就在**板子**上起 `ros2 bag record`，录到 `~/work_space_A3DE/bags/<时间戳>/`。
+页面实时显示 `录制中 mm:ss`、话题数、大小；停止后提示时长与大小。
+
+录制内容（启动时自动按"当前真存在的话题"过滤，不存在的跳过并记进日志）：
+
+| 类别 | 话题 |
+|---|---|
+| 点云 / IMU | `/livox/lidar`、`/livox/imu`、`/cloud_registered`（FAST-LIO 起了才有） |
+| **SS-Map** | `/a3d/ssmap` ← 新增：A3D 局部 2.5D 高程面（PointCloud2，默认 2 Hz） |
+| **A3D 势场/决策** | `/a3d/status`（state/theta/v_ratio/h[24]/flatness/candidates/goal/位姿）、`/a3d/sectors`（24 扇区势场原始值）、`/a3d/theta`、`/a3d/v_ratio`、`/a3d/markers` |
+| 位姿/控制 | `/odom`、`/tf`、`/tf_static`、`/a3d/motion_setpoint`、`/cmd_vel` |
+| GNSS | `/gnss/fix`、`/gnss/status` |
+
+**时间戳**：rosbag2 对每条消息都存两套时间——消息自身 `header.stamp`
+和记录时刻（`ros2 bag info` 里的 Start/End 精确到纳秒），足够做离线对齐。
+
+目录结构（整包拷走即可分析）：
+```
+bags/a3d_20261121_180719/
+├── bag/                 ← bag_0.db3 + metadata.yaml（rosbag2 本体）
+├── meta.json            ← 录了什么话题、跳过了什么、创建时间、录制时磁盘余量
+└── record.log           ← ros2 bag record 自己的输出
+```
+读取：
+```bash
+ros2 bag info  bags/a3d_20261121_180719/bag         # 话题 + 帧数 + 时长
+ros2 bag play  bags/a3d_20261121_180719/bag
+```
+
+注意：
+- 体积估算：点云 10 Hz 约 **4 MB/s ≈ 240 MB/分钟**；磁盘剩余 < 2 GB 时拒绝开始。
+- 停止是发 SIGINT 让 rosbag2 正常收尾（写 metadata.yaml）。`web_ui.py`
+  退出前若还在录，会自动先停再退，避免留下没元数据的坏包。
+- `drive_mode: angle` 时 A3D 不发 `/cmd_vel`，所以该话题会是 0 帧，
+  实际速度看 `/a3d/motion_setpoint`。
+- SS-Map 发布频率可调：`a3d_node` 参数 `ssmap_publish_hz`（默认 2.0，0=关闭）。
 
 ## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）
 

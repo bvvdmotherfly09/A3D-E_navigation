@@ -590,6 +590,29 @@ def forward_mission(action: str) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+def forward_record(action: str) -> dict:
+    """把 录制/停止录制 转发给板子 POST /record。"""
+    snap = snapshot()
+    board = BOARD_FIXED or snap["board"]
+    web_port = ((snap["state"] or {}).get("web_port")) or BOARD_PORT
+    if not board:
+        return {"ok": False, "error": "还没收到板子状态，无法下发指令"}
+    url = f"http://{board}:{web_port}/record?action={action}"
+    try:
+        req = urllib.request.Request(url, data=b"{}",
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        # 开始录制要查话题+起进程，停止要等 rosbag2 写元数据，给足时间
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            r = json.loads(resp.read().decode() or "{}")
+        r["board"] = board
+        print(f"[RECORD] {action} -> {url} : {r.get('msg')}", flush=True)
+        return r
+    except (urllib.error.URLError, socket.timeout, ValueError) as exc:
+        print(f"[RECORD] {action} 失败: {exc}", flush=True)
+        return {"ok": False, "error": str(exc)}
+
+
 def save_pcd() -> dict:
     xyz = cloud_xyz()
     if xyz is None or xyz.shape[0] == 0:
@@ -648,6 +671,20 @@ button.go:disabled,button.halt:disabled{opacity:.4;cursor:not-allowed}
 #mmsg{margin-top:8px;font-size:12px;min-height:16px;color:#8b949e}
 #mmsg.ok{color:#3fb950}#mmsg.bad{color:#f85149}
 #mstate.run{color:#3fb950}#mstate.halt{color:#ffb27a}
+/* ---- ROSBAG 录制 ---- */
+button.rec{flex:1;background:#2a1220;color:#ff7b72;border:1px solid #a1303a;border-radius:6px;
+ padding:10px 14px;cursor:pointer;font-size:14px;font-weight:600}
+button.rec:hover{background:#3a1729}
+button.recstop{flex:1;background:#222831;color:#c9d1d9;border:1px solid #444d57;border-radius:6px;
+ padding:10px 14px;cursor:pointer;font-size:14px;font-weight:600}
+button.recstop:hover{background:#2d3540}
+button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
+.rec-dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#8b949e;margin-right:6px}
+.rec-dot.on{background:#f85149;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.25}}
+#rmsg{margin-top:8px;font-size:12px;min-height:16px;color:#8b949e;word-break:break-all}
+#rmsg.ok{color:#3fb950}#rmsg.bad{color:#f85149}
+#rpath{font-size:11px;color:#6e7681;word-break:break-all}
 .warn{background:#2a1a1a;border:1px solid #7f1d1d;color:#ffb4ab;padding:8px 12px;border-radius:8px;
  margin:10px 0;font-size:12px;display:none}
 </style></head><body><div class="wrap">
@@ -669,6 +706,15 @@ button.go:disabled,button.halt:disabled{opacity:.4;cursor:not-allowed}
   </div>
   <div id="mmsg">启动 = 解除停机闩锁；停止 = 拉停机闩锁（车不再动）</div>
   <div class="r" style="margin-top:6px"><span>状态 / 目标</span><span id="mstate">--</span></div>
+ </div>
+ <div class="box"><h2>ROSBAG 录制</h2>
+  <div class="mbtns">
+   <button class="rec" id="recstart">● 录 制</button>
+   <button class="recstop" id="recstop">■ 停止录制</button>
+  </div>
+  <div id="rmsg"><span class="rec-dot" id="rdot"></span><span id="rtext">未录制</span></div>
+  <div id="rpath"></div>
+  <div class="r" style="margin-top:6px"><span>话题 / 大小</span><span id="rstat">--</span></div>
  </div>
  <div class="box"><h2>A3D 24 相位势场</h2>
   <canvas id="pol" style="height:280px"></canvas>
@@ -753,6 +799,23 @@ async function tick(){
     $('board').textContent=d.board||'--';
     $('upd').textContent=d.age_s===null?'--':d.age_s+' s 前';
     $('cs').textContent=(c.state===undefined?'--':'state='+c.state)+' / '+n(c.yaw,1)+'°';
+    // ROSBAG 录制状态（板子随 /push 一起推上来）
+    const bg=p.bag||{};
+    const dot=$('rdot'), rt=$('rtext');
+    if(bg.running){
+      const d=Math.floor(bg.duration_s||0);
+      const mm=String(Math.floor(d/60)).padStart(2,'0'), ss=String(d%60).padStart(2,'0');
+      dot.className='rec-dot on';
+      rt.textContent='录制中 '+mm+':'+ss;
+      $('recstart').disabled=true; $('recstop').disabled=false;
+    }else{
+      dot.className='rec-dot';
+      rt.textContent='未录制';
+      $('recstart').disabled=false; $('recstop').disabled=true;
+    }
+    $('rstat').textContent=(bg.topics&&bg.topics.length?bg.topics.length+' 个话题':'--')
+      +' / '+(bg.size_mb!==undefined?bg.size_mb.toFixed(1)+' MB':'--');
+    if(bg.dir&&!$('rpath').textContent){$('rpath').textContent='📁 '+bg.dir;}
     const ms=p.mission||{}, st=$('mstate');
     const g=ms.goal;
     const gt=(g&&g.length===2)?('目标 ('+g[0].toFixed(1)+', '+g[1].toFixed(1)+') m'):'未设目标';
@@ -812,6 +875,22 @@ async function mission(action){
 }
 $('mstart').onclick=()=>mission('start');
 $('mstop').onclick=()=>mission('stop');
+// ---- ROSBAG 录制 ----
+async function record(action){
+  const m=$('rmsg'), a=$('recstart'), b=$('recstop');
+  a.disabled=true; b.disabled=true;
+  m.className=''; m.textContent=(action==='start'?'正在启动录制…':'正在停止并写入元数据…');
+  try{
+    const r=await (await fetch('/record?action='+action,{method:'POST'})).json();
+    if(r.ok){m.className='ok';m.textContent='✔ '+(r.msg||'ok');}
+    else{m.className='bad';m.textContent='✘ '+(r.error||r.msg||'失败');}
+    if(r.dir){$('rpath').textContent='📁 '+r.dir;}
+  }catch(e){m.className='bad';m.textContent='✘ '+e;}
+  a.disabled=false; b.disabled=false;
+  tick();
+}
+$('recstart').onclick=()=>record('start');
+$('recstop').onclick=()=>record('stop');
 $('btngoto').onclick=async()=>{
   const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
   if(isNaN(lat)||isNaN(lon)){$('gotomsg').textContent='请输入经纬度';return;}
@@ -904,6 +983,16 @@ class Handler(BaseHTTPRequestHandler):
                             "application/json")
                 return
             r = forward_mission(action)
+            self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
+            return
+        if path == "/record":
+            action = (parse_qs(urlparse(self.path).query).get("action") or [""])[0]
+            if action not in ("start", "stop", "status"):
+                self._reply(400, b'{"ok":false,"error":"unknown action"}',
+                            "application/json")
+                return
+            r = forward_record(action)
             self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
                         "application/json")
             return
