@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One ablation run: minimal-change launch of the existing nodes.
 #
-#   ./runs/run_one.sh <map> <arm> <wall_s> [tag] [seed] [spawn_z]
+#   ./runs/run_one.sh <map> <arm> <wall_s> [tag] [seed] [spawn_z] [goal_x] [goal_y]
 #     map : valley | concave | slalom | trap
 #     arm : a3d (baseline, a3d_demo.launch.py) | a3de (a3d_e_demo.launch.py)
 #     tag : output-dir suffix ("" -> runs/<map>/<arm>, else runs/<map>/<arm>_<tag>)
@@ -19,6 +19,8 @@ WALL=${3:-600}
 TAG=${4:-}
 SEED=${5:-7}
 SPAWN_OVERRIDE=${6:-}
+GOAL_X_OVERRIDE=${7:-}
+GOAL_Y_OVERRIDE=${8:-}
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 if [[ -n "${TAG}" ]]; then
@@ -36,9 +38,13 @@ case "${MAP}" in
   concave) WORLD=a3d_concave.sdf  GOAL=26 ;;
   slalom)  WORLD=a3d_slalom.sdf   GOAL=28 ;;
   trap)    WORLD=a3d_trap.sdf     GOAL=22 ;;
-  *) echo "unknown map ${MAP}" >&2; exit 2 ;;
+  obst_*)  WORLD="${MAP}.sdf"     GOAL=12 ;;
+  *)       WORLD="${MAP}.sdf"     GOAL=12 ;;
 esac
 SPAWN=auto
+GOAL_Y=0
+[[ -n "${GOAL_X_OVERRIDE}" ]] && GOAL="${GOAL_X_OVERRIDE}"
+[[ -n "${GOAL_Y_OVERRIDE}" ]] && GOAL_Y="${GOAL_Y_OVERRIDE}"
 [[ -n "${SPAWN_OVERRIDE}" ]] && SPAWN="${SPAWN_OVERRIDE}"
 
 case "${ARM}" in
@@ -47,7 +53,12 @@ case "${ARM}" in
   *) echo "unknown arm ${ARM}" >&2; exit 2 ;;
 esac
 
-export HOME="${ROOT}/.run_home"
+# Two ablation workers run in parallel: isolate them with INSTANCE
+# (0/1 -> different HOME, ROS_DOMAIN_ID and Gazebo partition).
+INSTANCE="${INSTANCE:-0}"
+export HOME="${ROOT}/.run_home_${INSTANCE}"
+export ROS_DOMAIN_ID="${ROS_DOMAIN_ID:-$((10 + INSTANCE))}"
+export GZ_PARTITION="${GZ_PARTITION:-a3de_${INSTANCE}}"
 export ROS_LOG_DIR="${OUT}/ros_log"
 export MPLCONFIGDIR="${HOME}/.mplconfig"
 mkdir -p "${ROS_LOG_DIR}"
@@ -61,11 +72,13 @@ source "${ROOT}/install/setup.bash"
 set -u
 export RCUTILS_LOGGING_BUFFERED_STREAM=0
 
+# a stale instance of *this* world (not other workers' worlds)
+pkill -f "gz sim.*${WORLD}" >/dev/null 2>&1
 rm -rf "${OUT:?}/run.csv" "${OUT:?}/escape.csv" "${OUT:?}/debug" "${OUT:?}/figs" "${OUT:?}/ros_log"
 mkdir -p "${ROS_LOG_DIR}"
 
 ARGS=(
-  "world:=${WORLD}" "goal_x:=${GOAL}" "goal_y:=0" "spawn_z:=${SPAWN}" "v_max:=0.28"
+  "world:=${WORLD}" "goal_x:=${GOAL}" "goal_y:=${GOAL_Y}" "spawn_z:=${SPAWN}" "v_max:=0.28"
   "headless:=true" "rviz:=false"
   "drive_mode:=angle" "control_mode:=direct"
   "startup_spin:=false" "startup_spin_deg:=0.0"
@@ -130,10 +143,10 @@ wait "${LPID}" 2>/dev/null
 RC=$?
 
 END=$(date +%s)
-pkill -f "gz-sim-main" >/dev/null 2>&1
-pkill -f "parameter_bridge" >/dev/null 2>&1
-sleep 4
-pkill -9 -f "gz-sim-main" >/dev/null 2>&1
+# Only this run's own processes: the process group was killed above, and a
+# blanket pkill would take the parallel worker's Gazebo down with it.
+pkill -f "gz sim.*${WORLD}" >/dev/null 2>&1
+sleep 3
 
 {
   echo "map=${MAP}"
@@ -142,6 +155,7 @@ pkill -9 -f "gz-sim-main" >/dev/null 2>&1
   echo "seed=${SEED}"
   echo "world=${WORLD}"
   echo "goal_x=${GOAL}"
+  echo "goal_y=${GOAL_Y}"
   echo "spawn_z=${SPAWN}"
   echo "wall_timeout_s=${WALL}"
   echo "stop_reason=${STOP_REASON}"

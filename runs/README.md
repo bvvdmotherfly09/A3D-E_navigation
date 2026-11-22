@@ -85,6 +85,41 @@ python3 runs/make_report.py
 纯原地转在极低速仍有约 0.8 的蠕滑损失（静摩擦），带前进时恢复到 1.02。
 
 
+## V1.6 户外避障场景集（2026-11-22）
+
+6 张新地图（`runs/gen_obstacle_worlds.py` 生成，`src/ugv_gazebo/worlds/obst_*.sdf`）：
+平坦地面 + 静态岩石/墙体，模拟常见户外避障；每图 2 个点对点任务（起点固定 (0,0)），
+两臂各跑 4 次重复 → **96 组**，用两个 worker 并行（`runs/ablation_v16.sh`，
+`INSTANCE=0/1` 隔离 HOME / ROS_DOMAIN_ID / GZ_PARTITION）。
+
+| 场景 | 内容 | A3D | A3D-E |
+| --- | --- | --- | --- |
+| boulder | 直线上 1.4 m 巨石，两个任务（正后方 / 右后方） | 7/8 | **8/8** |
+| gate | 长墙 + 偏置 1.6 m 门洞（直线被墙挡） | **5/8** | 4/8 |
+| field | 7 块散布岩石 | 8/8 | 8/8 |
+| corridor | 门洞 + 转角长墙 | 8/8 | 8/8 |
+| slalom3 | 三块交错挡板（S 弯） | 8/8 | 8/8 |
+| pocket | U 形石阵（朝机器人的死路，局部极小） | 4/8 | **8/8** |
+| **合计** | 48 组/臂 | **40/48（83%）** | **44/48（92%）** |
+
+首次到达时间（成功样本）：开阔场景两臂几乎相同（field 75/76 s、corridor 84/83 s、
+slalom3 85/85 s）；**pocket 上 A3D-E 用 174 s 换 8/8，A3D 84 s 只到 4/8**。
+
+读法：
+- 开阔场景 A3D-E 不添乱（与基线同速同成功率），符合"逃逸层只在需要时介入"的设计；
+- **死路（pocket）是分层逃逸的主要收益**：4/8 → 8/8；
+- **偏置窄门（gate）是它的短板**：两个任务里任务 A 的 4 次全部没进去（wall-follow 绕墙），
+  A3D 靠得更近（1/4 到达，最近 4.6 m）；A3D-E 的逃逸会把车带离门口。
+
+口径说明：
+- 96 组里有 7 个 A3D-E 单元被 450 s 墙钟截断（两 worker 并行时 RTF≈0.5，450 s 墙钟
+  ≈330 s 仿真）。其中 **pocket t1r3/t1r4、slalom3 t2r3 用 900 s 单 worker 复跑后全部到达**，
+  数据已覆盖；剩下 **gate t1 的 4 个**保持截断状态——它们在截断前一直处在 NAVIGATE
+  wall-follow（从未触发 ESCAPE），加时间不会改变结论，按失败计入。
+- 数据与逐帧快照：`runs/obst_*/a3d|a3de_t<n>r<m>/`；汇总表 `runs/v16_summary.md`；
+  论文图 `runs/paper/fig7_worlds.png`（六张场景）、`fig8_obst_paths.png`（全部轨迹）、
+  `fig9_obst_summary.png`（成功率/时间/误差）、`fig10_obst_tasks.png`。
+
 ## V1.5 消融结果（2026-11-17 深夜，修好转向增益后的第一轮）
 
 16 组：4 地图 ×（A3D 基线 1 + A3D-E 3 种子），口径见上。论文图在 `runs/paper/`。

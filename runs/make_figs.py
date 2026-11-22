@@ -14,6 +14,7 @@ Writes <run>/figs/:
 """
 import csv
 import glob
+import json
 import math
 import os
 import pickle
@@ -33,6 +34,9 @@ WORLD_PNG = {
     "slalom": "heightmap_slalom.png",
     "trap": "heightmap_trap.png",
 }
+OBSTACLE_JSON = os.path.join(HERE, "obstacle_tasks.json")
+OBST_RECT = "#6d4c41"
+
 TERRAIN = LinearSegmentedColormap.from_list(
     "terrain", ["#20232a", "#2c4a52", "#4f7a4a", "#a8a870", "#d9c9a3", "#f2ece0"])
 STATE_COLORS = {
@@ -217,6 +221,30 @@ def terrain(run_dir):
     return a
 
 
+def obstacles_of(world):
+    """Static obstacles of a generated obstacle world (runs/obstacle_tasks.json)."""
+    try:
+        with open(OBSTACLE_JSON) as fh:
+            spec = json.load(fh).get("note", {}).get(world, {})
+    except (OSError, ValueError):
+        return []
+    return spec.get("items", [])
+
+
+def draw_obstacles(ax, items):
+    from matplotlib.patches import Circle, Rectangle
+    for it in items:
+        if not it:
+            continue
+        if it[0] == "box":
+            _, x, y, z, sx, sy, sz, yaw = it
+            ax.add_patch(Rectangle((x - sx / 2, y - sy / 2), sx, sy,
+                                   color=OBST_RECT, alpha=0.9, zorder=2))
+        elif it[0] == "cylinder":
+            _, x, y, z, r, h = it
+            ax.add_patch(Circle((x, y), r, color=OBST_RECT, alpha=0.9, zorder=2))
+
+
 def fig_traj(run_dir, rows, out):
     if not rows:
         return
@@ -237,11 +265,15 @@ def fig_traj(run_dir, rows, out):
                    levels=np.linspace(float(np.nanmin(hm)) + 0.2,
                                       float(np.nanmax(hm)) - 0.2, 7),
                    colors="k", linewidths=0.25, alpha=0.30)
+    world = run_dir.rstrip("/").split(os.sep)[-2]
+    items = obstacles_of(world)
+    if items:
+        draw_obstacles(ax, items)
     x0, x1 = min(x.min(), 0), max(x.max(), 0)
     y0, y1 = min(y.min(), 0), max(y.max(), 0)
     ax.set_xlim(x0 - 3, x1 + 3)
     ymid = 0.5 * (y0 + y1)
-    half = max(8.0, 0.5 * (y1 - y0) + 4.0)
+    half = max(6.0, 0.5 * (y1 - y0) + 3.0)
     ax.set_ylim(ymid - half, ymid + half)
 
     sc = ax.scatter(x, y, c=t - t[0], s=5, cmap="plasma", zorder=3)
