@@ -4,24 +4,30 @@
 > **审计基线**：`1aba616`（2026-11-21，`feat(record): PC 页面「录制 / 停止录制」`）
 > **算法对照主线**：`Host_Computer` `2c4246a`（2026-11-22，V1.5/V1.6）
 > **编写日期**：2026-11-28
+> **修订**：2026-11-28 v2 —— **P0-7 实车定位拉扯（现场已遇到）升级为最高优先**；
+> 新增 **P0-8 PC 端手动清空 local-map**。
 > **本轮约束**：只做**上位机算法与仿真**改进；**本轮不修改实车部署代码**。
 > 本文档只登记 `integration-final` 后续必须处理的修改项、合并顺序与验收标准，
 > 不代表这些修改已经完成。
 
 ---
 
-## 0. 先看这 6 条
+## 0. 先看这 8 条
 
 | # | 问题 | 影响 | 优先级 |
 |---|---|---|---|
-| 1 | **A3D-E 完全未合入**：没有 `a3d_e_core.py` / `a3d_e_node.py` / `scan.py` / `a3d_e_params.yaml` | 实车没有 D1–D4 脱困、侧面点链、分级逃逸；pocket 类死路只能靠 A3D 自己 | P0 |
+| 1 | **A3D-E 完全未合入**：没有 `a3d_e_core.py` / `a3d_e_node.py` / `scan.py` / `a3d_e_params.yaml`；且 `a3d_params.yaml` 仍是 `a3d_node:` 精确键 | 实车没有 D1–D4 脱困、侧面点链、分级逃逸；即使加入 A3D-E，A3D 参数也不会继承（会退回 10/5/5、0.93） | P0 |
 | 2 | **angle 模式下 `/odom` 的平移速度恒为 0**：`a3d_odom` 只从 `/cmd_vel` 和 `/a3d/odom_cmd` 取平移，但 angle 模式不发 `/cmd_vel`，`lower_bridge` 也不发 `/a3d/odom_cmd` | A3D 在 `use_odom_twist=true` 下积分不到位移，规划位姿可能长期停在原点（需现场用 `/odom` 复核） | P0（安全） |
 | 3 | **默认目标仍是 22 m**：`a3d_params.yaml` 的 `goal_x: 22.0`，且节点没有“收到 `/goal_pose` 才允许起步”的门控 | 没下发目标时，车可能自己往 22 m 外开 | P0（安全） |
 | 4 | **稳定域/门控还是旧参数**：对称 `r_pitch_deg=20`、`r_roll_deg=20`、`flatness 0.93` | 与实车稳定域（仰 20°/俯 12°/滚转 ±10°）和主线 0.92 不一致；陡下坡/侧倾会被误判可通行 | P0 |
 | 5 | **启动自转可能做两遍**：`startup_spin: true` 让 `lower_bridge` 先 `L,90×N`，而主线节点级 `SCAN` 也会转 360° | 移植 `scan.py` 时若不同时关掉 bridge 自转，会转两圈、浪费 30 s 并让定位漂移 | P0（合并时） |
-| 6 | **`a3d_params.yaml` 用精确键 `a3d_node:`** | 当前只跑 `a3d_node` 可用；一旦加入 `a3d_e_node`，该文件对 A3D-E **完全不生效**，A3D-E 会退回代码默认 10°/5°/5°、0.93 | P0（合并时） |
+| 6 | **看门狗与 A3D-E 失效语义不完整**：`integration-final` 没有 A3D 基线 `failure_watchdog` | 卡住时没有 `FAILED`，A3D-E 也没有正确的 `ABORT` 边界 | P0（合并时） |
+| 7 | **实车定位是“GNSS 15% 硬拉回 + IMU 陀螺 + 履带推算”，不是 EKF；GNSS 多径/丢星时与履带推算互相拉扯（现场已遇到）** | 位姿台阶/回拉、`theta_R` 抖、画龙、树下/墙边反复修正；丢星后 x/y 几乎不动，恢复后一次性跳回 | **P0（已复现）** |
+| 8 | **PC 端没有手动清空 local-map 的入口**：搬运机器人后旧点云残留，没有 ROS 接口可清 | 幽灵障碍、ICP 拉偏、A3D 误触发 D4/ESCAPE、`/a3d/ssmap` 与 ROSBAG 被污染 | **P0（现场流程）** |
 
-> 第 2、3 条建议在下次上车前先用 5 分钟做一次台架/架空复核；第 1、4、5、6 条是算法合并的阻塞项。
+> **P0-7 已在实车现场遇到，是本轮最优先。** P0-8 是搬运机器人流程的必备功能。
+> P0-2/P0-3 建议下次上车前先用 5 分钟台架/架空复核；P0-1/P0-4/P0-5/P0-6 是算法合并的阻塞项。
+> 编号只为引用，不表示处理顺序。
 
 ---
 
@@ -44,6 +50,7 @@
 | 距离窗口 SSLAM（10 m） | ❌ 只有 40 s 时间窗 | ✅ |
 | 导航失效看门狗（A3D 基线） | ❌ 未实现 | ✅ |
 | `a3d_odom` / `gnss_fix` | ✅ | ❌（在 `a3de_deploy`） |
+| 定位融合 | **GNSS 15% 硬拉回 + IMU 陀螺 + 履带，非 EKF**（现场已出现拉扯，见 P0-7） | `a3de_deploy` 指令级 `a3d_odom`，同样朴素 |
 | `/a3d/ssmap`、`sector_publish_hz`、`map_frame` | ✅ | ❌ |
 | PC 网页 / ROSBAG 录制 / `run_a3d.sh` | ✅ | ❌ |
 | V1.6 96 组实验数据 | ❌ | ✅ |
@@ -212,6 +219,148 @@ scan_before_escape: true
 - `a3d_e_params.yaml` 设 `failure_watchdog: false`；
 - `/a3d_e/status` 里区分 `FAILED`（基线）与 `ABORT`（逃逸超限）。
 
+### P0-7 实车定位：GNSS 多径/丢星与履带推算互相拉扯（现场已遇到）
+
+> **这是现场已经发生的问题，不是理论风险。** 在 GNSS 遮挡、多径或丢星时，
+> `/odom` 的位置会在“GNSS 硬拉回”和“IMU/履带推算”之间来回，A3D 的
+> `dist` / `goal_bearing` 抖动，表现为画龙、反复修正、在树下/墙边/门口来回摆；
+> 丢星后 x/y 几乎不动，恢复后一次性跳回。根本原因不是某一个参数，而是
+> **`a3d_odom` 本身是一个朴素互补器，不是 EKF**。
+
+#### 现场记录（建议每次复现都填，便于回归）
+
+| 日期 | 地点/天气 | fix / sats / HDOP | 现象（画龙/跳变/丢星） | rosbag | 处理 |
+|---|---|---|---|---|---|
+|  |  |  |  |  |  |
+
+#### 代码根因（`src/a3d_nav/a3d_nav/a3d_odom.py`）
+
+1. **GNSS 位置是硬拉回**：每个 fix 执行 `self.x += (de - self.x) * 0.15`、
+   `self.y += (dn - self.y) * 0.15`。没有新息门控、没有跳变拒绝、没有协方差、
+   没有延迟补偿；多径造成 3–5 m 跳变时，几帧内就把位姿拽走。
+2. **GNSS 质量没有进入融合**：`on_gnss` 只判断 `status >= STATUS_FIX`；
+   `/gnss/status` 里的 `sats`、`hdop`、`fix` 没有参与权重或拒绝逻辑。
+3. **航向只有陀螺积分**：启动静止 1 s 求零偏，之后
+   `yaw += (gz - bias_z) * dt`；QMI8658 / Mid-360 内置 IMU **无磁力计**，
+   没有 GNSS course、双天线或 LIO 航向；长时间必然漂移。
+4. **“履带推算”可能没有真正接入**：见 P0-2。angle 模式下
+   `/cmd_vel` 没有发布者，`lower_bridge` 也不发 `/a3d/odom_cmd`，
+   `on_cmd` / `on_wheel` 都可能收不到；平移只剩 GNSS 拉回 + 很弱的
+   `v += ax*dt*0.05`。
+5. **不是 EKF**：没有状态协方差、过程/观测噪声、卡方门控、ZUPT、
+   倾斜补偿，也没有独立的 `map->odom` 校正；`/odom` 的
+   `pose.covariance` 还被写成 0.05（过度乐观）。
+6. **`use_odom_twist=true` 的语义冲突**：A3D 用 `/odom.twist` 积分
+   `odom_xy`，而 `a3d_odom` 的 `twist.linear.x` 在 angle 模式下可能恒 0；
+   GNSS 跳变只改 `pose`，不改 `twist`，两者会长期不一致。
+
+#### 典型表现（现场判断用）
+
+- 直线行驶时 `/odom` 的 x/y 出现“台阶”，A3D 的 `theta` 随之突变；
+- 树荫/楼角/金属墙附近，车在同一个地方反复左右修正（GNSS 多径）；
+- 丢星后 `dist` 不变或变慢，恢复瞬间 `dist` 跳变，转向猛打；
+- 搬运后（P0-8）旧点云与新 GNSS 位置不一致，A3D 看到幽灵墙。
+
+#### 修改方案
+
+**A. 立即（不改架构，1–2 天可完成）**
+
+- GNSS 门控：`fix >= 0`、`sats >= 8`、`hdop <= 1.5`；单帧位置跳变
+  `> max_gnss_jump`（建议 2.0 m）拒绝；连续拒绝 5 帧 →
+  `gnss_degraded=true`，**停止拉回**，只靠履带/IMU 短时推算。
+- 拉回改成“按质量/年龄的互补滤波”，不要固定 0.15；GNSS 丢失时权重 → 0。
+- 修 P0-2：让 `/a3d/motion_setpoint` 或真实履带位移进入 `a3d_odom`。
+- `/odom` 协方差按质量填写；`/gnss/status` 增加 `used/rejected/jump` 计数。
+- 录 `/odom /gnss/fix /gnss/status /livox/imu /a3d/status /tf` 的 bag，
+  作为每次定位问题的证据。
+
+**B. 中期（推荐，替换启发式）**
+
+- 接 `robot_localization` EKF（2D）：
+  - 输入：履带 twist（`/a3d/motion_setpoint` 经尺度标定，或
+    `/a3d/odom_cmd`）、`/livox/imu`、`/gnss/fix`；
+  - 输出：`/odom_filtered` + `map->odom`；
+  - `two_d_mode: true`；GNSS 只给 x/y，IMU 给 yaw/yaw_rate，履带给 vx；
+  - 关键：**不要拿 EKF 的输出再喂回 EKF**，避免闭环。
+- 在 EKF 之前，可先做 1D 互补 + 门控作为过渡，保持接口不变。
+
+**C. 长期**
+
+- FAST-LIO / LIO 的 `cloud_registered` + GNSS 因子（factor graph），
+  或 `a3d_odom` 与 LIO 松耦合；这样航向和位置都有外部观测，不再纯积分。
+
+#### 验收
+
+- 静态 5 min：位置最大跳变 < 0.2 m，yaw 漂移 < 2°。
+- GNSS 断开 30 s、0.3 m/s：位置误差 < 1.0 m（有履带输入时）。
+- 注入 5 m / 2 s 多径：位姿偏差 < 0.5 m，`theta_R` 不出现 >45° 的反转。
+- 搬运 10 m 后按 P0-8 清图：无幽灵障碍，A3D 不误触发 D4/ESCAPE。
+
+### P0-8 PC 端手动清空 local-map（搬运防污染）
+
+#### 为什么必须加
+
+- 搬运 / 推行 / 上电挪车时轮子不转，`/odom` 不动；`local_map` 仍保留
+  **旧位置**的点云。等 GNSS 把 `a3d_odom` 拉到新位置后，新旧点云叠加：
+  - A3D 看到幽灵墙/幽灵台阶 → D4/ESCAPE 误触发；
+  - 高度 ICP 用旧图匹配新扫描 → 位姿被拉偏；
+  - `/a3d/ssmap` 与 ROSBAG 录进污染地图，后续离线分析失真。
+- 现有 `LocalMap.clear()` 只是 Python 方法（`local_map.py`），**没有 ROS 接口**；
+  PC 端现在只能重启节点，会丢 `/odom`、目标、录制状态。
+- 现场流程里“搬完车先清图”应该像“急停”一样是一键操作，而不是改代码/重启。
+
+#### 功能定义（最小可用）
+
+- PC 网页一个 **“清空地图”** 按钮（危险色 + 二次确认），放在“急停 / 录制”同一排，
+  不要藏进二级菜单；现场操作时应当一眼能看到。
+- 只在静止时允许：`|v| < 0.05 m/s` 且 `|w| < 0.05 rad/s` 持续 1 s；
+  否则返回 409 `moving`，不执行。
+- 清空范围：
+  - 板端 `local_map`：`cnt/sum_z/last_stamp/pose`（`LocalMap.clear()`）；
+  - A3D 的 `theta_filt`、`low_v_count`；
+  - A3D-E 的 `virtual_point/virtual_sector/escape_level/chain/fail_counts`
+    （`exit_all_escapes()` + 失败记忆清零）；
+  - PC 端显示缓存（点云数组/体素/`/a3d/ssmap` 显示）。
+- **不清**：`/odom`、GNSS 原点、`/goal_pose`、ROSBAG 文件、下位机状态。
+- 事件：发布 `/a3d/map_cleared`（`std_msgs/String` JSON：
+  `{"t":..., "cells_before":N, "source":"pc"}`），并写入 bag；
+  网页返回 `cells_before/cells_after`。
+- 搬运流程：
+  `停车 → 搬运 → 就位/上电 → 等 GNSS fix → PC 点“清空地图” → 原地 360 scan → 导航`。
+
+#### 实现要点
+
+- **板端 `a3d_node.py`**：`create_service(Empty, '/a3d/clear_map', ...)`；
+  `package.xml` / `CMakeLists.txt` 增加 `std_srvs` 依赖；
+  回调里先检查 `self.map` 是否启用、`getattr(self, 'scan', None)` 是否在扫描、
+  以及静止门控（用 `/odom.twist` 或最近 setpoint 的速度）；记录 `cells_before`；
+  `self.map.clear()` 后**必须恢复位姿**（`clear()` 会把 `map.pose` 清零）：
+  `self.pose = [odom_x, odom_y, 0, imu_yaw]`，`self.map.pose = self.pose`，
+  `self.map.last_odom = odom_xy`；再清 `theta_filt` / `low_v_count`；
+  A3D-E 存在时调 `exit_all_escapes()` 并清零 `fail_counts`。
+- **板端 `tools/web_ui.py`**：`do_POST` 增加 `/map/clear`；
+  复用 `lidar_watch` 的 ROS 节点建 `std_srvs/Empty` client（或仿照
+  `GOAL_PUB` 的常驻对象），2 s 超时；失败返回 503；成功返回 JSON。
+  `--no-lidar` 时 ROS 节点未起，清图接口应明确返回“ROS 不可用”，不要静默成功。
+- **PC `pc/a3d_pc_win.py`**：仿照 `/record`、`/estop` 的 `forward_*`，
+  增加 `forward_clear_map()` → `POST /map/clear`；按钮加 `confirm()`；
+  成功后清空 `CLOUD`/体素缓存并提示“已清空 N cells”。
+- **文档**：`tools/A3D_RUNBOOK.md` 增加“搬运/清图”步骤；
+  `tools/web_ui.py` 的 bag 话题表加 `/a3d/map_cleared`。
+- **可选**：自动检测搬运（GNSS 跳变 >5 m 且轮式位移 <0.5 m）→ 网页弹
+  “疑似搬运，是否清空？”，**只提示，不自动清**，避免误清。
+
+#### 验收
+
+- 搬运 10 m 后点击：`cells_before > 0`，`cells_after = 0`；2 帧内新点云重新填充；
+  RViz/PC 无幽灵障碍。
+- 行驶中点击：返回 409，地图不变，车不停（或按需先停车）。
+- 录制中点击：bag 继续，`/a3d/map_cleared` 在 bag 内。
+- 清图后 `/odom` 连续、无跳变；`/goal_pose` 不变；A3D 不误触发 D4。
+
+> **范围说明**：P0-7 / P0-8 属于实车定位与 PC 端功能，本轮不改代码；
+> 这里只登记改法、接口和验收，作为后续 integration 工作的输入。
+
 ---
 
 ## 3. P1：实车稳定性与场景短板
@@ -239,20 +388,14 @@ V1.6 结果：
 
 实车速度慢，10 m 窗口比 40 s 更稳；但要注意长时间原地扫描时地图不老化，需配合 `prune()` 的半径裁剪。
 
-### 3.3 GNSS / 里程融合
+### 3.3 GNSS / 里程融合（已升级为 P0-7）
 
-`a3d_odom` 当前是：
+**现场已遇到 GNSS 多径/丢星与履带推算互相拉扯，详见 P0-7。** 本节不再重复根因，只保留三条补充：
 
-- yaw：IMU 陀螺积分（启动 1 s 零偏校准）；
-- 位置：GNSS 局部 ENU，每次 fix 以 **15%** 拉回 `x/y`；
-- 无 GNSS：IMU 加速度弱补偿 + 履带/`cmd_vel` 推算（但见 P0-2，平移输入可能断）。
-
-建议：
-
-1. 先修 P0-2，保证有平移输入；
+1. 先修 P0-2，保证平移输入真的存在，再谈融合权重；
 2. 给 `/odom` 的 `pose.covariance` / `twist.covariance` 填可信值（现在 x/y 是 0.05，过于乐观）；
-3. GNSS 丢失时把拉回权重降为 0，并发布 `gnss_alive=false` 状态；
-4. 后续接 EKF，而不是继续加启发式。
+3. GNSS 丢失时把拉回权重降为 0，并发布 `gnss_alive=false` / `gnss_degraded=true` 状态；
+   后续接 EKF，而不是继续加启发式。
 
 ### 3.4 20 Hz 与 RK3588 热约束
 
@@ -316,6 +459,15 @@ git switch -c merge/a3de-v15 origin/integration-final
 
 **不要整文件覆盖的**：`a3d_node.py`、`local_map.py`、`a3d_params.yaml`、`a3d_demo.launch.py`。
 
+**P0-7 定位修复、P0-8 清图功能都不属于 V1.5 算法合并**，建议各自单独提交，便于单独回滚：
+
+| 独立提交 | 涉及文件 | 内容 |
+|---|---|---|
+| `fix/odom-gnss-gating` | `a3d_odom.py`、`gnss_fix.py`、`config/robot.yaml` | GNSS 门控、协方差、EKF 接口（P0-7） |
+| `feat/pc-clear-map` | `a3d_node.py`、`tools/web_ui.py`、`pc/a3d_pc_win.py`、`tools/A3D_RUNBOOK.md` | `/a3d/clear_map`、`/map/clear`、按钮 + 确认 + 清显示缓存（P0-8） |
+
+不要和 `a3d_core` / `a3d_e` 的合并混在一个 commit。
+
 ### 5.3 明确保留的 `integration-final` 独有能力
 
 - `a3d_odom.py` / `gnss_fix.py`（含 `/gnss/status`）
@@ -327,6 +479,7 @@ git switch -c merge/a3de-v15 origin/integration-final
 
 ### 5.4 合并顺序（建议）
 
+0. **先独立修 P0-7 / P0-8**（各自分支/commit），不要混进 V1.5 算法合并；先让“车不自己跑、定位不拉扯、搬完能清图”成立，再谈脱困。
 1. **先参数与核心算法**：`a3d_core.py` + `a3d_params.yaml`（改 `/**`），跑 `test_a3d_core.py`。
 2. **再加 scan + A3D-E**：`scan.py`、`a3d_e_core.py`、`a3d_e_node.py`、`a3d_e_params.yaml`，跑 45 项单测。
 3. **再改 `a3d_node.py`**：hook、20 Hz、看门狗、`motion_command`、scan 状态机；保留 ssmap/sector/bag。
@@ -347,6 +500,11 @@ git switch -c merge/a3de-v15 origin/integration-final
 - [ ] `a3d_valley.sdf` `spawn_z:=auto` ARRIVED（0.44 m 级别）
 - [ ] 不发 `/goal_pose` 时车不动（P0-3）
 - [ ] 直行 2 m，`/odom` 平移非零、A3D `dist` 下降（P0-2）
+- [ ] **定位**：静态 5 min 位置跳变 <0.2 m、yaw 漂移 <2°（P0-7）
+- [ ] **定位**：GNSS 断开 30 s、0.3 m/s，位置误差 <1.0 m（P0-7）
+- [ ] **定位**：注入 5 m/2 s 多径，位姿偏差 <0.5 m、`theta_R` 无 >45° 反转（P0-7）
+- [ ] **清图**：搬运 10 m 后点击，`cells_before>0`、`cells_after=0`、无幽灵障碍（P0-8）
+- [ ] **清图**：行驶中点击返回 409；录制中点击 bag 继续且含 `/a3d/map_cleared`（P0-8）
 - [ ] `/a3d/ssmap`、`/a3d/status`、`/a3d/sectors` 仍正常发布（不丢 bag）
 - [ ] `run_a3d.sh` 不再含 `/home/cat` 硬编码
 
@@ -361,6 +519,9 @@ git switch -c merge/a3de-v15 origin/integration-final
 | scan 与 bridge 自转叠加 | 转两圈、地图重复、yaw 漂移 | `startup_spin:=false` + `startup_spin_deg:=0` 立即回退 |
 | 看门狗误触发 | 低速/粗糙地形可能 10 s 位移 <0.5 m | `failure_grace` / `failure_window` 调大，或 A3D-E 关闭 |
 | `a3d_odom` 改动影响定位 | 平移源从 `/cmd_vel` 改为 setpoint，尺度需标定 | `v_scale`/`w_scale` 参数化，bench_turn 复标 |
+| GNSS 门控误拒 | 树荫/城市峡谷下 `sats/hdop` 阈值可能过严，长时间不拉回 | 阈值参数化；连续拒绝后降级而非永久拒绝；保留原始 `/gnss/fix` 供离线分析 |
+| 清图误触/时机不对 | 行驶中清图会丢当前障碍记忆；录制中清图会让 bag 里出现“地图消失” | 静止门控 + 二次确认；清图事件写 bag；必要时先停车再清 |
+| 清图后 A3D-E 状态残留 | 只清 `local_map` 不清 `escape`，会继续朝旧虚拟点走 | 清图回调里同时 `exit_all_escapes()` + `fail_counts` 清零 + 复位 `theta_filt` |
 | 整分支 merge 丢实车功能 | 已避免；用文件级移植 | 保留 `1aba616` tag，`git revert` 单提交 |
 
 ---
@@ -395,10 +556,13 @@ git switch -c merge/a3de-v15 origin/integration-final
 | `/livox/lidar` | 雷达 → A3D | `PointCloud2`，实车驱动 |
 | `/livox/imu` | 雷达 → A3D/odom | 200 Hz |
 | `/gnss/fix`、`/gnss/status` | GNSS → odom | `gnss_fix.py` |
-| `/odom` | `a3d_odom` → A3D | 需修 P0-2 |
+| `/odom` | `a3d_odom` → A3D | 需修 P0-2 / P0-7 |
 | `/a3d/motion_setpoint` | A3D → bridge | `Twist` |
 | `/a3d/status`、`/a3d/sectors`、`/a3d/ssmap` | A3D → PC/bag | `ssmap` 2 Hz |
 | `/a3d_e/status` | A3D-E → PC | 合并后新增 |
+| `/a3d/clear_map` | PC/bridge → A3D | `std_srvs/Empty` service（P0-8） |
+| `/a3d/map_cleared` | A3D → PC/bag | `std_msgs/String` JSON 事件（P0-8） |
+| `POST /map/clear` | PC → 板端 `web_ui` | HTTP，转发到 `/a3d/clear_map`（P0-8） |
 | `/a3d/startup_spin_done` | bridge → A3D | `TRANSIENT_LOCAL` |
 | `/lower/cmd`、`/lower/reply` | bridge ↔ 仿真 | ASCII |
 | `/cmd_vel` | 仅 velocity 模式 | angle 模式无发布者 |
@@ -430,10 +594,11 @@ ros2 launch a3d_nav a3d_e_demo.launch.py headless:=true rviz:=false \
 
 ## 8. 交接结论
 
-`integration-final` 的**实车链路**（GNSS/odom/PC/ROSBAG/runbook）是资产，**算法内核**落后主线一个版本。下一步不是“把 Host_Computer merge 过来”，而是：
+`integration-final` 的**实车链路**（GNSS/odom/PC/ROSBAG/runbook）是资产，**算法内核**落后主线一个版本，**定位与搬运流程**还有两个现场级缺口。下一步不是“把 Host_Computer merge 过来”，而是：
 
-1. 先修 P0-2 / P0-3 两个安全项（可在不动算法的情况下完成）；
-2. 再按第 5 节把 V1.5 的 A3D-E、scan、非对称稳定域、distance window 移植进来；
-3. 用第 5.5 节验收，再上车。
+1. **先修 P0-7（定位拉扯，现场已遇到）+ P0-2（angle 模式平移断点）+ P0-3（默认 22 m 目标）**：这三项决定车“能不能稳定地知道自己在哪里、会不会自己跑”；
+2. **再加 P0-8（PC 端清空 local-map）**：把“搬完车先清图”变成一键流程，避免幽灵障碍污染 A3D 与 ROSBAG；
+3. 最后按第 5 节把 V1.5 的 A3D-E、scan、非对称稳定域、distance window 移植进来；
+4. 用第 5.5 节验收，再上车。
 
 本轮（2026-11-28）只做上位机算法与仿真改进，**不修改本分支的实车部署代码**；本文档作为后续 integration 工作的入口和检查表。
