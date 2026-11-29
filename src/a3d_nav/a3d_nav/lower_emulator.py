@@ -277,9 +277,17 @@ def main() -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
+    except Exception as exc:  # noqa: BLE001
+        # Ctrl-C / SIGTERM 正常退出，别打 traceback（ExternalShutdownException /
+        # RCLError 是 rclpy 在信号处理里二次 shutdown 抛的，属正常收尾）
+        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
+            raise
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        try:
+            rclpy.shutdown()
+        except Exception:  # noqa: BLE001 - 已经被信号处理关过了
+            pass
 
 
 if __name__ == '__main__':

@@ -137,8 +137,10 @@ def main(argv=None) -> None:
             raise
     finally:
         node.destroy_node()
-        if rclpy.ok():
+        try:
             rclpy.shutdown()
+        except Exception:  # noqa: BLE001 - 已经被信号处理关过了
+            pass
 
 
 if __name__ == '__main__':

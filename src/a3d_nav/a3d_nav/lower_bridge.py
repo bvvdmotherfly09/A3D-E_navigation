@@ -251,16 +251,7 @@ class LowerBridge(Node):
                 self.get_logger().info(f'lower ready: {line}')
             self.ready = True
             if not self.spin_started:
-                self.spin_started = True
-                if self.startup_spin_deg > 0.0:
-                    self.spin_active = True
-                    self.spin_remaining = abs(self.startup_spin_deg)
-                    self.get_logger().info(
-                        f'startup spin: {self.spin_remaining:.0f} deg in '
-                        f'{self.startup_spin_chunk_deg:.0f} deg chunks')
-                    self._send_spin_chunk()
-                else:
-                    self._finish_spin()
+                self._start_spin()
         elif upper.startswith('OK'):
             # OK STOP is a terminal reply, not an action waiting for DONE.
             self.busy = not upper.startswith('OK STOP')
@@ -278,6 +269,30 @@ class LowerBridge(Node):
             self.get_logger().debug(f'<- {line}')
         else:
             self.get_logger().debug(f'<- {line}')
+
+    def _start_spin(self) -> None:
+        """启动 360° 自转；停机闩锁在场时暂缓（解锁后由 tick() 再启动）。
+
+        以前 READY 一到就立刻发第一段 `L,180`，tick() 下一拍才发现闩锁并发 S ——
+        车会先抽一下（实测日志里已经出现）。现在闩锁优先：不设 spin_started，
+        解锁后再转，A3D 那边也不用白等 startup_spin_timeout。
+        """
+        if self._estop_active():
+            # READY 会周期性重发，这里节流，别把日志刷满
+            self.get_logger().warning(
+                '停机闩锁存在 → 启动自转暂缓（解锁后自动开始）',
+                throttle_duration_sec=5.0)
+            return
+        self.spin_started = True
+        if self.startup_spin_deg > 0.0:
+            self.spin_active = True
+            self.spin_remaining = abs(self.startup_spin_deg)
+            self.get_logger().info(
+                f'startup spin: {self.spin_remaining:.0f} deg in '
+                f'{self.startup_spin_chunk_deg:.0f} deg chunks')
+            self._send_spin_chunk()
+        else:
+            self._finish_spin()
 
     def _send_spin_chunk(self) -> None:
         if self.spin_remaining <= 1e-3:
@@ -361,6 +376,12 @@ class LowerBridge(Node):
             if not self.stopped:
                 self._stop()
             return
+
+        # 解锁后补做被暂缓的启动自转
+        if not self.spin_started:
+            self._start_spin()
+            if not self.spin_started:
+                return
 
         # The startup spin is a single long action per chunk; do not let the
         # normal setpoint timeout or small-step scheduler interfere with it.
@@ -469,8 +490,10 @@ def main() -> None:
             raise
     finally:
         node.destroy_node()
-        if rclpy.ok():
+        try:
             rclpy.shutdown()
+        except Exception:  # noqa: BLE001 - 已经被信号处理关过了
+            pass
 
 
 if __name__ == '__main__':
