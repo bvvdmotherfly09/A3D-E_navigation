@@ -28,6 +28,11 @@
    `NAVIGATION FAILED: oscillation: 5–11 heading flips / 10s`）。
 4. 现场"点清空地图又能跑"是因为 `_on_clear_map` 顺手复位了 `failed`，不是地图像素的问题。
 
+> 后续：[`../2026-11-29_outdoor_run2/`](../2026-11-29_outdoor_run2/) 的第 2 场测试查出
+> **真正让"拼接错乱"成立的原因** —— Livox Mid-360 的 IMU 不提供姿态
+> （`orientation` 恒为单位四元数），而 `a3d_node` 拿它当航向，导致地图 yaw
+> 全程 0、转弯时点云按"没转"插入。已修（`yaw_source: auto` 退回 `/odom`）。
+
 已在后续提交（`1e337f4`）修复：GNSS 门控改**新息 + 重锚**、看门狗改成**可自愈**
 （停车 → 清图 → 原地转一圈补图 → 重试），详见 `ANALYSIS.md` 第五节。
 

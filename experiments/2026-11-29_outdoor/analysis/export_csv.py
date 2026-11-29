@@ -125,13 +125,13 @@ def export(bag_dir, out_dir, tag):
             clr.append((t, m.data))
 
     sizes = {}
-    cols = ['t', 'state', 'dist', 'v_ratio', 'theta', 'best_path', 'cand_n',
-            'valid_cells', 'x', 'y', 'goal_x', 'goal_y', 'goal_received',
-            'recover_count', 'failure_reason']
+    cols = ['t', 'state', 'dist', 'v_ratio', 'theta', 'yaw', 'best_path',
+            'cand_n', 'valid_cells', 'x', 'y', 'goal_x', 'goal_y',
+            'goal_received', 'recover_count', 'failure_reason']
     sizes['status.csv'] = write(
         os.path.join(out_dir, f'{tag}_status.csv'), cols,
         (f"{t:.3f},{d.get('state')},{d.get('dist')},{d.get('v_ratio')},"
-         f"{d.get('theta')},{d.get('best_path')},"
+         f"{d.get('theta')},{d.get('yaw')},{d.get('best_path')},"
          f"{sum(d.get('candidates') or [])},{d.get('valid_cells')},"
          f"{d.get('x')},{d.get('y')},{(d.get('goal') or ['', ''])[0]},"
          f"{(d.get('goal') or ['', ''])[1]},{d.get('goal_received')},"
