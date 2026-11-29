@@ -171,3 +171,68 @@ def test_motion_gate_ignores_idle_commands():
     v = g.update(5.0, v_cmd=0.0, w_cmd=0.0, gyro=0.0,
                  acc_lp=0.0, acc_jitter=0.0)
     assert not v.blocked
+
+
+# --------------------------------------------------------------------------- #
+# 新息门控 + 重锚定（2026-11-29 室外测试后加）
+# --------------------------------------------------------------------------- #
+def test_gate_innovation_uses_predicted_not_last_fix():
+    """车一直往前走：新息始终很小 → 全部接受（旧实现会因"距上次接受"太大而锁死）。"""
+    g = GnssGate(GateConfig(max_jump=2.0, relocalize_after=10))
+    # 观测与推算同步前进，每帧新息 0.05 m
+    for k in range(50):
+        x = 0.5 * k
+        r = g.check((x + 0.05, 0.0), sats=12, hdop=0.8, fix_ok=True,
+                    now=float(k), predicted=(x, 0.0))
+        assert r.accepted, r
+    assert g.state == 'ok' and g.n_rejected == 0
+
+
+def test_gate_latches_up_without_predicted_regression():
+    """不传 predicted 时仍用「上次接受」当基准 —— 这正是会锁死的旧行为。"""
+    g = GnssGate(GateConfig(max_jump=2.0, relocalize_after=0))
+    assert g.check((0.0, 0.0), sats=12, hdop=0.8, fix_ok=True, now=0.0).accepted
+    # 机器人被搬了 20 m：之后每帧都被判 jump，且不许重锚 → 永久拒绝
+    for k in range(1, 8):
+        r = g.check((20.0, 0.0), sats=12, hdop=0.8, fix_ok=True, now=float(k))
+        assert not r.accepted and r.reason == 'jump'
+    assert g.state == 'degraded'
+    assert g.n_used == 1          # used 不再增长（与实测 used 卡住一致）
+
+
+def test_gate_relocalizes_after_streak_with_good_quality():
+    """连续被拒但质量合格（搬车/换场地）→ 第 relocalize_after 帧重锚并接受。"""
+    g = GnssGate(GateConfig(max_jump=2.0, relocalize_after=4))
+    g.check((0.0, 0.0), sats=12, hdop=0.8, fix_ok=True, now=0.0)
+    got = None
+    for k in range(1, 8):
+        r = g.check((22.0, 0.0), sats=20, hdop=0.9, fix_ok=True,
+                    now=float(k), predicted=(0.0, 0.0))
+        if r.accepted:
+            got = (k, r)
+            break
+        assert r.reason == 'jump'
+    assert got is not None
+    k, r = got
+    assert k == 4 and r.relocalized and r.reason == 'relocalize'
+    # 重锚后基准已更新 → 下一帧正常接受
+    r2 = g.check((22.1, 0.0), sats=20, hdop=0.9, fix_ok=True,
+                 now=float(k + 1), predicted=(22.0, 0.0))
+    assert r2.accepted and not r2.relocalized
+
+
+def test_gate_bad_quality_never_relocalizes():
+    """质量不合格时不许重锚（避免把多径当真值搬走位姿）。"""
+    g = GnssGate(GateConfig(max_jump=2.0, relocalize_after=3))
+    g.check((0.0, 0.0), sats=12, hdop=0.8, fix_ok=True, now=0.0)
+    for k in range(1, 10):
+        r = g.check((22.0, 0.0), sats=4, hdop=3.0, fix_ok=True,
+                    now=float(k), predicted=(0.0, 0.0))
+        assert not r.accepted and r.reason == 'quality'
+
+
+def test_gate_innovation_recorded():
+    g = GnssGate(GateConfig(max_jump=2.0))
+    r = g.check((1.0, 0.0), sats=12, hdop=0.8, fix_ok=True, now=0.0,
+                predicted=(0.4, 0.0))
+    assert r.accepted and abs(r.innov - 0.6) < 1e-9

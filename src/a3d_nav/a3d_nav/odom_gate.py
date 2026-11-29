@@ -35,6 +35,10 @@ class GateConfig:
     degrade_after: int = 5         # 连续拒绝多少帧 → degraded
     recover_after: int = 5         # 连续通过多少帧 → 恢复 ok
     max_age: float = 3.0           # 多久没有有效 fix 算丢星 [s]
+    # 重锚定：连续拒绝这么多次、且质量一直合格（多半是搬车/换场地）
+    # → 接受这次大位移并把位姿重锚到 GNSS 上，避免永久锁死。
+    # 0 = 关闭重锚（不推荐）
+    relocalize_after: int = 10
 
 
 @dataclass
@@ -43,6 +47,8 @@ class GateResult:
     state: str                     # 'ok' | 'degraded' | 'lost'
     reason: str = ''               # 拒绝原因：quality / jump / nofix
     gain_scale: float = 0.0        # 位置拉回权重（0 = 不拉）
+    relocalized: bool = False      # True = 判定为「搬家/重定位」，调用方应直接重锚位姿
+    innov: float = float('nan')    # 本帧新息（与推算位姿的差）[m]
 
     def __bool__(self) -> bool:    # 便于 if result:
         return self.accepted
@@ -86,7 +92,16 @@ class GnssGate:
         self.state = 'lost'
 
     def check(self, xy: tuple[float, float] | None, *, sats: int,
-              hdop: float | None, fix_ok: bool, now: float) -> GateResult:
+              hdop: float | None, fix_ok: bool, now: float,
+              predicted: tuple[float, float] | None = None) -> GateResult:
+        """判定一帧 GNSS 观测是否可用。
+
+        ``predicted``：当前**推算位姿**在同一坐标系下的位置（可选）。给了它就用
+        「新息」（观测 − 推算）判跳变，这是自愈的：车继续走，推算位姿跟着走，
+        下一次的新息仍然小。**不要**再用"距上一次被接受的观测"当基准 ——
+        那样只要有一次大位移（搬车 / 换场地 / 长时间无 fix），基准就永远
+        落在 20 m 外，之后每一帧都会被拒，门控永久锁死（2026-11-29 实测）。
+        """
         if not fix_ok or xy is None:
             return self._reject('nofix')
         if now - self.last_ok_t > self.cfg.max_age and self.state != 'degraded':
@@ -96,20 +111,40 @@ class GnssGate:
             return self._reject('quality')
         if hdop is not None and hdop > self.cfg.max_hdop:
             return self._reject('quality')
-        # 跳变门控（与上一次接受的观测比）
-        if self.last_xy is not None:
-            jump = math.hypot(xy[0] - self.last_xy[0], xy[1] - self.last_xy[1])
-            if jump > self.cfg.max_jump:
-                return self._reject('jump')
 
+        # 跳变门控：优先用「新息」（对推算位姿），退化时才用上次接受的观测
+        ref = predicted if predicted is not None else self.last_xy
+        innov = float('nan')
+        if ref is not None:
+            innov = math.hypot(xy[0] - ref[0], xy[1] - ref[1])
+            if innov > self.cfg.max_jump:
+                res = self._reject('jump')
+                res.innov = innov
+                # 重锚定：连续被拒但质量一直合格 → 认为是搬车/换场地，
+                # 接受这次位移并重置基准，避免永久锁死。
+                if (self.cfg.relocalize_after > 0
+                        and self._reject_streak >= self.cfg.relocalize_after):
+                    self._accept(xy, now)
+                    self.last_xy = (float(xy[0]), float(xy[1]))
+                    return GateResult(True, 'ok', 'relocalize', 1.0,
+                                      relocalized=True, innov=innov)
+                return res
+
+        was_degraded = self.state == 'degraded'
+        self._accept(xy, now)
+        self.last_xy = (float(xy[0]), float(xy[1]))
+        gain = 1.0
+        # 从 degraded 恢复的前几帧降权，避免一次性拽飞（首次启动不算）
+        if was_degraded and self._accept_streak < self.cfg.recover_after:
+            gain = 0.5
+        return GateResult(True, self.state, 'ok', gain, innov=innov)
+
+    def _accept(self, xy: tuple[float, float], now: float) -> None:
         self._accept_streak += 1
         self._reject_streak = 0
-        self.last_xy = (float(xy[0]), float(xy[1]))
         self.last_ok_t = now
         self.n_used += 1
-        if self.state != 'ok' and self._accept_streak >= self.cfg.recover_after:
-            self.state = 'ok'
-        return GateResult(True, self.state, 'ok', 1.0)
+        self.state = 'ok'
 
     def age(self, now: float) -> float:
         return float('inf') if self.last_ok_t <= 0 else now - self.last_ok_t

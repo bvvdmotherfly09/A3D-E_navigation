@@ -106,6 +106,7 @@ class A3dOdom(Node):
             max_jump=float(p('gnss_max_jump', 2.0).value),
             degrade_after=int(p('gnss_degrade_after', 5).value),
             recover_after=int(p('gnss_recover_after', 5).value),
+            relocalize_after=int(p('gnss_relocalize_after', 10).value),
             max_age=self.gnss_timeout,   # 同一个参数，别再声明一遍
         ))
         self.pull_cfg = PullConfig(
@@ -161,6 +162,8 @@ class A3dOdom(Node):
         self.gnss_fix = 0
         self.gnss_alive = False
         self.last_pull = (0.0, 0.0)
+        self.n_reanchor = 0
+        self.last_innov = float('nan')
         # 静止检测（ZUPT）
         self.still_since = 0.0
 
@@ -303,8 +306,17 @@ class A3dOdom(Node):
             self.gnss_xy = xy
             self.gnss_t = now
 
+        # 推算位姿换算回 ENU，作为新息门控的基准（自愈，不会锁死）
+        predicted = None
+        off = self.aligner.offset
+        if off is not None:
+            c, s_ = math.cos(off), math.sin(off)
+            predicted = (self.aligner.origin[0] + c * self.x - s_ * self.y,
+                         self.aligner.origin[1] + s_ * self.x + c * self.y)
         res = self.gate.check(xy, sats=self.gnss_sats or 0,
-                              hdop=self.gnss_hdop, fix_ok=fix_ok, now=now)
+                              hdop=self.gnss_hdop, fix_ok=fix_ok, now=now,
+                              predicted=predicted)
+        self.last_innov = res.innov
         if not res:
             return
 
@@ -318,6 +330,18 @@ class A3dOdom(Node):
         target = self.aligner.to_odom(xy)
         if target is None:
             self.last_pull = (0.0, 0.0)
+            return
+        if res.relocalized:
+            # 搬车/换场地后的首次有效 fix：直接重锚（分步拉回要 60 s 才追上）
+            self.n_reanchor += 1
+            delta = (target[0] - self.x, target[1] - self.y)
+            self.x, self.y = float(target[0]), float(target[1])
+            self.last_pull = delta
+            self.gate.last_xy = xy
+            self.get_logger().warning(
+                f'GNSS 重锚定 #{self.n_reanchor}：位姿跳到 ({self.x:+.2f}, '
+                f'{self.y:+.2f})，本次修正 {math.hypot(*delta):.2f} m'
+                f'（连续 {self.gate.cfg.relocalize_after} 帧被拒但质量合格）')
             return
         (nx, ny), delta = correct_position((self.x, self.y), target,
                                           gain_scale=res.gain_scale,
@@ -443,6 +467,9 @@ class A3dOdom(Node):
                 'jumps': g.n_jump,
                 'last_pull': [round(self.last_pull[0], 3),
                               round(self.last_pull[1], 3)],
+                'innov': (None if self.last_innov != self.last_innov
+                          else round(self.last_innov, 2)),
+                'reanchors': self.n_reanchor,
             },
         }
         self.status_pub.publish(String(data=json.dumps(payload)))

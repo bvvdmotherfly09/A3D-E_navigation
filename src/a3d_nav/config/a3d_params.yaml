@@ -103,6 +103,19 @@
     failure_osc_angle_deg: 90.0
     failure_grace: 5.0
 
+    # 失效自愈（2026-11-29 室外测试后加）：看门狗判定"卡住/振荡"时，
+    # 不再永久 FAILED，而是先做一次现场动作 —— 停车 → 清局部图 →
+    # 原地 360° 补图 → 复位计时器再跑。连续 recover_max 次仍失败才真 FAILED。
+    # 后半球地面在 5° 前倾下 1–5 m 看不见，转一圈正好把地图补全。
+    recover_enabled: true
+    recover_hold: 2.0          # 停车等多久再转（给底盘和 IMU 稳定）
+    recover_clear_map: true    # 转之前是否清空 local-map
+    recover_max: 3             # 连续自愈次数上限
+    recover_gain_dist: 2.0     # 恢复后走这么远说明有效，计数清零 [m]
+    recover_scan_rate: 0.6     # 原地旋转角速度 [rad/s]（360° ≈ 10.5 s）
+    recover_scan_deg: 360.0
+    recover_scan_timeout: 45.0
+
     # output
     log_csv: ~/.ros/a3d_run.csv
     marker_z: -0.35
@@ -127,6 +140,10 @@
     map_window_dist: 10.0
     map_window_ticks: 400
     map_window: 40.0       # 仅 map_window_mode=time 时生效
+
+    # GNSS 门控重锚：连续被拒这么多次且质量仍合格（多半是搬车/换场地）
+    # → 接受这次大位移并把位姿重锚到 GNSS，避免门控永久锁死。
+    gnss_relocalize_after: 10
     icp_iters: 6
     icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
 

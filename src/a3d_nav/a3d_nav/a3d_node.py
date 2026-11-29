@@ -234,6 +234,34 @@ class A3DNode(Node):
             self.declare_parameter('failure_grace', 5.0).value)
         self.failed = False
         self.failure_reason = ''
+        # ---- 失效恢复：停下 → 原地转一圈重建地图 → 重试（P0-2）----
+        # 后半球地面在 5° 前倾下看不见（1-5 m 盲区），A3D 只用得到约 1/4 的
+        # cell，力方向容易在少数可用扇区之间跳变 → 看门狗判"振荡"。
+        # 与其永久 FAILED，不如按现场做法自动做一次：停车、清局部图、原地
+        # 360° 补图、复位计时器再跑；连续 recover_max 次仍失败才真 FAILED。
+        self.recover_enabled = bool(
+            self.declare_parameter('recover_enabled', True).value)
+        self.recover_hold = float(
+            self.declare_parameter('recover_hold', 2.0).value)
+        self.recover_clear_map = bool(
+            self.declare_parameter('recover_clear_map', True).value)
+        self.recover_max = int(self.declare_parameter('recover_max', 3).value)
+        self.recover_gain_dist = float(
+            self.declare_parameter('recover_gain_dist', 2.0).value)
+        self.recover = ScanController(ScanParams(
+            enabled=self.recover_enabled,
+            rate=float(self.declare_parameter('recover_scan_rate', 0.6).value),
+            angle_deg=float(self.declare_parameter(
+                'recover_scan_deg', 360.0).value),
+            timeout=float(self.declare_parameter(
+                'recover_scan_timeout', 45.0).value),
+            before_escape=False,
+        ))
+        self.recover_count = 0
+        self.recover_pending = False      # 已排入一次自愈（停车/扫描未完成）
+        self.recover_hold_until = 0.0
+        self.recover_pose = None          # 上一轮恢复时的位姿（判断是否真有进展）
+        self.recover_reason = ''
         self.nav_start = None
         self.failure_low_since = None
         self.failure_pose_hist = deque()
@@ -536,6 +564,11 @@ class A3DNode(Node):
                 return
 
         now = time.monotonic()
+        # 自愈进行中（排队/等 hold/正在转）：不参与规划
+        if self.recover_pending or self.recover.active:
+            self._recover_tick(result, dist, yaw, z)
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
         # 没收到 /goal_pose 之前原地待命（车不会自己往默认目标跑）
         if not self.goal_received:
             self.state = 'WAIT_GOAL'
@@ -573,10 +606,20 @@ class A3DNode(Node):
 
         if (self.failure_watchdog and dist > self.goal_tol
                 and self._check_navigation_failure(now, dist, result)):
+            # 先把"可能只是看不清"的失败做一次自愈：停车 → 清图 → 原地转一圈
+            if self._start_recovery(now, dist, result, x, y):
+                self._publish_motion(Twist())
+                self._publish_status(result, dist, yaw)
+                self._publish_markers(result, x, y, yaw)
+                self._log_csv(result, dist, yaw, z)
+                self.frames += 1
+                self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+                return
             self.failed = True
             self.state = 'FAILED'
             self.get_logger().error(
-                f'NAVIGATION FAILED: {self.failure_reason}; stopping navigation')
+                f'NAVIGATION FAILED: {self.failure_reason}'
+                f'（已恢复 {self.recover_count} 次仍失败）；stopping navigation')
             self._publish_motion(Twist())
             self._publish_status(result, dist, yaw)
             self._publish_markers(result, x, y, yaw)
@@ -850,6 +893,96 @@ class A3DNode(Node):
             f'SCAN done ({self.scan.reason}): {self.scan.progress_deg:.0f} deg in '
             f'{dur:.1f}s ({self.scan.result})')
 
+    # ------------------------------------------------------------- recovery
+    def _start_recovery(self, now: float, dist: float, result, x: float,
+                        y: float) -> bool:
+        """看门狗触发时先自愈：停车 → （清图）→ 原地转一圈 → 复位重试。
+
+        返回 True 表示"已接收处理、本轮不要再动了"；False 表示该真 FAILED 了。
+        """
+        if not self.recover_enabled:
+            return False
+        # 上次恢复之后真的走远了 → 计数清零（恢复是有效的）
+        if self.recover_pose is not None:
+            moved = math.hypot(x - self.recover_pose[0], y - self.recover_pose[1])
+            if moved >= self.recover_gain_dist:
+                if self.recover_count:
+                    self.get_logger().info(
+                        f'恢复有效（已移动 {moved:.1f} m）→ 恢复计数清零')
+                self.recover_count = 0
+        if self.recover_count >= max(1, self.recover_max):
+            return False
+
+        self.recover_count += 1
+        self.recover_pending = True
+        self.recover_reason = self.failure_reason or 'watchdog'
+        self.recover_hold_until = now + max(0.0, self.recover_hold)
+        self.state = 'RECOVER'
+        self._publish_motion(Twist())
+        self.get_logger().warning(
+            f'检测到无效导航（{self.recover_reason}）→ 第 {self.recover_count}/'
+            f'{self.recover_max} 次自愈：停车 {self.recover_hold:.0f}s'
+            + ('、清局部图' if self.recover_clear_map else '')
+            + f'、原地 {self.recover.params.angle_deg:.0f}° 补图')
+        if self.recover_clear_map and self.map is not None:
+            cells = int((self.map.cnt > 0).sum())
+            self.map.clear()
+            pose = np.array([float(self.pose[0]), float(self.pose[1]), 0.0,
+                             self._current_yaw()])
+            self.pose, self.map.pose = pose, pose.copy()
+            self.map.last_odom = np.array([pose[0], pose[1]])
+            self.get_logger().info(f'自愈清图：{cells} 个 cell')
+        self.theta_filt = None
+        self.low_v_count = 0
+        self.failed = False
+        self.failure_reason = ''
+        self.failure_pose_hist.clear()
+        self.failure_theta_hist.clear()
+        self.failure_low_since = None
+        return True
+
+    def _recover_tick(self, result, dist: float, yaw: float, z: float) -> None:
+        """恢复流程：先停车等 hold，再原地转满一圈，然后复位计时器继续。"""
+        now = time.monotonic()
+        cmd = Twist()
+        if now < self.recover_hold_until:
+            self.state = 'RECOVER'
+            if result is not None:
+                self._publish_status(result, dist, yaw)
+                self._publish_markers(result, float(self.pose[0]),
+                                      float(self.pose[1]), yaw)
+            self._publish_motion(cmd)
+            self.frames += 1
+            return
+        if not self.recover.active:
+            self.recover.begin(self._current_yaw(), now, 'recovery')
+            self.state = 'RECOVER'
+        status = self.recover.update(self._current_yaw(), now)
+        if status == 'running':
+            self.state = 'RECOVER'
+            cmd.angular.z = float(self.recover.params.rate)
+        else:
+            dur = self.recover.finish(now)
+            self.state = 'NAVIGATE'
+            self.nav_start = time.monotonic()
+            self.failure_pose_hist.clear()
+            self.failure_theta_hist.clear()
+            self.failure_low_since = None
+            self.low_v_count = 0
+            self.theta_filt = None
+            self.recover_pose = (float(self.pose[0]), float(self.pose[1]))
+            self.recover_pending = False
+            self.get_logger().info(
+                f'自愈完成：{self.recover.progress_deg:.0f}° / {dur:.1f}s'
+                f'（{self.recover.result}）→ 继续导航')
+        if result is not None:
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, float(self.pose[0]),
+                                  float(self.pose[1]), yaw)
+            self._log_csv(result, dist, yaw, z)
+        self._publish_motion(cmd)
+        self.frames += 1
+
     def _want_escape_scan(self) -> bool:
         esc = getattr(self, 'escape', None)
         if esc is None or not self.scan.params.enabled or not self.scan.params.before_escape:
@@ -907,9 +1040,10 @@ class A3DNode(Node):
             'state': self.state,
             # 当前目标：web_ui 靠这个回显确认「前往目标」是否真送到了 A3D
             'goal': [round(float(self.goal_x), 2), round(float(self.goal_y), 2)],
-            # 当前位姿：A3D 自己的里程计坐标系（与 goal 同一参考系）
-            'x': round(float(self.odom_xy[0]), 3),
-            'y': round(float(self.odom_xy[1]), 3),
+            # 当前位姿：用的是 self.pose（地图系）；odom_xy 在
+            # use_odom_twist=false 时不更新，曾导致页面上 x/y 恒为 0
+            'x': round(float(self.pose[0]), 3),
+            'y': round(float(self.pose[1]), 3),
             'yaw': round(float(yaw), 4),
             'dist': round(float(dist), 3),
             'theta': round(float(result.theta), 4),
@@ -922,6 +1056,8 @@ class A3DNode(Node):
             'h': [round(float(v), 4) for v in result.h],
             'valid_cells': int(result.n_valid_cells),
             'goal_received': bool(self.goal_received),
+            'recover_count': int(self.recover_count),
+            'failure_reason': self.failure_reason or '',
         }
         self.status_pub.publish(String(data=json.dumps(payload)))
         self.theta_pub.publish(Float32(data=float(result.theta)))
