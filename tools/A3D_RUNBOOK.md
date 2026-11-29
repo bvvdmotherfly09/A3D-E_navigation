@@ -346,6 +346,58 @@ ros2 topic echo /odom/status --once --field data
 
 ---
 
+## 四·九、⚠ Livox IMU 不提供姿态（2026-11-29 实车查出的大坑）
+
+**`/livox/imu` 的 `orientation` 恒为 (0,0,0,1)，`orientation_covariance` 全 0。**
+Mid-360 的 IMU 只提供角速度与加速度，**没有姿态解算**。任何"拿 IMU 四元数当航向"
+的代码在这台车上都会得到恒为 0 的 yaw。实测后果（同一次运行全覆盖）：
+
+| 现象 | 原因 |
+|---|---|
+| **地图 yaw 全程 0.0°**，而机器人实际转了 360° | `on_cloud` 用 IMU 四元数算航向 → 0，`map.predict()` 一直用 0 插入点云 → **转弯时点云按"没转"落在地图上 = 拼接错乱** |
+| 目标方位错 → 车往错方向走，`dist` 越跑越大（70.8→76.2 m） | `bearing = atan2(goal - pose) - yaw`，yaw 恒 0 |
+| 自愈的 360° 补图永远 `0° / 45.0s（timeout）` | `ScanController` 累计的是 IMU 航向增量 = 0 |
+| 坡度永远读成 0（上坡 flatness 虚高） | `_gravity_up()` 用 IMU 四元数 → 恒 (0,0,1) |
+
+现在：`yaw_source`（默认 `auto`）= IMU 有姿态就用 IMU，**IMU 是无姿态的单位四元数时
+自动退回 `/odom`（a3d_odom 的陀螺积分航向）**；`_gravity_up()` 同理退回加速度计。
+启动日志会出现一次：
+
+```
+[WARN] IMU 不提供姿态（orientation 恒为单位四元数，Livox Mid-360 就是这样）
+       → 航向改用 /odom（陀螺积分）。若 /odom 也坏了，检查 a3d_odom。
+```
+
+> **验收**：`ros2 topic echo /a3d/status --once --field data | grep yaw`，
+> 手动推着车转个身，这个 `yaw` 必须跟着变；不变就是航向源又退化了。
+> 想强制用 IMU：`-p yaw_source:=imu`（这台车不建议）。
+
+## 四·十、清图的新行为（2026-11-29 改）
+
+以前 `/a3d/clear_map` **要求车已经停稳 1 s** 才允许清图。实测 14 次请求被拒 13 次
+（`reason=moving`）—— 因为 A3D 导航时恒有 `v_min` 巡航速度、自愈时又在转，
+用户几乎永远等不到"静止"那一刻。
+
+现在：**服务自己先把 setpoint 连续置零 `clear_hold`（默认 0.4 s）让底盘停下，
+然后清 local-map，再自然恢复导航**，不再拒绝。`/a3d/map_cleared` 事件里带
+`stopped_for_s`。只有两种情况仍会被拒：
+
+| reason | 含义 |
+|---|---|
+| `map_disabled` | 板端 `map_enabled=false`，没有地图可清 |
+| `scanning` | 正在做启动 360° 扫描（那是在建初始地图，清掉没意义） |
+
+同时修了底盘桥两处（都在实测里踩到）：
+
+- **启动自转分块 180° → 90°**：下位机对 `L,180` 回 `ERR`（`L,90` 正常）；
+- **`WARN` 不再当中止**：`WARN YAW fallback encoder` 只是"改用编码器兜底转向"的
+  提示，动作还会继续、后面照样来 `DONE`。以前当 ERR 处理，导致自转第一段就被中止；
+- **等不到 `READY` 时主动发 `?`**：下位机只在"收到第一条命令之前"每 2 s 补发
+  READY（见 `HOST_UART.md`）。被启动预检 / 上一次运行 / 串口助手发过命令后它就
+  再也不主动发，桥会永远 `ready=False`（实测：预检发 `?` 之后整套起不来）。
+
+---
+
 ## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）
 
 先跑自检（**不需要雷达、不动车、几乎不加热**，约 40 秒）：

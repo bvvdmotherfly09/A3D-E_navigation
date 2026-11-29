@@ -142,8 +142,9 @@ class LowerBridge(Node):
         self.max_rps_right = float(self.declare_parameter('max_rps_right', 1.9).value)
         self.startup_spin_deg = float(
             self.declare_parameter('startup_spin_deg', 360.0).value)
+        # 下位机对 L,180 回 ERR（实测），L,90 正常 → 默认按 90 分块
         self.startup_spin_chunk_deg = float(
-            self.declare_parameter('startup_spin_chunk_deg', 180.0).value)
+            self.declare_parameter('startup_spin_chunk_deg', 90.0).value)
         self.startup_spin_timeout = float(
             self.declare_parameter('startup_spin_timeout', 20.0).value)
 
@@ -161,6 +162,9 @@ class LowerBridge(Node):
         self.setpoint = Twist()
         self.setpoint_time = 0.0
         self.ready = False
+        self._ready_probed = False
+        self._ready_probe_t = 0.0
+        self.t_start = self.now_s()
         self.busy = False
         self.current_action = None
         self.last_action = '-'
@@ -244,14 +248,22 @@ class LowerBridge(Node):
         self.last_direct_line = None
         self.stopped = True
 
+    def _mark_ready(self, line: str) -> None:
+        if not self.ready:
+            self.get_logger().info(f'lower ready: {line}')
+        self.ready = True
+        if not self.spin_started:
+            self._start_spin()
+
     def _handle_reply(self, line: str) -> None:
         upper = line.upper()
         if upper.startswith('READY'):
-            if not self.ready:
-                self.get_logger().info(f'lower ready: {line}')
-            self.ready = True
-            if not self.spin_started:
-                self._start_spin()
+            self._mark_ready(line)
+        elif upper.startswith('STATUS'):
+            # 下位机只在"收到第一条命令之前"每 2 s 补发 READY（见 HOST_UART.md）。
+            # 它被别的进程（启动预检、上一次运行、串口助手）发过命令后就再也不主动
+            # 发 READY —— 那时桥会永远 ready=False。`?` 的 STATUS 回复足以说明就绪。
+            self._mark_ready(line)
         elif upper.startswith('OK'):
             # OK STOP is a terminal reply, not an action waiting for DONE.
             self.busy = not upper.startswith('OK STOP')
@@ -259,14 +271,17 @@ class LowerBridge(Node):
             self.busy = False
             self.current_action = None
             self.get_logger().debug(f'<- {line}')
-        elif upper.startswith('ERR') or upper.startswith('WARN'):
+        elif upper.startswith('ERR'):
             self.get_logger().warning(f'lower reply: {line}')
             self.busy = False
             if self.spin_active:
                 self.spin_active = False
                 self._finish_spin()
-        elif upper.startswith('STATUS'):
-            self.get_logger().debug(f'<- {line}')
+        elif upper.startswith('WARN'):
+            # WARN 只是提示（例如 `WARN YAW fallback encoder` = 改用编码器兜底），
+            # 动作仍在执行、后面还会来 DONE。以前把它当 ERR 处理，导致启动自转
+            # 第一段就被中止（实测 spin 只发了一段 L,90 就 done）。
+            self.get_logger().warning(f'lower reply: {line}')
         else:
             self.get_logger().debug(f'<- {line}')
 
@@ -366,6 +381,17 @@ class LowerBridge(Node):
         for line in self.transport.poll():
             self._handle_reply(line)
         if not self.ready:
+            # 2.5 s 还没等到 READY：主动发 `?` 问状态（只查询，不动车轮）。
+            # 否则"底盘被别的进程发过命令"时会永远卡在 ready=False。
+            if not self._ready_probed and now - self.t_start >= 2.5:
+                self._ready_probed = True
+                self.get_logger().info('没等到 READY → 发 ? 探测下位机')
+                self._send('?', expect_done=False)
+                self._ready_probe_t = now
+            elif (self._ready_probed and not self.ready
+                  and now - self._ready_probe_t >= 3.0):
+                self._ready_probe_t = now
+                self._send('?', expect_done=False)
             return
 
         # 停机闩锁优先于一切：连启动旋转也要打断

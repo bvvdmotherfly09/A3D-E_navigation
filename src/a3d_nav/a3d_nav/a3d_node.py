@@ -31,7 +31,8 @@ from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
 from .a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
-                       quat_to_matrix, up_from_imu_quaternion)
+                       pick_yaw, quat_is_identity, quat_to_matrix,
+                       up_from_imu_quaternion)
 from .local_map import LocalMap
 from .scan import ScanController, ScanParams
 
@@ -79,6 +80,12 @@ class A3DNode(Node):
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
         # A3D 内部地图系（/a3d/ssmap、/goal_pose 的 frame_id 与它一致）
         self.map_frame = str(self.declare_parameter('map_frame', 'map').value)
+        # 航向来源：auto = IMU 有姿态就用 IMU，否则退回 /odom（陀螺积分）。
+        # Livox Mid-360 的 IMU 不提供姿态（orientation 恒为单位四元数），
+        # 实车必须走 auto/odom，否则地图 yaw 恒为 0（2026-11-29 实测故障）。
+        self.yaw_source = str(
+            self.declare_parameter('yaw_source', 'auto').value).lower()
+        self._imu_yaw_warned = False
 
         # ---- task -----------------------------------------------------------
         # 默认目标 = 原点：本项目只做「目标点导航」，没收到 /goal_pose 之前
@@ -262,6 +269,9 @@ class A3DNode(Node):
         self.recover_hold_until = 0.0
         self.recover_pose = None          # 上一轮恢复时的位姿（判断是否真有进展）
         self.recover_reason = ''
+        # 清图前先停车的时长（服务里自己把 setpoint 归零，不再要求"用户先停车"）
+        self.clear_hold = float(
+            self.declare_parameter('clear_hold', 0.4).value)
         self.nav_start = None
         self.failure_low_since = None
         self.failure_pose_hist = deque()
@@ -454,11 +464,16 @@ class A3DNode(Node):
             odom_xy = self.odom_xy.copy()
         else:
             odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
-        if self.cloud_imu_q is not None and np.linalg.norm(self.cloud_imu_q) > 0.5:
-            imu_yaw = quat_yaw(*self.cloud_imu_q)
-        else:
-            imu_yaw = quat_yaw(pose_msg.orientation.x, pose_msg.orientation.y,
-                               pose_msg.orientation.z, pose_msg.orientation.w)
+        odom_yaw = quat_yaw(pose_msg.orientation.x, pose_msg.orientation.y,
+                            pose_msg.orientation.z, pose_msg.orientation.w)
+        imu_yaw = pick_yaw(self.cloud_imu_q, odom_yaw, self.yaw_source)
+        if (not self._imu_yaw_warned and self.cloud_imu_q is not None
+                and quat_is_identity(self.cloud_imu_q)
+                and self.yaw_source != 'imu'):
+            self._imu_yaw_warned = True
+            self.get_logger().warning(
+                'IMU 不提供姿态（orientation 恒为单位四元数，Livox Mid-360 就是这样）'
+                '→ 航向改用 /odom（陀螺积分）。若 /odom 也坏了，检查 a3d_odom。')
         rr = np.hypot(pts[:, 0], pts[:, 1])
         scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
 
@@ -674,9 +689,14 @@ class A3DNode(Node):
         return pts[np.sort(idx)]
 
     def _gravity_up(self):
-        """Up vector in base frame from IMU orientation, accelerometer fallback."""
+        """Up vector in base frame: IMU 姿态优先，其次是加速度计。
+
+        Livox Mid-360 的 IMU 不上报姿态（orientation 恒为单位四元数），
+        这时必须退回加速度计，否则永远得到 (0,0,1)、坡度永远读成 0
+        （上坡/侧倾时 flatness 会虚高）。
+        """
         q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
+        if q is not None and not quat_is_identity(q):
             try:
                 return up_from_imu_quaternion(*q)
             except Exception:  # noqa: BLE001
@@ -736,11 +756,18 @@ class A3DNode(Node):
             response.message = json.dumps(
                 {'ok': False, 'reason': 'scanning', 't': stamp})
             return response
-        if not self._is_still(1.0):
-            response.success = False
-            response.message = json.dumps(
-                {'ok': False, 'reason': 'moving', 't': stamp})
-            return response
+
+        # 不再要求"用户先停车"（2026-11-29 实测：14 次请求 13 次被 moving 拒掉，
+        # 因为 A3D 导航时恒有 v_min 巡航速度、自愈时恒在转）。
+        # 改成服务自己先停车：把 setpoint 连续置零 clear_hold 秒，
+        # 让底盘停下（桥会发 V,0,0 / S），再清图，然后自然恢复导航。
+        self.recover_pending = False       # 打断正在进行的自愈
+        self.recover.active = False
+        t_end = time.monotonic() + max(0.0, self.clear_hold)
+        while time.monotonic() < t_end:
+            self._publish_motion(Twist())
+            time.sleep(0.05)
+        self._publish_motion(Twist())
 
         cells_before = int((self.map.cnt > 0).sum())
         self.map.clear()
@@ -773,7 +800,8 @@ class A3DNode(Node):
                     pass
 
         cells_after = int((self.map.cnt > 0).sum())
-        payload = {'t': stamp, 'cells_before': cells_before,
+        payload = {'t': stamp, 'stopped_for_s': round(self.clear_hold, 2),
+                   'cells_before': cells_before,
                    'cells_after': cells_after, 'source': 'service'}
         response.success = True
         response.message = json.dumps(
@@ -842,11 +870,16 @@ class A3DNode(Node):
         return False
 
     # ------------------------------------------------------------------ scan
-    def _current_yaw(self) -> float:
-        q = self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
-            return quat_yaw(*q)
+    def _odom_yaw(self) -> float:
+        """当前航向：/odom 的 yaw（a3d_odom 用陀螺积分，含零偏与 ZUPT）。"""
+        if self.odom is not None:
+            q = self.odom.pose.pose.orientation
+            return quat_yaw(q.x, q.y, q.z, q.w)
         return float(self.pose[3])
+
+    def _current_yaw(self) -> float:
+        """给扫描/恢复用的航向（不能用 Livox IMU 的 orientation，它不提供姿态）。"""
+        return pick_yaw(self.imu_q, self._odom_yaw(), self.yaw_source)
 
     def _begin_scan(self, reason: str) -> None:
         self.scan.begin(self._current_yaw(), time.monotonic(), reason)

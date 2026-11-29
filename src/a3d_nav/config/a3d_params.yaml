@@ -13,6 +13,10 @@
     odom_topic: /odom
     base_frame: base_link
     map_frame: map
+    # 航向来源：auto = IMU 有姿态就用 IMU，否则退回 /odom（陀螺积分）。
+    # Livox Mid-360 的 IMU 不提供姿态（orientation 恒为单位四元数），
+    # 实车必须保持 auto（或显式 odom），否则地图 yaw 恒为 0 → 转弯时点云错位。
+    yaw_source: auto
 
     # task
     # 默认目标 = 原点：只做目标点导航，没收到 /goal_pose 不允许起步。
@@ -114,7 +118,7 @@
     recover_gain_dist: 2.0     # 恢复后走这么远说明有效，计数清零 [m]
     recover_scan_rate: 0.6     # 原地旋转角速度 [rad/s]（360° ≈ 10.5 s）
     recover_scan_deg: 360.0
-    recover_scan_timeout: 45.0
+    recover_scan_timeout: 20.0   # 转不动就别白等 45 s（实测底盘不吃大角度时会超时）
 
     # output
     log_csv: ~/.ros/a3d_run.csv
@@ -140,6 +144,9 @@
     map_window_dist: 10.0
     map_window_ticks: 400
     map_window: 40.0       # 仅 map_window_mode=time 时生效
+
+    # 清图：服务内部先把 setpoint 归零这么久，让底盘停稳，再清 local-map
+    clear_hold: 0.4
 
     # GNSS 门控重锚：连续被拒这么多次且质量仍合格（多半是搬车/换场地）
     # → 接受这次大位移并把位姿重锚到 GNSS，避免门控永久锁死。

@@ -253,3 +253,30 @@ def test_motion_plain_pursuit_without_a_virtual_point():
     v, w = motion_command(0.1, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
     assert 0.18 <= v <= 0.28
     assert w > 0.0
+
+
+# --------------------------------------------------------------------------- #
+# 航向来源：Livox Mid-360 的 IMU 不提供姿态（2026-11-29 实车发现）
+# --------------------------------------------------------------------------- #
+def test_quat_is_identity_detects_livox_imu():
+    from a3d_nav.a3d_core import quat_is_identity
+    assert quat_is_identity((0.0, 0.0, 0.0, 1.0))       # Livox 恒发这个
+    assert quat_is_identity((0.0, 0.0, 0.0, -1.0))
+    assert quat_is_identity(None)
+    assert not quat_is_identity((0.0, 0.0, 0.383, 0.924))   # 真转了 45°
+    assert not quat_is_identity((0.10, 0.0, 0.0, 0.995))   # 11° 侧倾，超过噪声容差
+
+
+def test_pick_yaw_falls_back_to_odom_when_imu_has_no_attitude():
+    """IMU 只有角速度时，航向必须退回 /odom，否则地图 yaw 会永远钉在 0。"""
+    from a3d_nav.a3d_core import pick_yaw
+    odom_yaw = math.radians(30.0)
+    assert abs(pick_yaw((0.0, 0.0, 0.0, 1.0), odom_yaw) - odom_yaw) < 1e-9
+    assert abs(pick_yaw(None, odom_yaw) - odom_yaw) < 1e-9
+    # 显式 odom / imu
+    assert abs(pick_yaw((0.0, 0.0, 0.383, 0.924), odom_yaw, 'odom')
+               - odom_yaw) < 1e-9
+    q45 = (0.0, 0.0, math.sin(math.radians(22.5)), math.cos(math.radians(22.5)))
+    assert abs(pick_yaw(q45, odom_yaw, 'imu') - math.radians(45.0)) < 1e-9
+    # auto 且 IMU 有姿态 → 用 IMU
+    assert abs(pick_yaw(q45, odom_yaw, 'auto') - math.radians(45.0)) < 1e-9

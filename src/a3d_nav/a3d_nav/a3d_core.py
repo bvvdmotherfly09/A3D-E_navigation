@@ -110,6 +110,44 @@ class A3DResult:
 # --------------------------------------------------------------------------- #
 # Rotations / leveling
 # --------------------------------------------------------------------------- #
+def quat_is_identity(q, tol: float = 0.05) -> bool:
+    """四元数是否"没在转"（≈ 单位四元数）。
+
+    Livox Mid-360 的 IMU **不提供姿态**：``/livox/imu`` 的 ``orientation``
+    恒为 (0,0,0,1)、``orientation_covariance`` 全 0。如果直接拿它算航向就永远是 0，
+    地图会在机器人转弯时按"没转"插入点云（2026-11-29 室外实测：机器人转了
+    360°，而地图 pose 的 yaw 全程 0.0°）。
+    """
+    if q is None:
+        return True
+    x, y, z, w = (float(v) for v in q)
+    return (abs(x) + abs(y) + abs(z)) <= tol and abs(abs(w) - 1.0) <= tol
+
+
+def pick_yaw(imu_q, odom_yaw: float, source: str = 'auto') -> float:
+    """挑一个可用的航向。
+
+    * ``source='odom'``：总是用 /odom 的 yaw（陀螺积分，推荐实车）；
+    * ``source='imu'``：总是用 IMU 四元数；
+    * ``source='auto'``（默认）：IMU 姿态恒为单位四元数（Livox 就是这样）时
+      退回 /odom，否则用 IMU。
+    """
+    src = str(source or 'auto').lower()
+    if src == 'odom':
+        return float(odom_yaw)
+    if src == 'imu':
+        return float(quat_yaw_of(imu_q)) if imu_q is not None else float(odom_yaw)
+    if imu_q is None or quat_is_identity(imu_q):
+        return float(odom_yaw)
+    return float(quat_yaw_of(imu_q))
+
+
+def quat_yaw_of(q) -> float:
+    """Yaw from a quaternion (x, y, z, w)."""
+    x, y, z, w = (float(v) for v in q)
+    return float(np.arctan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)))
+
+
 def quat_to_matrix(x: float, y: float, z: float, w: float) -> np.ndarray:
     """Quaternion (x, y, z, w) -> 3x3 rotation matrix."""
     n = np.sqrt(x * x + y * y + z * z + w * w)
