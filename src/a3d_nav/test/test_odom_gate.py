@@ -108,3 +108,66 @@ def test_deadband_velocity():
     assert deadband_velocity(0.01, -0.01) == (0.0, 0.0)
     v, w = deadband_velocity(0.2, -0.5)
     assert v == 0.2 and w == -0.5
+
+
+# --------------------------------------------------------------------------- #
+# 指令 vs IMU 的二重确认
+# --------------------------------------------------------------------------- #
+from a3d_nav.odom_gate import MotionGate, MotionGateConfig  # noqa: E402
+
+
+def test_motion_gate_normal_rotation_passes():
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    v = g.update(0.0, v_cmd=0.0, w_cmd=0.6, gyro=0.55, acc_lp=0.0, acc_jitter=0.0)
+    assert not v.blocked
+    v = g.update(3.0, v_cmd=0.0, w_cmd=0.6, gyro=0.6, acc_lp=0.0, acc_jitter=0.0)
+    assert not v.blocked and v.reason == ''
+
+
+def test_motion_gate_blocks_when_turn_not_executed():
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    # 指令要求转 0.6 rad/s，陀螺一直≈0 → 2 s 后判定位原地不动
+    assert not g.update(0.0, v_cmd=0.0, w_cmd=0.6, gyro=0.0,
+                        acc_lp=0.0, acc_jitter=0.0).blocked
+    assert not g.update(1.0, v_cmd=0.0, w_cmd=0.6, gyro=0.0,
+                        acc_lp=0.0, acc_jitter=0.0).blocked
+    v = g.update(2.1, v_cmd=0.0, w_cmd=0.6, gyro=0.0, acc_lp=0.0, acc_jitter=0.0)
+    assert v.blocked and v.reason == 'turn_no_response'
+
+
+def test_motion_gate_blocks_when_forward_not_executed():
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    for t in (0.0, 1.0):
+        assert not g.update(t, v_cmd=0.28, w_cmd=0.0, gyro=0.0,
+                            acc_lp=0.0, acc_jitter=0.01).blocked
+    v = g.update(2.2, v_cmd=0.28, w_cmd=0.0, gyro=0.0,
+                 acc_lp=0.0, acc_jitter=0.01)
+    assert v.blocked and v.reason == 'no_motion_evidence'
+
+
+def test_motion_gate_recovery_clears_block():
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    g.update(0.0, v_cmd=0.28, w_cmd=0.0, gyro=0.0, acc_lp=0.0, acc_jitter=0.0)
+    assert g.update(2.5, v_cmd=0.28, w_cmd=0.0, gyro=0.0,
+                    acc_lp=0.0, acc_jitter=0.0).blocked
+    # IMU 出现真实加速 → 立刻恢复
+    v = g.update(2.6, v_cmd=0.28, w_cmd=0.0, gyro=0.0,
+                 acc_lp=0.3, acc_jitter=0.05)
+    assert not v.blocked
+
+
+def test_motion_gate_slip_does_not_freeze():
+    """履带空转（抖动大）时加速度计无法分辨打滑与行驶，只标记不冻结。"""
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    for t in (0.0, 1.0, 2.5):
+        v = g.update(t, v_cmd=0.28, w_cmd=0.0, gyro=0.0,
+                     acc_lp=0.02, acc_jitter=0.6)
+    assert not v.blocked
+    assert v.slip_suspect
+
+
+def test_motion_gate_ignores_idle_commands():
+    g = MotionGate(MotionGateConfig(hold=2.0))
+    v = g.update(5.0, v_cmd=0.0, w_cmd=0.0, gyro=0.0,
+                 acc_lp=0.0, acc_jitter=0.0)
+    assert not v.blocked

@@ -50,6 +50,7 @@ import json
 import math
 import time
 
+import numpy as np
 import rclpy
 from geometry_msgs.msg import Quaternion, TransformStamped, Twist
 from nav_msgs.msg import Odometry
@@ -58,8 +59,9 @@ from sensor_msgs.msg import Imu, NavSatFix
 from std_msgs.msg import Float64MultiArray, String
 from tf2_ros import TransformBroadcaster
 
-from .odom_gate import (FrameAligner, GateConfig, GnssGate, PullConfig,
-                        correct_position, deadband_velocity, wrap_pi)
+from .odom_gate import (FrameAligner, GateConfig, GnssGate, MotionGate,
+                        MotionGateConfig, PullConfig, correct_position,
+                        deadband_velocity, wrap_pi)
 
 try:
     from sensor_msgs.msg import NavSatStatus
@@ -112,6 +114,24 @@ class A3dOdom(Node):
             max_step=float(p('gnss_max_step', 0.35).value),
         )
         self.aligner = FrameAligner(align_dist=self.align_dist)
+        # 指令 vs IMU 的二重确认：指令发了但 IMU 说车没动 → odom 按原地处理
+        self.motion_gate = MotionGate(MotionGateConfig(
+            v_cmd_min=float(p('motion_check_v_min', 0.06).value),
+            w_cmd_min=float(p('motion_check_w_min', 0.10).value),
+            hold=float(p('motion_check_hold', 2.0).value),
+            gyro_eps=float(p('motion_check_gyro_eps', 0.02).value),
+            gyro_frac=float(p('motion_check_gyro_frac', 0.20).value),
+            acc_eps=float(p('motion_check_acc_eps', 0.06).value),
+            jitter_eps=float(p('motion_check_jitter_eps', 0.25).value),
+        ))
+        # 水平加速度的「低通」与「高频抖动」两个统计量（重力分量已扣除）
+        self.up_body = None            # 体坐标系里「上」的方向（静止时标定）
+        self.up_sum = np.zeros(3)
+        self.up_n = 0
+        self.acc_lp = 0.0
+        self.acc_jit = 0.0
+        self.imu_gyro = 0.0
+        self.verdict = None
 
         # ---- 状态 ---------------------------------------------------------
         self.bias_z = 0.0
@@ -180,12 +200,34 @@ class A3dOdom(Node):
             return
 
         gz = msg.angular_velocity.z
-        # 启动前 1 秒认为静止，累计陀螺零偏
+        acc = msg.linear_acceleration
+        a = np.array([acc.x, acc.y, acc.z], dtype=float)
+        # ---- 重力方向标定（启动前 200 帧 ≈ 1 s，认为静止）----
         if self.bias_n < 200:
             self.bias_sum += gz
             self.bias_n += 1
             self.bias_z = self.bias_sum / self.bias_n
+            if np.linalg.norm(a) > 1e-3:
+                self.up_sum += a / np.linalg.norm(a)
+                self.up_n += 1
+                self.up_body = self.up_sum / max(self.up_n, 1)
+                self.up_body /= max(np.linalg.norm(self.up_body), 1e-9)
             return
+
+        # ---- 水平加速度：扣掉重力分量，再分「低通」与「高频抖动」-------
+        # 低通大 → 车在加/减速（真在动）；抖动大 → 履带在转（可能空转打滑）；
+        # 两者都小 → 履带没动，指令没被执行。
+        if self.up_body is not None:
+            a_h = a - float(a @ self.up_body) * self.up_body
+        else:
+            a_h = a.copy()
+            a_h[2] -= 9.81
+        mag = float(np.linalg.norm(a_h))
+        alpha = 0.10                      # ~0.3 s 时间常数（200 Hz）
+        prev_lp = self.acc_lp
+        self.acc_lp += alpha * (mag - self.acc_lp)
+        self.acc_jit += alpha * (abs(mag - prev_lp) - self.acc_jit)
+        self.imu_gyro = gz - self.bias_z
 
         # ZUPT：静止时慢速跟踪零偏（温漂），不积分航向
         if self.zupd and self._is_still_vehicle():
@@ -317,9 +359,18 @@ class A3dOdom(Node):
         # 死航推算：指令新鲜则用指令速度，断流则衰减到 0（deadman）
         fresh = (time.time() - self.cmd_wall) < self.cmd_timeout
         v = self.cmd_v if fresh else 0.0
+        w_cmd = self.cmd_w if fresh else 0.0
         if not fresh:
             self.cmd_src = 'idle'
         v, _ = deadband_velocity(v, 0.0)
+
+        # ---- 二重确认：指令要求动，但 IMU 说没动 → 位置/速度都按原地处理 ----
+        self.verdict = self.motion_gate.update(
+            time.time(), v_cmd=v, w_cmd=w_cmd, gyro=self.imu_gyro,
+            acc_lp=self.acc_lp, acc_jitter=self.acc_jit)
+        if self.verdict.blocked:
+            v = 0.0
+            self.w = 0.0
         self.v = v
         if 0.0 < dt < 0.2 and abs(v) > 0.0:
             mid = self.yaw
@@ -365,6 +416,18 @@ class A3dOdom(Node):
             'w': round(self.w, 3),
             'cmd_src': self.cmd_src,
             'bias_z': round(self.bias_z, 5),
+            # 指令 vs IMU 的二重确认：blocked=True 表示「发了速度但车没动」，
+            # 这时 /odom 的位置按原地处理（累计 2 s 仍无响应即触发）
+            'motion': {
+                'blocked': bool(self.verdict.blocked) if self.verdict else False,
+                'reason': self.verdict.reason if self.verdict else '',
+                'turn_fail_s': round(self.verdict.turn_fail_s, 2) if self.verdict else 0.0,
+                'lin_fail_s': round(self.verdict.lin_fail_s, 2) if self.verdict else 0.0,
+                'slip_suspect': bool(self.verdict.slip_suspect) if self.verdict else False,
+                'acc_lp': round(self.acc_lp, 3),
+                'acc_jitter': round(self.acc_jit, 3),
+                'gyro': round(self.imu_gyro, 3),
+            },
             'gnss': {
                 'state': g.state,
                 'fix': self.gnss_fix,

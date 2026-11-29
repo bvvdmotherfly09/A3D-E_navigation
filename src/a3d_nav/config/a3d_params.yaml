@@ -78,6 +78,16 @@
     scan_timeout: 45.0
     scan_before_escape: false
 
+    # 指令 vs IMU 的二重确认（a3d_odom）：指令要求动、但 Livox IMU 说没动
+    # → /odom 的位移按原地处理，避免「车被顶住但 odom 继续前进」把看门狗骗过去。
+    # 注意：履带空转（打滑）时加速度计分不清「打滑」和「正常振动」，
+    # 这种情况只会在 /odom/status 里标 slip_suspect，不冻结。
+    motion_check_v_min: 0.06        # 指令线速度阈值 [m/s]
+    motion_check_w_min: 0.10        # 指令角速度阈值 [rad/s]
+    motion_check_hold: 2.0          # 连续无响应多久判定原地不动 [s]
+    motion_check_acc_eps: 0.06      # 低通水平加速度阈值 [m/s^2]
+    motion_check_jitter_eps: 0.25   # 高频抖动阈值（超过=履带在转）[m/s^2]
+
     # 用 /odom.twist 结合 IMU 航向积分；实车 a3d_odom 已把带门控的 GNSS
     # 绝对位置融进 /odom.pose，所以这里默认 false（直接用 pose，才有绝对锚定）。
     use_odom_twist: false

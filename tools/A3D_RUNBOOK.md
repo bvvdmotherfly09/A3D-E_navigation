@@ -240,6 +240,9 @@ ros2 topic echo /odom/status --once --field data
 | `gnss.rejected` / `used` | 被拒 / 被采纳的 fix 数 | `used` 应持续增长 |
 | `gnss.last_pull` | 上一次位置修正量 [m]（有死区 + 单次限幅 0.35 m） | 不该出现大幅跳变 |
 | `cmd_src` | 当前速度来源：`setpoint`（angle 模式）/`cmd_vel`/`idle` | 走起来是 `setpoint` |
+| `motion.blocked` | **指令 vs IMU 二重确认**：`true` = 下了速度但 IMU 说车没动，`/odom` 位移按 0 处理 | 正常行驶为 `false` |
+| `motion.reason` | `turn_no_response`（要它转但它没转）/ `no_motion_evidence`（要它走但加速度计毫无证据） | 空串 |
+| `motion.slip_suspect` | 抖动大但位移没证据 → 疑似履带空转/打滑（**不冻结**，只提示） | `false` |
 
 **这套为什么能治「画龙」**（旧实现的三个坑，已修）：
 1. angle 模式下 A3D 只发 `/a3d/motion_setpoint`，旧 `a3d_odom` 只订 `/cmd_vel`
@@ -249,9 +252,18 @@ ros2 topic echo /odom/status --once --field data
 3. 位置用东/北、航向从 0 起 → 两者不在同一坐标系；现在用「走出 1 m 的航迹角
    − 同时刻 IMU yaw」定标一个固定偏置，再把 ENU 旋进 odom。
 
-> 已知限制：Mid-360 内置 IMU **没有磁力计**，长时航向仍会漂；GNSS 长时间丢失
-> 后绝对位置也只能靠履带推算。要更强就得接 `robot_localization` EKF 或 LIO，
-> 见 `里程计方案交接手册.md` 的 B/C 方案。
+**位置是按「指令速度」推算的**，所以额外加了一层「指令 vs IMU」的二重确认：
+指令要求以 `w` 转，但陀螺实测远小于指令；或指令要求走，但水平加速度低通与
+高频抖动都接近 0 —— 连续 2 s 就判定「原地不动」，这一帧的位移按 0 算。
+这样车顶在墙上时 `/odom` 不会继续前进，A3D 的看门狗（10 s 位移 < 0.5 m）
+才有机会触发。
+
+> 已知限制 1：Mid-360 内置 IMU **没有磁力计**，长时航向仍会漂；GNSS 长时间
+> 丢失后绝对位置也只能靠履带推算。要更强就得接 `robot_localization` EKF 或
+> LIO，见 `里程计方案交接手册.md` 的 B/C 方案。
+> 已知限制 2：**履带空转打滑**加速度计分辨不了（打滑的振动和正常行驶一样大），
+> 这种只会标 `slip_suspect`，不冻结。要真正识别打滑需要下位机 `T` 遥测
+> （编码器实测 rps）做对照，那是交接手册里的中期/长期方案。
 
 ### 搬运 / 挪车之后必须「清空地图」
 

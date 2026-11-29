@@ -162,6 +162,99 @@ class FrameAligner:
 
 
 # --------------------------------------------------------------------------- #
+# 指令 vs IMU 的「二重确认」
+# --------------------------------------------------------------------------- #
+@dataclass
+class MotionGateConfig:
+    """指令速度与 IMU 实测的交叉校验阈值。"""
+
+    v_cmd_min: float = 0.06       # 指令线速度小于它不校验平移 [m/s]
+    w_cmd_min: float = 0.10       # 指令角速度小于它不校验旋转 [rad/s]
+    hold: float = 2.0             # 连续「没响应」多久判定为原地不动 [s]
+    gyro_eps: float = 0.02        # 陀螺零偏抖动下限 [rad/s]
+    gyro_frac: float = 0.20       # 实测角速度至少是指令的这个比例才算转了
+    acc_eps: float = 0.06         # 低通水平加速度大于它才算「在加速」 [m/s^2]
+    jitter_eps: float = 0.25      # 高频抖动大于它说明轮子在空转 [m/s^2]
+
+
+@dataclass
+class MotionVerdict:
+    blocked: bool                 # True = 指令发了但车没动 → odom 按原地处理
+    reason: str = ''              # '' | 'turn_no_response' | 'no_motion_evidence'
+    turn_fail_s: float = 0.0      # 旋转「没响应」已持续多久
+    lin_fail_s: float = 0.0       # 平移「没响应」已持续多久
+    slip_suspect: bool = False    # 抖动很大但位移没证据：轮子在空转（打滑）
+
+    def __bool__(self) -> bool:
+        return self.blocked
+
+
+class MotionGate:
+    """用 Livox 内置 IMU 给「指令速度」做二重确认。
+
+    背景：`a3d_odom` 的位置是按**指令速度**推算的（没有真实轮速反馈）。
+    车被墙顶住、履带还在转时，odom 会一直前进，A3D 的
+    「10 s 位移 < 0.5 m」看门狗永远不触发。这里用 IMU 做交叉校验：
+
+    * **旋转**（强证据）：指令要求以 ``w_cmd`` 转，但陀螺实测
+      ``|gyro_z| < max(gyro_eps, gyro_frac*|w_cmd|)`` 持续 ``hold`` 秒
+      → ``turn_no_response``；
+    * **平移**（弱证据）：指令要求走，但水平加速度低通 ≈ 0 **且** 高频抖动
+      也小（说明履带没在动）持续 ``hold`` 秒 → ``no_motion_evidence``；
+      若抖动很大（履带空转）则不算「原地不动」，只标 ``slip_suspect``，
+      因为加速度计分不清「打滑」和「正常行驶的振动」。
+
+    判定 ``blocked`` 时，调用方应把该帧的位移按 0 处理（原地不动）。
+    """
+
+    def __init__(self, cfg: MotionGateConfig | None = None) -> None:
+        self.cfg = cfg or MotionGateConfig()
+        self._turn_since: float | None = None
+        self._lin_since: float | None = None
+
+    @staticmethod
+    def _elapsed(since: float | None, now: float) -> float:
+        return 0.0 if since is None else max(0.0, now - since)
+
+    def update(self, now: float, *, v_cmd: float, w_cmd: float, gyro: float,
+               acc_lp: float, acc_jitter: float) -> MotionVerdict:
+        cfg = self.cfg
+        # ---- 旋转 ------------------------------------------------------
+        turn_ok = True
+        if abs(w_cmd) >= cfg.w_cmd_min:
+            turn_ok = abs(gyro) >= max(cfg.gyro_eps,
+                                       cfg.gyro_frac * abs(w_cmd))
+        if turn_ok or abs(w_cmd) < cfg.w_cmd_min:
+            self._turn_since = None
+        elif self._turn_since is None:
+            self._turn_since = now
+
+        # ---- 平移 ------------------------------------------------------
+        lin_ok = True
+        slip = False
+        if abs(v_cmd) >= cfg.v_cmd_min:
+            moving = acc_lp >= cfg.acc_eps
+            spinning = acc_jitter >= cfg.jitter_eps
+            slip = spinning and not moving
+            lin_ok = moving or spinning
+        if lin_ok or abs(v_cmd) < cfg.v_cmd_min:
+            self._lin_since = None
+        elif self._lin_since is None:
+            self._lin_since = now
+
+        turn_fail = self._elapsed(self._turn_since, now)
+        lin_fail = self._elapsed(self._lin_since, now)
+        reason = ''
+        if turn_fail >= cfg.hold:
+            reason = 'turn_no_response'
+        elif lin_fail >= cfg.hold:
+            reason = 'no_motion_evidence'
+        return MotionVerdict(blocked=bool(reason), reason=reason,
+                             turn_fail_s=turn_fail, lin_fail_s=lin_fail,
+                             slip_suspect=slip)
+
+
+# --------------------------------------------------------------------------- #
 # 加权互补拉回
 # --------------------------------------------------------------------------- #
 @dataclass
