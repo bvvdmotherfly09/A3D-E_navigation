@@ -44,17 +44,28 @@ ros2 run a3d_nav lower_bridge --ros-args \
 #   日志应出现 "startup spin done; A3D navigation may start"
 
 # ⑥ A3D 导航（约 +10°C，60-65°C 属正常）
+#   参数文件现在是必须的：/** 键、非对称稳定域 20/12/10、flatness 0.92、
+#   distance 保留窗口、failure_* 看门狗、require_goal 门控都在里面。
 ros2 run a3d_nav a3d_node --ros-args \
-  -p cloud_topic:=/livox/lidar -p odom_topic:=/odom -p startup_spin:=false
+  --params-file "$(ros2 pkg prefix a3d_nav)/share/a3d_nav/config/a3d_params.yaml" \
+  -p cloud_topic:=/livox/lidar -p odom_topic:=/odom -p startup_spin:=true
 ```
 
 **判断是否正常**（看 ⑥ 的日志，不用 topic 探测）：
 ```
-state=NAVIGATE best=3 theta=+45.0deg vR=0.68 map=4561 icp=0.14   ← 正常
-state=STALLED  best=-1 (且一直不变化)                              ← 无可行方向
+A3D ready: ... stability=+20/-12/10deg flat>=0.92 require_goal=True   ← 参数吃到了
+state=WAIT_GOAL      ← 正常：还没下发 /goal_pose，车不动（安全）
+state=SPINUP         ← 正常：等 lower_bridge 的 360° 自转结束
+state=NAVIGATE best=3 theta=+45.0deg vR=0.68 map=4561 icp=0.14       ← 正常
+state=STALLED  best=-1 (且一直不变化)                                 ← 无可行方向
+state=FAILED         ← 看门狗判定卡住（10 s 位移<0.5 m 或航向 3 次>90° 反转）
 ```
+- **没有 `/goal_pose` 就不会动**：`require_goal: true`，状态停在 `WAIT_GOAL`。
+  以前没下发成功时车会自己往默认目标（22 m）跑，现在不会。
 - `STALLED` 初始几秒正常；长时间 `best=-1` 说明周围被判定为不可通行或底盘没动
 - 架空时轮子空转、里程计不动，A3D 会反复 `STALLED`，**属正常**
+- `FAILED` 后车会保持停车（进程不退，CSV/状态仍可看）。想继续：重新下发目标
+  （`on_goal` 会把看门狗计时器清掉），或调大 `failure_grace/failure_window`
 
 ### 3. 推给 PC（可选，另开终端）
 ```bash
@@ -90,6 +101,8 @@ PC 连上后 IP 一般是 `10.42.0.2` 或 `10.42.0.149`，用 `ipconfig` 确认�
 
 > 原来的「Nav2 俯视图」已经没有了 —— Nav2 和 2D 建图整条链路都已删除，
 > 现在只有「目标点导航」，由 A3D 自己完成（没有自主探索）。
+>
+> 页面里「清空地图 local-map」框是搬运/挪车后的一键清图（详见第四节·七）。
 
 ## 三、下发 GNSS 目标点
 页面上「GNSS 导航图」栏填入**目标纬度 / 目标经度** → 点「➤ 前往目标」
@@ -207,6 +220,67 @@ ros2 bag play  bags/a3d_20261121_180719/bag
   实际速度看 `/a3d/motion_setpoint`。
 - SS-Map 发布频率可调：`a3d_node` 参数 `ssmap_publish_hz`（默认 2.0，0=关闭）。
 
+## 四·七、定位健康度与搬运清图（2026-11 新增）
+
+### 定位：`/odom/status` 一句话看懂
+
+`a3d_odom` 每秒发一条 `/odom/status`（JSON）。它现在是
+「履带指令 + IMU 陀螺」做骨架、GNSS 只做**带门控的慢速绝对观测**：
+
+```bash
+ros2 topic echo /odom/status --once --field data
+```
+
+| 字段 | 含义 | 正常 |
+|---|---|---|
+| `gnss.state` | `ok` / `degraded` / `lost` | 跑起来并出了 1 m 后应为 `ok` |
+| `gnss.aligned` / `offset_deg` | ENU→odom 航向偏置是否定标 / 值 | 走出 1 m 后 `true` |
+| `gnss.sats` / `hdop` | 质量门控输入（要求 `sats>=8`、`hdop<=1.5`） | 户外 ≥ 10 颗 |
+| `gnss.jumps` | 被「跳变拒绝」的次数（单帧 > 2 m） | 树荫/墙边会增长，正常 |
+| `gnss.rejected` / `used` | 被拒 / 被采纳的 fix 数 | `used` 应持续增长 |
+| `gnss.last_pull` | 上一次位置修正量 [m]（有死区 + 单次限幅 0.35 m） | 不该出现大幅跳变 |
+| `cmd_src` | 当前速度来源：`setpoint`（angle 模式）/`cmd_vel`/`idle` | 走起来是 `setpoint` |
+
+**这套为什么能治「画龙」**（旧实现的三个坑，已修）：
+1. angle 模式下 A3D 只发 `/a3d/motion_setpoint`，旧 `a3d_odom` 只订 `/cmd_vel`
+   → `twist.linear.x` 恒 0；现在 `setpoint` 是主速度源；
+2. GNSS 原先是 `x += (de-x)*0.15` 无条件硬拉回，多径 3-5 m 一帧就把位姿拽走；
+   现在质量门控 + 跳变拒绝 + 死区 + 单次限幅，连续拒绝直接停拉（`degraded`）；
+3. 位置用东/北、航向从 0 起 → 两者不在同一坐标系；现在用「走出 1 m 的航迹角
+   − 同时刻 IMU yaw」定标一个固定偏置，再把 ENU 旋进 odom。
+
+> 已知限制：Mid-360 内置 IMU **没有磁力计**，长时航向仍会漂；GNSS 长时间丢失
+> 后绝对位置也只能靠履带推算。要更强就得接 `robot_localization` EKF 或 LIO，
+> 见 `里程计方案交接手册.md` 的 B/C 方案。
+
+### 搬运 / 挪车之后必须「清空地图」
+
+轮子不转时 `/odom` 不动，`local_map` 仍保留**旧位置**的点云；等 GNSS 把位姿
+拉到新位置后，新旧点云叠加 → 幽灵墙/幽灵台阶 → ICP 拉偏、A3D 误判。
+**现场流程**：
+
+```
+停车 → 搬运 → 就位/上电 → 等 GNSS fix（看 /odom/status 的 gnss.state=ok）
+   → PC 页面点「🗑 清空地图」→ 原地 360° 自转（可选，重建初始地图）→ 导航
+```
+
+* 按钮在 PC 页面「清空地图 local-map」框里，**有二次确认**，与急停/录制同一屏。
+* 板端接口：`/a3d/clear_map`（`std_srvs/Trigger`）+ `/a3d/map_cleared` 事件（进 bag）。
+* **只清**地图与 A3D 内部状态；**不动** `/odom`、GNSS 原点、`/goal_pose`、bag 文件。
+* 安全门控（板端做，不靠网页）：
+  - 车必须**停稳 1 s**（`|v|<0.05` 且 `|ω|<0.05`），否则返回 `reason=moving`；
+  - 正在 360° 扫描时返回 `reason=scanning`；
+  - `map_enabled=false` 时返回 `reason=map_disabled`。
+* 网页/命令行都能测：
+  ```bash
+  ros2 service call /a3d/clear_map std_srvs/srv/Trigger "{}"
+  # success=True  message='{"ok": true, "cells_before": 20173, "cells_after": 0, ...}'
+  curl -sX POST http://<板子IP>:8080/map/clear      # 409=车在动 503=ROS 不可用
+  ```
+* `web_ui.py` 的 bag 话题表已加 `/a3d/map_cleared`、`/odom/status`。
+
+---
+
 ## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）
 
 先跑自检（**不需要雷达、不动车、几乎不加热**，约 40 秒）：
@@ -279,5 +353,18 @@ PC 端日志现在会写断开原因，例如：
 ## 六、当前已知待办
 1. ~~`lower_bridge` 未接停机闩锁~~ —— **已修复**：`tick()` 里每 200 ms 检查 `.estop`，
    闩锁存在就只发 `S`；PC 页面「停止」按钮已复用它（点「启动」可清除闩锁）
-2. 电池信息未显示（STM32 ASCII `STATUS` 无电池字段）
-3. 架空时 A3D 长期 `STALLED` 属正常现象，实地测试才准
+2. ~~稳定域/门控是旧参数~~ —— **已修**：`a3d_params.yaml` 改成 `/**` 键 +
+   非对称 20/12/10 + flatness 0.92 + distance 保留窗口；启动日志会打印实际值
+3. ~~没目标时车自己跑~~ —— **已修**：`require_goal: true` + `WAIT_GOAL` 状态
+4. ~~angle 模式 `/odom.twist` 恒 0~~ —— **已修**：`a3d_odom` 主速度源是
+   `/a3d/motion_setpoint`
+5. ~~GNSS 硬拉回导致画龙~~ —— **已修（A 方案）**：门控 + 跳变拒绝 + 加权限幅 +
+   坐标系对齐，见「四·七」。**未做**：EKF / LIO 融合（见交接手册 B/C）
+6. ~~搬运后无法清图~~ —— **已加**：PC 页面「清空地图」+ `/a3d/clear_map`
+7. **A3D-E 脱困（D1–D4 / ESCAPE）仍未合入**：pocket 类死路没有脱困手段，
+   要合请按《integration项目关键待修改交接书》第 5 节做文件级移植
+8. 20 Hz 余量偏紧：RK3588 上合成点云实测单帧约 **66 ms**（x86 是 28.9 ms），
+   20 Hz 的预算只有 50 ms。温度走高或出现 `proc=` 明显上涨时，把
+   `control_rate_hz` 降到 15（不要降 `r_max`，会改变算法语义）
+9. 电池信息未显示（STM32 ASCII `STATUS` 无电池字段）
+10. 架空时 A3D 长期 `STALLED` 属正常现象，实地测试才准

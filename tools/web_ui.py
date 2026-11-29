@@ -317,6 +317,65 @@ def publish_goal(x: float, y: float, wait_s: float = 2.5) -> dict:
     return {"ok": True, "confirmed": False}
 
 
+# --------------------------------------------------------------------------- #
+# 清空 local-map（搬运机器人之后用）：常驻的 /a3d/clear_map 客户端。
+# 板端 a3d_node 里实现，静止门控 + 扫描门控都在板端做，这里只负责转发。
+CLEAR_MAP = {"client": None, "lock": threading.Lock(), "last": ""}
+
+
+def clear_map(timeout: float = 2.0) -> dict:
+    """调用板端 /a3d/clear_map，返回 {ok, reason, cells_before, cells_after}。"""
+    with CLEAR_MAP["lock"]:
+        cli = CLEAR_MAP["client"]
+    if cli is None:
+        return {"ok": False, "reason": "ros_unavailable",
+                "error": "web_ui 的 ROS 节点没起来（用了 --no-lidar？或没 source ROS）"}
+    try:
+        from std_srvs.srv import Trigger
+
+        if not cli.wait_for_service(timeout_sec=timeout):
+            return {"ok": False, "reason": "service_unavailable",
+                    "error": "/a3d/clear_map 不存在：a3d_node 在跑吗？"}
+        fut = cli.call_async(Trigger.Request())
+        end = time.time() + timeout
+        while not fut.done() and time.time() < end:
+            time.sleep(0.02)
+        if not fut.done():
+            return {"ok": False, "reason": "timeout",
+                    "error": f"{timeout:.1f}s 内没有响应"}
+        res = fut.result()
+        payload: dict = {"ok": bool(res.success), "reason": ""}
+        try:
+            info = json.loads(res.message or "{}")
+            payload.update(info)
+            payload["reason"] = "" if payload.get("ok") else info.get("reason", "")
+        except Exception:  # noqa: BLE001
+            payload["msg"] = res.message
+        payload["msg"] = payload.get("msg") or _clear_map_msg(payload)
+        with CLEAR_MAP["lock"]:
+            CLEAR_MAP["last"] = payload["msg"]
+        print(f"[MAP] {payload['msg']}", flush=True)
+        return payload
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "reason": "exception", "error": f"{exc}"}
+
+
+def _clear_map_msg(p: dict) -> str:
+    if p.get("ok"):
+        return (f"已清空 local-map：{p.get('cells_before', 0)} 个 cell → "
+                f"{p.get('cells_after', 0)}")
+    reason = p.get("reason") or ""
+    table = {
+        "moving": "车还在动（|v| 或 |ω| 不接近 0，且持续不到 1 s）→ 先停车再清图",
+        "scanning": "正在 360° 扫描，扫描结束后再清",
+        "map_disabled": "板端 map_enabled=false，没有可清的地图",
+        "ros_unavailable": "ROS 不可用（web_ui 用 --no-lidar 启动？）",
+        "service_unavailable": "/a3d/clear_map 服务不存在（a3d_node 没跑？）",
+        "timeout": "板端没在超时内响应",
+    }
+    return table.get(reason) or (p.get("error") or f"清图失败（{reason or '未知'}）")
+
+
 def lidar_watch() -> None:
     try:
         import rclpy
@@ -363,6 +422,15 @@ def lidar_watch() -> None:
         with GOAL_PUB["lock"]:
             GOAL_PUB["last_error"] = f"{type(exc).__name__}: {exc}"
         print(f"[GOAL] 目标发布器创建失败: {exc}", flush=True)
+
+    # 常驻清图服务客户端（搬运机器人后一键清 local-map）
+    try:
+        from std_srvs.srv import Trigger
+
+        with CLEAR_MAP["lock"]:
+            CLEAR_MAP["client"] = node.create_client(Trigger, '/a3d/clear_map')
+    except Exception as exc:  # noqa: BLE001
+        print(f"[MAP] 清图客户端创建失败: {exc}", flush=True)
 
     def cb_for(key):
         # raw=True：回调收到的是序列化字节，不做反序列化。
@@ -455,6 +523,8 @@ BAG_TOPICS = [
     "/a3d/ssmap",              # SS-Map（局部 2.5D 高程面）
     "/a3d/motion_setpoint",    # 发给底盘的速度
     "/cmd_vel",
+    "/a3d/map_cleared",        # 清图事件（谁在什么时候清了多少 cell）
+    "/odom/status",            # 里程计/定位健康度（GNSS 门控状态、被拒次数）
 ]
 
 BAG = {"proc": None, "dir": "", "started": 0.0, "topics": [], "skipped": [],
@@ -828,6 +898,14 @@ class Handler(BaseHTTPRequestHandler):
                 {"ok": r.get("ok", False), "confirmed": r.get("confirmed", False),
                  "unlocked": unlocked, "msg": msg},
                 ensure_ascii=False).encode(), "application/json")
+            return
+        if self.path.split("?")[0] == "/map/clear":
+            r = clear_map()
+            code = 200
+            if not r.get("ok"):
+                code = 409 if r.get("reason") in ("moving", "scanning") else 503
+            self._reply(code, json.dumps(r, ensure_ascii=False).encode(),
+                        "application/json")
             return
         if self.path.split("?")[0] == "/mission":
             _mission_handler(self, self.path)

@@ -613,6 +613,41 @@ def forward_record(action: str) -> dict:
         return {"ok": False, "error": str(exc)}
 
 
+def forward_clear_map() -> dict:
+    """把「清空地图」转发给板子 POST /map/clear（板端 /a3d/clear_map 服务）。
+
+    搬运机器人后必须做：不清图会留下旧位置的点云（幽灵障碍 → ICP 拉偏 →
+    A3D 误判），而重启节点会丢 /odom、目标与录制状态。
+    """
+    snap = snapshot()
+    board = BOARD_FIXED or snap["board"]
+    web_port = ((snap["state"] or {}).get("web_port")) or BOARD_PORT
+    if not board:
+        return {"ok": False, "error": "还没收到板子状态，无法下发指令"}
+    url = f"http://{board}:{web_port}/map/clear"
+    try:
+        req = urllib.request.Request(url, data=b"{}",
+                                     headers={"Content-Type": "application/json"},
+                                     method="POST")
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            r = json.loads(resp.read().decode() or "{}")
+        r["board"] = board
+        print(f"[MAP] 清图 -> {url} : {r.get('msg') or r}", flush=True)
+        return r
+    except urllib.error.HTTPError as exc:
+        # 板子用 409（车在动）/503（ROS 不可用）表达拒绝原因
+        try:
+            r = json.loads(exc.read().decode() or "{}")
+        except Exception:  # noqa: BLE001
+            r = {"ok": False, "error": f"HTTP {exc.code}"}
+        r.setdefault("ok", False)
+        print(f"[MAP] 清图被拒绝（HTTP {exc.code}）: {r.get('msg') or r}", flush=True)
+        return r
+    except (urllib.error.URLError, socket.timeout, ValueError) as exc:
+        print(f"[MAP] 清图失败: {exc}", flush=True)
+        return {"ok": False, "error": str(exc)}
+
+
 def save_pcd() -> dict:
     xyz = cloud_xyz()
     if xyz is None or xyz.shape[0] == 0:
@@ -668,8 +703,8 @@ button.halt{flex:1;background:#331f13;color:#ffb27a;border:1px solid #b26a2e;bor
  padding:10px 14px;cursor:pointer;font-size:14px;font-weight:600}
 button.halt:hover{background:#452a19}
 button.go:disabled,button.halt:disabled{opacity:.4;cursor:not-allowed}
-#mmsg{margin-top:8px;font-size:12px;min-height:16px;color:#8b949e}
-#mmsg.ok{color:#3fb950}#mmsg.bad{color:#f85149}
+#mmsg,#mmsg2{margin-top:8px;font-size:12px;min-height:16px;color:#8b949e}
+#mmsg.ok,#mmsg2.ok{color:#3fb950}#mmsg.bad,#mmsg2.bad{color:#f85149}
 #mstate.run{color:#3fb950}#mstate.halt{color:#ffb27a}
 /* ---- ROSBAG 录制 ---- */
 button.rec{flex:1;background:#2a1220;color:#ff7b72;border:1px solid #a1303a;border-radius:6px;
@@ -706,6 +741,12 @@ button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
   </div>
   <div id="mmsg">启动 = 解除停机闩锁；停止 = 拉停机闩锁（车不再动）</div>
   <div class="r" style="margin-top:6px"><span>状态 / 目标</span><span id="mstate">--</span></div>
+ </div>
+ <div class="box"><h2>清空地图 local-map</h2>
+  <div class="mbtns">
+   <button class="halt" id="mapclear">🗑 清空地图</button>
+  </div>
+  <div id="mmsg2">搬运/挪车后点这里：清掉旧位置点云（车必须停稳 1 s，按钮会二次确认）</div>
  </div>
  <div class="box"><h2>ROSBAG 录制</h2>
   <div class="mbtns">
@@ -889,6 +930,20 @@ async function record(action){
   a.disabled=false; b.disabled=false;
   tick();
 }
+// ---- 清空 local-map（搬运后防幽灵障碍）----
+$('mapclear').onclick=async()=>{
+  const m=$('mmsg2'), b=$('mapclear');
+  if(!confirm('确认清空板端 local-map？\n\n· 只清点云/地图，不动 /odom、目标与录制\n· 车必须已经停稳（否则会被拒绝）')) return;
+  b.disabled=true; m.className=''; m.textContent='正在清空…';
+  try{
+    const r=await (await fetch('/map/clear',{method:'POST'})).json();
+    if(r.ok){m.className='ok';
+      m.textContent='✔ '+(r.msg||('已清空 '+r.cells_before+' 个 cell'))
+        +' · '+new Date().toLocaleTimeString();}
+    else{m.className='bad';m.textContent='✘ '+(r.msg||r.error||'失败');}
+  }catch(e){m.className='bad';m.textContent='✘ '+e;}
+  b.disabled=false;
+};
 $('recstart').onclick=()=>record('start');
 $('recstop').onclick=()=>record('stop');
 $('btngoto').onclick=async()=>{
@@ -1005,6 +1060,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._reply(400, b'{"ok":false,"error":"bad lat/lon"}', "application/json")
                 return
             self._reply(200, json.dumps(goto_gps(lat, lon), ensure_ascii=False).encode(),
+                        "application/json")
+            return
+        if path == "/map/clear":
+            r = forward_clear_map()
+            self._reply(200, json.dumps(r, ensure_ascii=False).encode(),
                         "application/json")
             return
         if path == "/push":
