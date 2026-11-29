@@ -9,6 +9,7 @@ a3d_odom 会自动退回 IMU + 履带里程计。
 """
 
 import argparse
+import time
 
 import rclpy
 from rclpy.node import Node
@@ -41,12 +42,20 @@ class GnssFix(Node):
         self.st_pub = self.create_publisher(String, '/gnss/status', 10)
         self.n_fix = 0
         self.n_nofix = 0
+        self.last_gga_t = 0.0
+        self.alive_reported = True
         if serial is None:
             self.get_logger().error('没有 pyserial：sudo apt install python3-serial')
             raise SystemExit(1)
         self.ser = serial.Serial(port, baud, timeout=0.5)
         self.get_logger().info(f'GNSS 串口 {port} @ {baud}，发布 /gnss/fix')
         self.create_timer(0.05, self.poll)
+
+    def _publish_status(self, fix: int, sats: int, hdop, alive: bool) -> None:
+        st = String()
+        st.data = json.dumps({"fix": int(fix), "sats": int(sats),
+                              "hdop": hdop, "alive": bool(alive)})
+        self.st_pub.publish(st)
 
     def poll(self) -> None:
         try:
@@ -55,6 +64,13 @@ class GnssFix(Node):
             self.get_logger().warn(f'读串口失败: {exc}')
             return
         if not raw:
+            # 串口没数据：1.5 s 没收到 GGA 就报 alive=false，
+            # 让 a3d_odom 的门控进入 lost 而不是一直以为 GNSS 还在。
+            if self.last_gga_t and (time.time() - self.last_gga_t) > 1.5:
+                if self.alive_reported:
+                    self.alive_reported = False
+                    self.get_logger().warning('GNSS 无数据（>1.5 s），alive=false')
+                self._publish_status(0, 0, None, False)
             return
         line = raw.decode('ascii', 'ignore').strip()
         if not line.startswith('$') or 'GGA' not in line.split(',')[0]:
@@ -62,18 +78,20 @@ class GnssFix(Node):
         p = line[1:].split('*')[0].split(',')
         if len(p) < 10:
             return
+        self.last_gga_t = time.time()
+        self.alive_reported = True
         fix_q = p[6] or '0'
         sats = 0
         try:
             sats = int(p[7]) if p[7] else 0
         except ValueError:
             pass
-        st = String()
-        st.data = json.dumps({"fix": int(fix_q) if fix_q.isdigit() else 0,
-                              "sats": sats,
-                              "hdop": float(p[8]) if p[8] else None,
-                              "alive": True})
-        self.st_pub.publish(st)
+        hdop = None
+        try:
+            hdop = float(p[8]) if p[8] else None
+        except ValueError:
+            pass
+        self._publish_status(int(fix_q) if fix_q.isdigit() else 0, sats, hdop, True)
         if fix_q == '0':
             self.n_nofix += 1
             return
@@ -91,17 +109,15 @@ class GnssFix(Node):
             msg.altitude = float(p[9])
         except (ValueError, IndexError):
             msg.altitude = 0.0
-        try:
-            hdop = float(p[8]) if p[8] else 1.5
-        except ValueError:
-            hdop = 1.5
-        msg.position_covariance = [hdop * hdop] * 3 + [0.0] * 6
+        cov_h = hdop if hdop else 1.5
+        msg.position_covariance = [cov_h * cov_h] * 3 + [0.0] * 6
         msg.position_covariance_type = NavSatFix.COVARIANCE_TYPE_APPROXIMATED
         self.pub.publish(msg)
         self.n_fix += 1
         if self.n_fix % 10 == 1:
             self.get_logger().info(
-                f'GNSS fix #{self.n_fix}: ({lat:.7f}, {lon:.7f}) q={fix_q}')
+                f'GNSS fix #{self.n_fix}: ({lat:.7f}, {lon:.7f}) q={fix_q} '
+                f'sats={sats} hdop={hdop}')
 
 
 def main(argv=None) -> None:
