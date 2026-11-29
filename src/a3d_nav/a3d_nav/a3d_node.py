@@ -26,12 +26,14 @@ from rclpy.time import Time
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from sensor_msgs.msg import Imu, PointCloud2, PointField
 from std_msgs.msg import Bool, Float32, Float32MultiArray, String
+from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
-from .a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix,
-                       up_from_imu_quaternion)
+from .a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+                       quat_to_matrix, up_from_imu_quaternion)
 from .local_map import LocalMap
+from .scan import ScanController, ScanParams
 
 
 def wrap_angle(a: float) -> float:
@@ -75,16 +77,19 @@ class A3DNode(Node):
         self.use_odom_twist = bool(
             self.declare_parameter('use_odom_twist', True).value)
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
-        # A3D 内部坐标系（与 /goal_pose 的 frame_id 保持一致）
+        # A3D 内部地图系（/a3d/ssmap、/goal_pose 的 frame_id 与它一致）
         self.map_frame = str(self.declare_parameter('map_frame', 'map').value)
 
         # ---- task -----------------------------------------------------------
-        # 默认目标 = 原点：本项目只做"目标点导航"，没收到 /goal_pose 之前
-        # 应该原地待命。原来默认 (25.0, 0.0)，导致没人下目标时车自己往 25 m
-        # 外跑 —— 现场看着就像"无目的地探索"（PC 下发失败时尤其明显）。
+        # 默认目标 = 原点：本项目只做「目标点导航」，没收到 /goal_pose 之前
+        # 应该原地待命。原来默认 (25, 0) 会让车自己往 25 m 外跑。
         self.goal_x = float(self.declare_parameter('goal_x', 0.0).value)
         self.goal_y = float(self.declare_parameter('goal_y', 0.0).value)
         self.goal_tol = float(self.declare_parameter('goal_tolerance', 0.5).value)
+        # 只有收到 /goal_pose（或显式 require_goal:=false）才允许起步。
+        self.require_goal = bool(
+            self.declare_parameter('require_goal', True).value)
+        self.goal_received = not self.require_goal
 
         # ---- controller -----------------------------------------------------
         self.v_max = float(self.declare_parameter('v_max', 0.28).value)
@@ -105,6 +110,21 @@ class A3DNode(Node):
         self.startup_spin = bool(self.declare_parameter('startup_spin', True).value)
         self.startup_spin_timeout = float(
             self.declare_parameter('startup_spin_timeout', 60.0).value)
+        # In-place 360 deg scan (alternative to the lower-bridge action spin).
+        # 实车默认关闭：360° 自转由 lower_bridge 的 startup_spin_deg 完成，
+        # 两者同时开会转两圈（P0-5）。要改用节点级扫描就把它打开并把桥的
+        # startup_spin_deg 设为 0。
+        self.scan = ScanController(ScanParams(
+            enabled=bool(self.declare_parameter('scan_enabled', False).value),
+            rate=float(self.declare_parameter('scan_rate', 0.6).value),
+            angle_deg=float(self.declare_parameter('scan_angle_deg', 360.0).value),
+            timeout=float(self.declare_parameter('scan_timeout', 45.0).value),
+            before_escape=bool(
+                self.declare_parameter('scan_before_escape', False).value),
+        ))
+        self.scan_done = not self.scan.params.enabled
+        self._scan_escape_id = -1
+        self.last_result = None
 
         # ---- A3D parameters -------------------------------------------------
         self.params = A3DParams(
@@ -114,8 +134,11 @@ class A3DNode(Node):
             r_min=float(self.declare_parameter('r_min', 1.0).value),
             r_max=float(self.declare_parameter('r_max', 6.0).value),
             cell_size=float(self.declare_parameter('cell_size', 1.0).value),
-            r_pitch_deg=float(self.declare_parameter('r_pitch_deg', 20.0).value),
-            r_roll_deg=float(self.declare_parameter('r_roll_deg', 20.0).value),
+            r_pitch_up_deg=float(
+                self.declare_parameter('r_pitch_up_deg', 20.0).value),
+            r_pitch_down_deg=float(
+                self.declare_parameter('r_pitch_down_deg', 12.0).value),
+            r_roll_deg=float(self.declare_parameter('r_roll_deg', 10.0).value),
             min_points=int(self.declare_parameter('min_points', 6).value),
             max_cell_height_range=float(
                 self.declare_parameter('max_cell_height_range', 0.45).value),
@@ -126,10 +149,12 @@ class A3DNode(Node):
             sigmoid_k=float(self.declare_parameter('sigmoid_k', 1.2).value),
             sigmoid_center_frac=float(self.declare_parameter('sigmoid_center_frac', 0.06).value),
             flatness_threshold=float(
-                self.declare_parameter('flatness_threshold', 0.93).value),
+                self.declare_parameter('flatness_threshold', 0.92).value),
+            goal_envelope=self.goal_envelope,
             min_path_cells=int(self.declare_parameter('min_path_cells', 2).value),
+            # 保持关闭：DBSCAN 会去掉近场稀疏点，严格近场门控反而让平地停车
             require_near_cell=bool(
-                self.declare_parameter('require_near_cell', True).value),
+                self.declare_parameter('require_near_cell', False).value),
             h_mode=str(self.declare_parameter('h_mode', 'valid_mean').value),
         )
 
@@ -140,8 +165,17 @@ class A3DNode(Node):
         self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
         self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
         self.map_window = float(self.declare_parameter('map_window', 40.0).value)
+        # Retention is distance-based by default so a stationary robot does not
+        # age its own SSLAM out of the window ('distance' | 'ticks' | 'time').
+        self.map_window_mode = str(
+            self.declare_parameter('map_window_mode', 'distance').value).lower()
+        self.map_window_dist = float(
+            self.declare_parameter('map_window_dist', 10.0).value)
+        self.map_window_ticks = int(
+            self.declare_parameter('map_window_ticks', 400).value)
         self.icp_iters = int(self.declare_parameter('icp_iters', 6).value)
-        self.icp_mode = str(self.declare_parameter('icp_mode', 'z').value)
+        # 实车默认 none（固定 z 基准，稳定）；z / 4dof 是 ICP 模式
+        self.icp_mode = str(self.declare_parameter('icp_mode', 'none').value)
         self.params.dbscan_enabled = bool(self.declare_parameter('dbscan_enabled', True).value)
         self.params.dbscan_eps = float(self.declare_parameter('dbscan_eps', 0.35).value)
         self.params.dbscan_min_samples = int(
@@ -152,7 +186,9 @@ class A3DNode(Node):
         self.dump_every = int(self.declare_parameter('dump_every', 50).value)
         self.dump_max = int(self.declare_parameter('dump_max', 4).value)
 
-        self.log_csv = self.declare_parameter('log_csv', '').value
+        # expanduser: the robot config uses '~/.ros/...'; abspath() alone would
+        # create a literal '~' directory next to the cwd.
+        self.log_csv = os.path.expanduser(str(self.declare_parameter('log_csv', '').value))
         self.marker_z = float(self.declare_parameter('marker_z', -0.35).value)
         self.debug_period = int(self.declare_parameter('debug_period', 20).value)
         self.dump_npy = self.declare_parameter('dump_npy', '').value
@@ -178,8 +214,35 @@ class A3DNode(Node):
         self.control_rate_hz = float(
             self.declare_parameter('control_rate_hz', 20.0).value)
         self.a3d_voxel = float(self.declare_parameter('a3d_voxel', 0.20).value)
+        # Navigation-failure watchdog (A3D baseline only; A3D-E disables it
+        # and uses its own D1-D4/ESCAPE state machine).
+        self.failure_watchdog = bool(
+            self.declare_parameter('failure_watchdog', True).value)
+        self.failure_window = float(
+            self.declare_parameter('failure_window', 10.0).value)
+        self.failure_displacement = float(
+            self.declare_parameter('failure_displacement', 0.5).value)
+        self.failure_v_ratio = float(
+            self.declare_parameter('failure_v_ratio', 0.005).value)
+        self.failure_hold = float(
+            self.declare_parameter('failure_hold', 10.0).value)
+        self.failure_osc_count = int(
+            self.declare_parameter('failure_osc_count', 3).value)
+        self.failure_osc_angle_deg = float(
+            self.declare_parameter('failure_osc_angle_deg', 90.0).value)
+        self.failure_grace = float(
+            self.declare_parameter('failure_grace', 5.0).value)
+        self.failed = False
+        self.failure_reason = ''
+        self.nav_start = None
+        self.failure_low_since = None
+        self.failure_pose_hist = deque()
+        self.failure_theta_hist = deque()
         self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
-                             radius=self.map_radius, window=self.map_window)
+                             radius=self.map_radius, window=self.map_window,
+                             window_mode=self.map_window_mode,
+                             window_dist=self.map_window_dist,
+                             window_ticks=self.map_window_ticks)
                      if self.map_enabled else None)
         self.pose = np.zeros(4)
         self.theta_filt = None
@@ -212,26 +275,32 @@ class A3DNode(Node):
         self.status_pub = self.create_publisher(String, '/a3d/status', 10)
         self.theta_pub = self.create_publisher(Float32, '/a3d/theta', 10)
         self.vratio_pub = self.create_publisher(Float32, '/a3d/v_ratio', 10)
+
         # 24 相位势场（供网页极坐标图）——降频发布，减轻板子负担
         self.sector_pub = self.create_publisher(
             Float32MultiArray, '/a3d/sectors', 5)
         self.sector_period = float(
             self.declare_parameter('sector_publish_hz', 2.0).value)
         self._last_sector_t = 0.0
-        self.last_h = [0.0] * 24
+        self.last_h = [0.0] * int(self.params.n_sectors)
         self.last_theta = 0.0
         self.last_vratio = 0.0
         self.last_dist = 0.0
 
-        # SS-Map（局部 2.5D 高程面）→ PointCloud2，供 rosbag 录制/离线分析。
-        # 默认 2 Hz、0 表示关闭；cells 多时这一帧也就几十 KB。
+        # SS-Map（局部 2.5D 高程面）→ PointCloud2，供 rosbag 录制/离线分析
         self.ssmap_hz = float(
             self.declare_parameter('ssmap_publish_hz', 2.0).value)
         self._last_ssmap_t = 0.0
         self.ssmap_pub = None
         if self.ssmap_hz > 0.0:
-            self.ssmap_pub = self.create_publisher(
-                PointCloud2, '/a3d/ssmap', 5)
+            self.ssmap_pub = self.create_publisher(PointCloud2, '/a3d/ssmap', 5)
+
+        # 清空 local-map（搬运机器人后防止幽灵障碍；见 RUNBOOK「搬运/清图」）
+        self.map_cleared_pub = self.create_publisher(String, '/a3d/map_cleared', 10)
+        self.create_service(Trigger, '/a3d/clear_map', self._on_clear_map)
+        self._still_since = 0.0
+        self._last_motion = Twist()
+        self._last_motion_t = 0.0
 
         if self.log_csv:
             directory = os.path.dirname(os.path.abspath(self.log_csv))
@@ -251,7 +320,11 @@ class A3DNode(Node):
         self.get_logger().info(
             f'A3D ready: N={self.params.n_sectors} M={self.params.n_cells} '
             f'r=[{self.params.r_min:.1f},{self.params.r_max:.1f}] '
-            f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) cloud={self.cloud_topic}')
+            f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) cloud={self.cloud_topic} '
+            f'stability=+{self.params.r_pitch_up_deg:.0f}/'
+            f'-{self.params.r_pitch_down_deg:.0f}/{self.params.r_roll_deg:.0f}deg '
+            f'flat>={self.params.flatness_threshold:.2f} '
+            f'require_goal={self.require_goal}')
 
     # ------------------------------------------------------------------ callbacks
     def on_imu(self, msg: Imu) -> None:
@@ -296,7 +369,19 @@ class A3DNode(Node):
     def on_goal(self, msg: PoseStamped) -> None:
         self.goal_x = msg.pose.position.x
         self.goal_y = msg.pose.position.y
-        self.get_logger().info(f'new goal ({self.goal_x:.2f}, {self.goal_y:.2f})')
+        # 目标到达后重新规划：清掉 LPF 与停机计数，让车立刻响应
+        self.theta_filt = None
+        self.low_v_count = 0
+        self.nav_start = time.monotonic()
+        self.failure_pose_hist.clear()
+        self.failure_theta_hist.clear()
+        self.failure_low_since = None
+        if not self.goal_received:
+            self.goal_received = True
+            self.get_logger().info(
+                f'收到首个目标 ({self.goal_x:.2f}, {self.goal_y:.2f}) → 解除 WAIT_GOAL')
+        else:
+            self.get_logger().info(f'new goal ({self.goal_x:.2f}, {self.goal_y:.2f})')
 
     def on_spin_done(self, msg: Bool) -> None:
         if msg.data and not self.spin_done:
@@ -410,8 +495,14 @@ class A3DNode(Node):
             np.save(self.dump_npy, pts_eval)
             self.get_logger().info(f'dumped {pts_eval.shape} points to {self.dump_npy}')
 
-        result = evaluate(pts_eval, self.params, bearing,
-                          collect_debug=bool(self.debug_dir))
+        # While scanning nothing is planned: the escape state machine must not
+        # see a rotating robot as "no progress".
+        if self.scan.active:
+            self._scan_tick(self.last_result, dist, yaw, z)
+            return
+
+        result = self.evaluate_planning(pts_eval, bearing)
+        self.last_result = result
 
         if self.frames < self.warmup_frames:
             self.state = 'WARMUP'
@@ -443,6 +534,56 @@ class A3DNode(Node):
                 self.frames += 1
                 self.proc_ms = (time.perf_counter() - t_proc) * 1e3
                 return
+
+        now = time.monotonic()
+        # 没收到 /goal_pose 之前原地待命（车不会自己往默认目标跑）
+        if not self.goal_received:
+            self.state = 'WAIT_GOAL'
+            self._publish_motion(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
+        if self.nav_start is None:
+            self.nav_start = now
+        if self.failed:
+            # Navigation is already declared failed: keep the robot stopped
+            # and continue logging the terminal state.
+            self.state = 'FAILED'
+            self._publish_motion(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
+        # 360 deg scan before the first navigation step (replaces the
+        # lower-bridge L,90 x 4 action spin).
+        if not self.scan_done and not self.scan.active:
+            self._begin_scan('startup')
+            self._scan_tick(result, dist, yaw, z)
+            return
+        # ... and before every ESCAPE entry / restart (A3D-E only).
+        if self._want_escape_scan():
+            self._begin_scan('escape')
+            self._scan_tick(result, dist, yaw, z)
+            return
+
+        if (self.failure_watchdog and dist > self.goal_tol
+                and self._check_navigation_failure(now, dist, result)):
+            self.failed = True
+            self.state = 'FAILED'
+            self.get_logger().error(
+                f'NAVIGATION FAILED: {self.failure_reason}; stopping navigation')
+            self._publish_motion(Twist())
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+            self.frames += 1
+            self.proc_ms = (time.perf_counter() - t_proc) * 1e3
+            return
 
         self._drive(result, dist)
         self._publish_status(result, dist, yaw)
@@ -476,6 +617,11 @@ class A3DNode(Node):
                 f'map={int((self.map.cnt > 0).sum()) if self.map else 0} '
                 f'icp={self.map.stats.icp_rmse if self.map else float("nan"):.2f}')
 
+    def evaluate_planning(self, points: np.ndarray, bearing: float):
+        """A3D baseline planning hook.  A3D-E overrides this in a subclass."""
+        return evaluate(points, self.params, bearing,
+                        collect_debug=bool(self.debug_dir))
+
     def _voxel_downsample(self, pts: np.ndarray) -> np.ndarray:
         """One 8 cm voxel downsample per lidar frame, reused by all 20 Hz ticks."""
         if self.a3d_voxel <= 0.0 or len(pts) < 200:
@@ -508,6 +654,209 @@ class A3DNode(Node):
         self.motion_pub.publish(cmd)
         if self.drive_mode != 'angle':
             self.cmd_pub.publish(cmd)
+        # 记住最近一次下发，供「清图」静止门控使用
+        self._last_motion = cmd
+        self._last_motion_t = time.monotonic()
+        # 静止计时：控制循环每次下发都会更新，服务回调只读不写
+        quiet = (abs(float(cmd.linear.x)) < 0.05
+                 and abs(float(cmd.angular.z)) < 0.05)
+        if not quiet:
+            self._still_since = 0.0
+        elif self._still_since == 0.0:
+            self._still_since = self._last_motion_t
+
+    def _is_still(self, hold: float = 1.0) -> bool:
+        """最近一次下发速度接近 0 且持续 hold 秒（清图前的安全门控）。"""
+        m = self._last_motion
+        if abs(float(m.linear.x)) >= 0.05 or abs(float(m.angular.z)) >= 0.05:
+            return False
+        if self._still_since == 0.0:
+            # 从来没下发过零速（例如控制循环没跑）：空闲够久也算静止
+            return (self._last_motion_t == 0.0
+                    or (time.monotonic() - self._last_motion_t) > hold)
+        return (time.monotonic() - self._still_since) >= hold
+
+    # ------------------------------------------------------------------ clear
+    def _on_clear_map(self, request, response):
+        """清空 local-map / A3D 内部状态（搬运机器人后防幽灵障碍）。
+
+        std_srvs/Trigger：success=是否执行，message=JSON 摘要（含原因）。
+        """
+        stamp = time.time()
+        if self.map is None:
+            response.success = False
+            response.message = json.dumps(
+                {'ok': False, 'reason': 'map_disabled', 't': stamp})
+            return response
+        if getattr(self.scan, 'active', False):
+            response.success = False
+            response.message = json.dumps(
+                {'ok': False, 'reason': 'scanning', 't': stamp})
+            return response
+        if not self._is_still(1.0):
+            response.success = False
+            response.message = json.dumps(
+                {'ok': False, 'reason': 'moving', 't': stamp})
+            return response
+
+        cells_before = int((self.map.cnt > 0).sum())
+        self.map.clear()
+        # clear() 会把 map.pose 清零：必须恢复位姿，否则 ICP 从原点重新开始
+        pose = np.array([float(self.odom_xy[0]), float(self.odom_xy[1]),
+                         0.0, self._current_yaw()])
+        self.pose = pose
+        self.map.pose = pose.copy()
+        self.map.last_odom = np.array([pose[0], pose[1]])
+        # A3D 内部状态
+        self.theta_filt = None
+        self.low_v_count = 0
+        self.failure_pose_hist.clear()
+        self.failure_theta_hist.clear()
+        self.failure_low_since = None
+        self.failed = False
+        self.failure_reason = ''
+        self.nav_start = time.monotonic()
+        # A3D-E 存在时一并清（未合入时 getattr 返回 None，安全跳过）
+        esc = getattr(self, 'escape', None)
+        if esc is not None:
+            exit_all = getattr(esc, 'exit_all_escapes', None)
+            if callable(exit_all):
+                exit_all()
+            counts = getattr(esc, 'fail_counts', None)
+            if counts is not None:
+                try:
+                    counts.clear()
+                except AttributeError:
+                    pass
+
+        cells_after = int((self.map.cnt > 0).sum())
+        payload = {'t': stamp, 'cells_before': cells_before,
+                   'cells_after': cells_after, 'source': 'service'}
+        response.success = True
+        response.message = json.dumps(
+            {'ok': True, 'cells_before': cells_before,
+             'cells_after': cells_after, 't': stamp})
+        self.map_cleared_pub.publish(String(data=json.dumps(payload)))
+        self.get_logger().warning(
+            f'local-map cleared: {cells_before} cells -> {cells_after}')
+        return response
+
+    def _check_navigation_failure(self, now: float, dist: float, result) -> bool:
+        """Declare navigation failed after sustained no-progress/oscillation.
+
+        This is a baseline A3D watchdog, not an escape algorithm.  It keeps
+        the process alive so the CSV/state remains available; motion is zero.
+        A3D-E sets failure_watchdog=false and owns ESCAPE/ABORT instead.
+        """
+        if now - (self.nav_start if self.nav_start is not None else now) < self.failure_grace:
+            return False
+        x, y = float(self.pose[0]), float(self.pose[1])
+        self.failure_pose_hist.append((now, x, y))
+        while self.failure_pose_hist and now - self.failure_pose_hist[0][0] > self.failure_window:
+            self.failure_pose_hist.popleft()
+        self.failure_theta_hist.append((now, float(result.theta)))
+        while self.failure_theta_hist and now - self.failure_theta_hist[0][0] > self.failure_window:
+            self.failure_theta_hist.popleft()
+
+        # D-like collapse: commanded planner keeps returning no useful speed.
+        if result.v_ratio < self.failure_v_ratio:
+            if self.failure_low_since is None:
+                self.failure_low_since = now
+            if now - self.failure_low_since >= self.failure_hold:
+                self.failure_reason = (
+                    f'v_ratio<{self.failure_v_ratio:.3f} for '
+                    f'{self.failure_hold:.0f}s (dist={dist:.2f}m)')
+                return True
+        else:
+            self.failure_low_since = None
+
+        # Position stagnation over a full window.
+        if (len(self.failure_pose_hist) >= 2
+                and now - self.failure_pose_hist[0][0] >= self.failure_window * 0.9):
+            dx = x - self.failure_pose_hist[0][1]
+            dy = y - self.failure_pose_hist[0][2]
+            displacement = math.hypot(dx, dy)
+            if displacement < self.failure_displacement:
+                self.failure_reason = (
+                    f'stuck: {displacement:.2f}m in '
+                    f'{self.failure_window:.0f}s (dist={dist:.2f}m)')
+                return True
+
+            # Heading oscillation while also not making spatial progress.
+            flips = 0
+            prev = None
+            for _, th in self.failure_theta_hist:
+                if prev is not None and abs(wrap_angle(th - prev)) > math.radians(
+                        self.failure_osc_angle_deg):
+                    flips += 1
+                prev = th
+            if flips >= self.failure_osc_count and displacement < max(
+                    self.failure_displacement, 1.0):
+                self.failure_reason = (
+                    f'oscillation: {flips} heading flips / '
+                    f'{self.failure_window:.0f}s, displacement={displacement:.2f}m')
+                return True
+        return False
+
+    # ------------------------------------------------------------------ scan
+    def _current_yaw(self) -> float:
+        q = self.imu_q
+        if q is not None and np.linalg.norm(q) > 0.5:
+            return quat_yaw(*q)
+        return float(self.pose[3])
+
+    def _begin_scan(self, reason: str) -> None:
+        self.scan.begin(self._current_yaw(), time.monotonic(), reason)
+        self.state = 'SCAN'
+        self.get_logger().info(
+            f'SCAN ({reason}): {self.scan.params.angle_deg:.0f} deg at '
+            f'{self.scan.params.rate:.2f} rad/s')
+
+    def _scan_tick(self, result, dist: float, yaw: float, z: float) -> None:
+        """Turn in place, keep logging; planning is skipped while active."""
+        x = float(self.pose[0])
+        y = float(self.pose[1])
+        cmd = Twist()
+        status = self.scan.update(self._current_yaw(), time.monotonic())
+        if status == 'running':
+            self.state = 'SCAN'
+            cmd.angular.z = float(self.scan.params.rate)
+        else:
+            self._finish_scan()
+        if result is not None:
+            self._publish_status(result, dist, yaw)
+            self._publish_markers(result, x, y, yaw)
+            self._log_csv(result, dist, yaw, z)
+        self._publish_motion(cmd)
+        self.frames += 1
+
+    def _finish_scan(self) -> None:
+        dur = self.scan.finish(time.monotonic())
+        if self.scan.reason == 'startup':
+            self.scan_done = True
+        esc = getattr(self, 'escape', None)
+        if esc is not None and esc.mode == 'ESCAPE':
+            self._scan_escape_id = int(esc.escape_count)
+            esc.note_scan(dur)
+        # A full turn is not "no progress": re-base every stall clock.
+        self.nav_start = time.monotonic()
+        self.failure_pose_hist.clear()
+        self.failure_theta_hist.clear()
+        self.failure_low_since = None
+        self.low_v_count = 0
+        self.theta_filt = None
+        self.state = 'NAVIGATE'
+        self.get_logger().info(
+            f'SCAN done ({self.scan.reason}): {self.scan.progress_deg:.0f} deg in '
+            f'{dur:.1f}s ({self.scan.result})')
+
+    def _want_escape_scan(self) -> bool:
+        esc = getattr(self, 'escape', None)
+        if esc is None or not self.scan.params.enabled or not self.scan.params.before_escape:
+            return False
+        if esc.mode != 'ESCAPE' or esc.virtual_point is not None:
+            return False
+        return self._scan_escape_id != int(esc.escape_count)
 
     def _drive(self, result, dist: float) -> None:
         cmd = Twist()
@@ -543,20 +892,13 @@ class A3DNode(Node):
                 self.theta_filt + (1.0 - self.theta_lpf) * wrap_angle(theta_cmd - self.theta_filt))
         err = self.theta_filt
 
-        if abs(err) > self.turn_in_place:
-            # turn in place (slowly) to re-acquire free space
-            cmd.linear.x = 0.0
-            cmd.angular.z = float(np.clip(0.8 * err, -0.6, 0.6))
-        else:
-            v = self.v_max * result.v_ratio * max(0.35, math.cos(err))
-            # optional cruise floor: real tracks stall below ~0.15 m/s and the
-            # A3D velocity coefficient can get very small in cluttered scenes
-            v = max(v, self.v_min) if self.v_max > 0.0 else v
-            v = min(v, self.v_max)
-            cmd.linear.x = float(v)
-            # pure-pursuit style steering towards the force direction
-            w = 2.0 * v * math.sin(err) / max(self.lookahead, 0.2)
-            cmd.angular.z = float(np.clip(w, -self.max_yaw_rate, self.max_yaw_rate))
+        v, w = motion_command(
+            err, result.v_ratio, self.v_max, self.v_min,
+            self.turn_in_place, self.lookahead, self.max_yaw_rate,
+            vp_distance=getattr(result, 'vp_distance', None),
+            vp_bearing=getattr(result, 'vp_bearing', None))
+        cmd.linear.x = float(v)
+        cmd.angular.z = float(w)
         self._publish_motion(cmd)
 
     # ------------------------------------------------------------------ output
@@ -565,8 +907,7 @@ class A3DNode(Node):
             'state': self.state,
             # 当前目标：web_ui 靠这个回显确认「前往目标」是否真送到了 A3D
             'goal': [round(float(self.goal_x), 2), round(float(self.goal_y), 2)],
-            # 当前位姿：A3D 自己的里程计坐标系（与 goal 同一参考系），
-            # 原生前沿探索靠它算"往前 5 m"的目标点
+            # 当前位姿：A3D 自己的里程计坐标系（与 goal 同一参考系）
             'x': round(float(self.odom_xy[0]), 3),
             'y': round(float(self.odom_xy[1]), 3),
             'yaw': round(float(yaw), 4),
@@ -580,6 +921,7 @@ class A3DNode(Node):
             'candidates': [int(v) for v in result.candidates],
             'h': [round(float(v), 4) for v in result.h],
             'valid_cells': int(result.n_valid_cells),
+            'goal_received': bool(self.goal_received),
         }
         self.status_pub.publish(String(data=json.dumps(payload)))
         self.theta_pub.publish(Float32(data=float(result.theta)))
@@ -674,14 +1016,13 @@ class A3DNode(Node):
         g.pose.position.z = 0.2
         arr.markers.append(g)
 
-        # ---- 24 相位势场（低频）--------------------------------------
+        # ---- 24 相位势场（低频发布，供网页极坐标图）------------------
         now_s = self.get_clock().now().nanoseconds * 1e-9
-        per = 1.0 / max(0.2, self.sector_period)
-        if (now_s - self._last_sector_t) >= per:
+        if (now_s - self._last_sector_t) >= 1.0 / max(0.2, self.sector_period):
             self._last_sector_t = now_s
             sectors = Float32MultiArray()
             try:
-                sectors.data = ([float(x) for x in self.last_h]
+                sectors.data = ([float(v) for v in self.last_h]
                                 + [float(self.last_theta),
                                    float(self.last_vratio),
                                    float(self.last_dist)])
@@ -735,12 +1076,21 @@ class A3DNode(Node):
                 'drive_mode': self.drive_mode,
                 'startup_spin': self.startup_spin,
                 'use_odom_twist': self.use_odom_twist,
+                'require_goal': self.require_goal,
+                'scan_enabled': bool(self.scan.params.enabled),
+                'failure_watchdog': self.failure_watchdog,
+                'failure_window': self.failure_window,
+                'failure_displacement': self.failure_displacement,
+                'failure_hold': self.failure_hold,
             },
             'map': {
                 'enabled': self.map_enabled,
                 'used_for_a3d': self.use_map_for_a3d,
                 'res': self.map_res,
                 'half_extent': self.map_half_extent,
+                'window_mode': self.map_window_mode,
+                'window_dist': self.map_window_dist,
+                'window_ticks': self.map_window_ticks,
                 'radius': self.map_radius,
                 'window': self.map_window,
                 'icp_iters': self.icp_iters,
@@ -751,6 +1101,9 @@ class A3DNode(Node):
             'topics': {
                 'cloud': self.cloud_topic, 'imu': self.imu_topic,
                 'odom': self.odom_topic, 'base_frame': self.base_frame,
+                'map_frame': self.map_frame,
+                'sector_publish_hz': self.sector_period,
+                'ssmap_publish_hz': self.ssmap_hz,
             },
             'goal': [self.goal_x, self.goal_y],
         }
@@ -782,6 +1135,24 @@ class A3DNode(Node):
             'map_stats': asdict(self.map.stats) if self.map else {},
             'state': self.state,
         }
+        esc = getattr(self, 'escape', None)
+        if esc is not None:
+            data['escape'] = {
+                'mode': esc.mode,
+                'virtual_sector': int(esc.virtual_sector),
+                'real_goal_sector': int(esc.real_goal_sector),
+                'reason': esc.reason,
+                'h_forward': float(esc.debug.h_forward),
+                'virtual_point': (None if getattr(esc, 'virtual_point', None) is None
+                                  else tuple(float(v) for v in esc.virtual_point)),
+                'phase0': float(getattr(esc, 'escape_phase0', 0.0)),
+                'phase': float(esc.phase_of(self.pose)),
+                'chain_side': int(getattr(esc, 'chain_side', 0)),
+                'level': int(getattr(esc, 'escape_level', 0)),
+                'chain_count': int(getattr(esc, 'chain_count', 0)),
+                'anchor': (None if getattr(esc, 'escape_anchor', None) is None
+                           else tuple(float(v) for v in esc.escape_anchor)),
+            }
         path = os.path.join(self.debug_dir, f'snapshot_{self.dumps:02d}.pkl')
         with open(path, 'wb') as f:
             pickle.dump(data, f)
@@ -796,15 +1167,9 @@ def main() -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
-    except Exception as exc:  # noqa: BLE001
-        # Ctrl-C / SIGTERM / 关终端时 rclpy 抛 ExternalShutdownException。
-        # 这属于正常退出，不该打一大段吓人的 traceback —— 真正的错误反而被淹没。
-        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
-            raise
     finally:
         node.destroy_node()
-        if rclpy.ok():
-            rclpy.shutdown()
+        rclpy.shutdown()
 
 
 if __name__ == '__main__':

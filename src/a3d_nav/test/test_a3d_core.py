@@ -2,8 +2,8 @@ import math
 
 import numpy as np
 
-from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, quat_to_matrix,
-                              steering_weights)
+from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+                              quat_to_matrix, steering_weights)
 
 
 def plane_points(slope_deg: float, r0: float = 1.1, r1: float = 7.9,
@@ -74,11 +74,66 @@ def test_flat_is_traversable():
     assert res.i_goal == 0
 
 
-def test_15deg_pitch_slope():
-    p = A3DParams(r_pitch_deg=20.0, r_roll_deg=20.0)
-    res = evaluate(plane_points(15.0), p, 0.0)
-    assert 0.2 < res.h[0] < 0.3          # 1 - 15/20 = 0.25
-    assert abs(math.degrees(res.pa[0, 2]) - 15.0) < 1.0
+def roll_plane_points(roll_deg: float, r0: float = 1.1, r1: float = 7.9,
+                      width: float = 0.4) -> np.ndarray:
+    """Points on a lateral slope z = tan(roll) * y (sector 0)."""
+    xs = np.linspace(r0, r1, 40)
+    ys = np.linspace(-width / 2, width / 2, 8)
+    X, Y = np.meshgrid(xs, ys)
+    Z = np.tan(np.radians(roll_deg)) * Y
+    return np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
+
+
+def test_8deg_uphill_pitch_is_traversable():
+    p = A3DParams()
+    res = evaluate(plane_points(8.0), p, 0.0)
+    assert 0.55 < res.h[0] < 0.65        # 1 - 8/20 = 0.60
+    assert abs(math.degrees(res.pa[0, 2]) - 8.0) < 1.0
+    assert res.candidates[0]
+
+
+def test_21deg_uphill_is_blocked_by_20deg_limit():
+    p = A3DParams()
+    res = evaluate(plane_points(21.0), p, 0.0)
+    assert res.h[0] == 0.0
+    assert not res.candidates[0]
+
+
+def test_4deg_downhill_is_traversable():
+    p = A3DParams()
+    res = evaluate(plane_points(-4.0), p, 0.0)
+    assert res.h[0] > 0.0
+    assert res.candidates[0]
+
+
+def test_13deg_downhill_is_blocked_by_12deg_limit():
+    p = A3DParams()
+    res = evaluate(plane_points(-13.0), p, 0.0)
+    assert math.degrees(res.pa[0, 2]) < 0.0
+    assert res.h[0] == 0.0
+    assert not res.candidates[0]
+
+
+def test_bad_far_cell_truncates_only_farther_cells():
+    # Flat for r<4, then a 30-deg slope; near cells must remain usable.
+    xs = np.linspace(1.1, 7.9, 60)
+    ys = np.linspace(-0.2, 0.2, 8)
+    X, Y = np.meshgrid(xs, ys)
+    Z = np.where(X < 4.0, 0.0, np.tan(np.radians(30.0)) * (X - 4.0))
+    pts = np.stack([X.ravel(), Y.ravel(), Z.ravel()], axis=1)
+    p = A3DParams()
+    res = evaluate(pts, p, 0.0)
+    assert res.h[0] > 0.9                 # near flat cells remain
+    assert res.candidates[0]
+    assert res.first_bad[0] == 3
+
+
+def test_roll_limits_are_plus_minus_10deg():
+    p = A3DParams()
+    ok = evaluate(roll_plane_points(8.0), p, 0.0)
+    bad = evaluate(roll_plane_points(11.0), p, 0.0)
+    assert ok.h[0] > 0.0 and ok.candidates[0]
+    assert bad.h[0] == 0.0 and not bad.candidates[0]
 
 
 def test_path0_is_body_forward():
@@ -167,3 +222,34 @@ def test_local_map_registration_recovers_translation():
     assert abs(pose[0] - 0.5) < 0.06
     assert abs(pose[1] - 0.2) < 0.06
     assert abs(pose[2]) < 0.06
+
+
+# --------------------------------------------------------------------------- #
+# Motion adaptation (theta_R / v_R -> track setpoint)
+# --------------------------------------------------------------------------- #
+def test_motion_turns_in_place_when_virtual_point_is_off_heading():
+    v, w = motion_command(0.05, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8,
+                          vp_distance=4.0, vp_bearing=math.radians(90.0))
+    assert v == 0.0
+    assert w > 0.0
+
+
+def test_motion_turns_in_place_on_large_error():
+    v, w = motion_command(1.5, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
+    assert v == 0.0
+    assert abs(w) > 0.0
+
+
+def test_motion_drops_the_cruise_floor_close_to_the_virtual_point():
+    v_far, _ = motion_command(0.05, 0.05, 0.28, 0.18, 1.1, 1.0, 0.8,
+                              vp_distance=6.0, vp_bearing=0.05)
+    v_near, _ = motion_command(0.05, 0.05, 0.28, 0.18, 1.1, 1.0, 0.8,
+                               vp_distance=2.0, vp_bearing=0.05)
+    assert v_far >= 0.18          # cruise floor applies on the open road
+    assert v_near < 0.18          # ... but not for the last metres to the point
+
+
+def test_motion_plain_pursuit_without_a_virtual_point():
+    v, w = motion_command(0.1, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
+    assert 0.18 <= v <= 0.28
+    assert w > 0.0

@@ -18,6 +18,7 @@ Conventions
   theta_R = atan2(F_y, F_x).  Both are consistent with their own frame.
 """
 
+import math
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -35,8 +36,11 @@ class A3DParams:
     r_max: float = 6.0                 # A3D potential-field radius; local SLAM stays R=15 m
     cell_size: float = 1.0             # radial cell length [m]
 
-    r_pitch_deg: float = 20.0          # stability limit R_pitch
-    r_roll_deg: float = 20.0           # stability limit R_roll
+    # Asymmetric gravity-frame stability limits.  pitch > 0 = terrain rises
+    # along +radial (uphill / 仰角); pitch < 0 = downhill / 俯角.
+    r_pitch_up_deg: float = 20.0       # max uphill pitch
+    r_pitch_down_deg: float = 12.0     # max downhill pitch (absolute)
+    r_roll_deg: float = 10.0           # roll limit [-10, +10] deg
 
     min_points: int = 6                # minimum points for a plane fit
     max_cell_height_range: float = 0.45  # [m] vertical spread -> obstacle
@@ -54,7 +58,10 @@ class A3DParams:
     # is observed and flat, at least min_path_cells cells are observed, and
     # every observed cell has flatness=cos(pitch)*cos(roll) >= threshold.
     # pitches/rolls are absolute gravity-frame slopes (the cloud is levelled).
-    flatness_threshold: float = 0.93
+    flatness_threshold: float = 0.92
+    # Hard goal-direction envelope [rad]: candidate paths farther than this
+    # from the goal bearing are not selectable (prevents 180/-60 deg free paths).
+    goal_envelope: float = 0.0
     min_path_cells: int = 2
     require_near_cell: bool = False
     h_mode: str = 'valid_mean'         # 'valid_mean' (visible cells) | 'paper'
@@ -87,6 +94,7 @@ class A3DResult:
     attraction: np.ndarray             # (N,) lambda_i * h_i^2
     flatness: np.ndarray               # (N,) min cell flatness on the path
     candidates: np.ndarray             # (N,) traversability hard gate
+    first_bad: np.ndarray              # (N,) first non-traversable cell index
     best_path: int                     # selected max-attraction path (-1 none)
     force: np.ndarray                  # (2,) resultant attractive force (candidates)
     sf_total: float                    # normalising force magnitude
@@ -173,15 +181,33 @@ def slopes_from_normal(n: np.ndarray, mode: str = 'directional') -> tuple[float,
         pitch = np.arccos(np.clip(n[1], -1.0, 1.0))
         roll = np.arccos(np.clip(n[2], -1.0, 1.0))
         return float(pitch), float(roll)
-    pitch = float(np.arctan2(abs(n[1]), abs(n[2])))
-    roll = float(np.arctan2(abs(n[0]), abs(n[2])))
+    # Sector frame: x=lateral, y=radial, z=gravity-up.  A terrain rising
+    # along +radial has n_y<0; define positive pitch = uphill.  A terrain
+    # rising along +lateral has n_x<0; positive roll = that side.
+    pitch = float(np.arctan2(-n[1], n[2]))
+    roll = float(np.arctan2(-n[0], n[2]))
     return pitch, roll
 
 
-def tfsi(pitch: float, roll: float, r_pitch: float, r_roll: float) -> float:
-    """Terrain Free Space Index (Eq. 15-17)."""
-    pi = 1.0 - pitch / r_pitch if pitch <= r_pitch else 0.0
-    ri = 1.0 - roll / r_roll if roll <= r_roll else 0.0
+def tfsi(pitch: float, roll: float, r_pitch_up: float,
+         r_pitch_down: float, r_roll: float) -> float:
+    """Terrain Free Space Index with asymmetric pitch limits.
+
+    pitch > 0 is uphill (仰角, max +20 deg); pitch < 0 is downhill (俯角,
+    max -12 deg).  roll is limited symmetrically to +/-10 deg.  Any cell
+    outside the corresponding limit returns 0 (non-traversable).
+    """
+    if pitch >= 0.0:
+        if pitch > r_pitch_up:
+            return 0.0
+        pi = 1.0 - pitch / max(r_pitch_up, 1e-9)
+    else:
+        if -pitch > r_pitch_down:
+            return 0.0
+        pi = 1.0 - (-pitch) / max(r_pitch_down, 1e-9)
+    if abs(roll) > r_roll:
+        return 0.0
+    ri = 1.0 - abs(roll) / max(r_roll, 1e-9)
     return max(0.0, pi) * max(0.0, ri)
 
 
@@ -330,7 +356,8 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     half_w = 0.5 * params.robot_width
     r0 = params.r_min
     cs = params.cell_size
-    r_pitch = np.radians(params.r_pitch_deg)
+    r_pitch_up = np.radians(params.r_pitch_up_deg)
+    r_pitch_down = np.radians(params.r_pitch_down_deg)
     r_roll = np.radians(params.r_roll_deg)
 
     for i in range(n):
@@ -406,7 +433,7 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                 normal = fit_plane_normal(cell)
             pitch, roll = slopes_from_normal(normal, params.slope_mode)
             pa[i, k], ra[i, k] = pitch, roll
-            ti[i, k] = tfsi(pitch, roll, r_pitch, r_roll)
+            ti[i, k] = tfsi(pitch, roll, r_pitch_up, r_pitch_down, r_roll)
             if collect_debug:
                 cell_debug[(i, k)] = {
                     'sector': i, 'cell': k,
@@ -418,17 +445,20 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                     'blocked': False,
                 }
 
-    # TFSH.  The paper averages over all M cells; with a sparse lidar large
-    # parts of a sector are simply unobserved, so the default averages over the
-    # cells that actually have enough points (at least two).  'paper' restores
-    # the original M-normalisation.
-    if params.h_mode == 'paper':
-        h = ti.mean(axis=1)
-    else:
-        valid_cells = counts >= params.min_points
-        n_valid = valid_cells.sum(axis=1)
-        h = np.where(n_valid >= 2,
-                     ti.sum(axis=1) / np.maximum(n_valid, 1), 0.0)
+    # Cell truncation.  An observed cell whose TI is zero (pitch/roll/height
+    # beyond the asymmetric limits) truncates the path: that cell and ALL FARTHER
+    # cells are excluded from h_i, flatness and attraction.  Nearer cells remain
+    # usable, so a path can still be followed up to the obstacle.
+    observed = counts >= params.min_points
+    bad = observed & (ti <= 1e-9)
+    first_bad = np.where(bad.any(axis=1), bad.argmax(axis=1), m)
+    cell_idx = np.arange(m)[None, :]
+    usable = observed & (cell_idx < first_bad[:, None])
+    n_usable = usable.sum(axis=1)
+
+    # TFSH over the truncated usable cells only.
+    h = np.where(n_usable >= 2,
+                 (ti * usable).sum(axis=1) / np.maximum(n_usable, 1), 0.0)
 
     # Steering factor, TFSF and driving parameters
     i_goal = sector_index(goal_bearing, n)
@@ -437,22 +467,20 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
                            params.sigmoid_k, params.sigmoid_center_frac)
     unit = np.stack([np.cos(angles), np.sin(angles)], axis=1)
 
-    # Absolute gravity-frame flatness per observed cell.  pa/ra are fitted
-    # from the levelled cloud; a blocked cell has pa=pi/2 -> flatness 0.
-    valid = counts >= params.min_points
+    # Absolute gravity-frame flatness over the same truncated usable cells.
     cell_flat = np.zeros((n, m))
-    finite = valid & np.isfinite(pa) & np.isfinite(ra)
+    finite = usable & np.isfinite(pa) & np.isfinite(ra)
     cell_flat[finite] = np.clip(
         np.cos(pa[finite]) * np.cos(ra[finite]), 0.0, 1.0)
 
     flatness = np.zeros(n)
     for i in range(n):
-        vv = valid[i]
+        vv = usable[i]
         if np.any(vv):
             flatness[i] = float(cell_flat[i, vv].mean())
-    near_ok = valid[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
+    near_ok = usable[:, 0] & (cell_flat[:, 0] >= params.flatness_threshold)
     candidates = ((flatness >= params.flatness_threshold)
-                  & (valid.sum(axis=1) >= params.min_path_cells))
+                  & (n_usable >= params.min_path_cells))
     if params.require_near_cell:
         candidates &= near_ok
 
@@ -461,6 +489,13 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     # heading-alignment factor so the selected candidate actually reduces the
     # goal bearing (opposite paths get zero).
     alignment = np.maximum(0.0, np.cos(angles - goal_bearing))
+    if params.goal_envelope > 0.0:
+        # Hard goal-direction envelope: do not let a free rear/side path
+        # (e.g. 180 deg or -60 deg) win just because its cos^2 is large.
+        raw = np.asarray(angles, dtype=float) - float(goal_bearing)
+        env = np.abs((raw + np.pi) % (2.0 * np.pi) - np.pi)
+        candidates &= env <= params.goal_envelope
+
     attraction = lam * h ** 2 * alignment ** 2
     if np.any(candidates):
         masked = np.where(candidates, attraction, -np.inf)
@@ -481,16 +516,57 @@ def evaluate(points: np.ndarray, params: A3DParams, goal_bearing: float,
     for i, d in sector_debug_by_index.items():
         d['flatness'] = float(flatness[i])
         d['candidate'] = bool(candidates[i])
+        d['first_bad_cell'] = int(first_bad[i])
+        d['n_usable_cells'] = int(n_usable[i])
     for (i, k), d in cell_debug.items():
         d['flatness'] = float(cell_flat[i, k])
+        d['usable'] = bool(usable[i, k])
 
     return A3DResult(
         angles=angles, h=h, ti=ti, pa=pa, ra=ra, counts=counts, lam=lam,
         attraction=attraction, flatness=flatness, candidates=candidates,
-        best_path=best_path, force=force, sf_total=sf_total,
+        first_bad=first_bad, best_path=best_path, force=force, sf_total=sf_total,
         v_ratio=v_ratio, theta=theta,
         i_goal=i_goal, goal_bearing=goal_bearing,
-        n_valid_cells=int((counts >= params.min_points).sum()),
+        n_valid_cells=int(n_usable.sum()),
         sector_debug=sector_debug,
         cell_debug=cell_debug,
     )
+
+
+# --------------------------------------------------------------------------- #
+# Motion adaptation (A3D theta_R / v_R -> track setpoint)
+# --------------------------------------------------------------------------- #
+def motion_command(err: float, v_ratio: float, v_max: float, v_min: float,
+                   turn_in_place: float, lookahead: float, max_yaw_rate: float,
+                   vp_distance: float | None = None,
+                   vp_bearing: float | None = None,
+                   vp_close_dist: float = 3.0,
+                   vp_turn_angle: float = math.radians(60.0)) -> tuple[float, float]:
+    """Turn the selected free-space direction into (v, w) for the tracks.
+
+    Two additions on top of the plain pure-pursuit law, both aimed at the
+    "orbit around the virtual point" failure seen in the concave runs:
+
+    * turn in place when the escape is badly misaligned with its virtual
+      point (> ``vp_turn_angle``), using the *virtual point* bearing as the
+      target rather than the selected sector;
+    * drop the ``v_min`` cruise floor when the virtual point is closer than
+      ``vp_close_dist`` so the last metres can be driven slowly.
+
+    ``vp_distance``/``vp_bearing`` are None outside an escape.
+    """
+    close = vp_distance is not None and vp_distance < float(vp_close_dist)
+    misaligned = vp_bearing is not None and abs(vp_bearing) > float(vp_turn_angle)
+    aim = float(vp_bearing) if (misaligned and vp_bearing is not None) else float(err)
+
+    if abs(err) > turn_in_place or misaligned:
+        w = max(-0.6, min(0.6, 0.8 * aim))
+        return 0.0, float(w)
+
+    v = v_max * max(0.0, min(1.0, v_ratio)) * max(0.35, math.cos(err))
+    if not close and v_max > 0.0:
+        v = max(v, v_min)
+    v = min(v, v_max) if v_max > 0.0 else v
+    w = 2.0 * v * math.sin(err) / max(lookahead, 0.2)
+    return float(v), float(max(-max_yaw_rate, min(max_yaw_rate, w)))

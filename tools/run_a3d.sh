@@ -7,14 +7,19 @@
 #   ./run_a3d.sh --no-chassis        # 不接底盘（只验证 A3D 算路）
 #   ./run_a3d.sh --no-gnss           # GNSS 串口没插时跳过
 #
-# Ctrl-C 一次全停。日志在 ~/.a3d_run/
+#   ./run_a3d.sh --params <yaml>    # 指定 A3D 参数文件（默认用安装包里的 a3d_params.yaml）
+#
+# Ctrl-C 一次全停。日志在 <本目录>/.a3d_run/
+# 路径全部相对本脚本，换用户/换板子不用改（以前写死 /home/cat/work_space_A3DE）。
 set +u
-cd "$(dirname "$0")"
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$HERE"
 
-PC=10.42.0.149 ; PUSH=1 ; CHASSIS=1 ; GNSS=1 ; STOP=0
+PC=10.42.0.149 ; PUSH=1 ; CHASSIS=1 ; GNSS=1 ; STOP=0 ; PARAMS=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --pc) PC="$2"; shift ;;
+    --params) PARAMS="$2"; shift ;;
     --no-pc) PUSH=0 ;;
     --no-chassis) CHASSIS=0 ;;
     --no-gnss) GNSS=0 ;;
@@ -42,8 +47,16 @@ if [ $PUSH -eq 1 ]; then
   fi
 fi
 
-source /home/cat/work_space_A3DE/env_ros.sh
-L=/home/cat/work_space_A3DE/.a3d_run
+# env_ros.sh：优先用工作区根目录那份（板子上就是 ~/work_space_A3DE）
+for cand in "$HERE/env_ros.sh" "$HERE/../env_ros.sh" "$HOME/work_space_A3DE/env_ros.sh"; do
+  [ -r "$cand" ] && { ENV_ROS="$cand"; break; }
+done
+if [ -z "${ENV_ROS:-}" ]; then
+  printf '\033[31m✘ 找不到 env_ros.sh（本目录、上级目录、~/work_space_A3DE 都没有）\033[0m\n' >&2
+  exit 2
+fi
+source "$ENV_ROS"
+L="$HERE/.a3d_run"
 mkdir -p "$L"
 PIDS=()
 say(){ printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
@@ -97,9 +110,28 @@ if [ $CHASSIS -eq 1 ]; then
 else echo; echo "== 5. 底盘桥（跳过）=="; fi
 
 say "6. A3D 导航"
-st a3d ros2 run a3d_nav a3d_node --ros-args -p cloud_topic:=/livox/lidar -p odom_topic:=/odom -p startup_spin:=false
+# 参数文件：默认用安装包里的 a3d_params.yaml（键名 /**，含 20/12/10、0.92、
+# distance 窗口、failure_* 与 require_goal）。--params 可覆盖。
+if [ -z "${PARAMS:-}" ]; then
+  PKG_SHARE="$(ros2 pkg prefix a3d_nav 2>/dev/null)/share/a3d_nav"
+  [ -r "$PKG_SHARE/config/a3d_params.yaml" ] && PARAMS="$PKG_SHARE/config/a3d_params.yaml"
+fi
+[ -n "${PARAMS:-}" ] && [ -r "$PARAMS" ] && ok "参数文件 $PARAMS" || warn "没找到参数文件，用代码默认值"
+# 启动自转：只有真的接了底盘（bridge 会转）才让 A3D 等 /a3d/startup_spin_done，
+# 否则会白等 startup_spin_timeout。--no-chassis 时直接起步。
+SPIN=true ; [ $CHASSIS -eq 0 ] && SPIN=false
+PARAMS_ARGS=()
+[ -n "${PARAMS:-}" ] && PARAMS_ARGS=(--params-file "$PARAMS")
+st a3d ros2 run a3d_nav a3d_node --ros-args "${PARAMS_ARGS[@]}" \
+    -p cloud_topic:=/livox/lidar -p odom_topic:=/odom -p startup_spin:=$SPIN
 for i in $(seq 1 25); do grep -q "A3D ready" "$L/a3d.log" 2>/dev/null && break; sleep 1; done
-grep -q "A3D ready" "$L/a3d.log" && ok "A3D 已就绪" || bad "A3D 未就绪（看 $L/a3d.log）"
+if grep -q "A3D ready" "$L/a3d.log"; then
+  ok "A3D 已就绪"
+  grep -oE "stability=[^ ]+ flat>=[^ ]+ require_goal=[^ ]+" "$L/a3d.log" | tail -1 | sed 's/^/      /'
+  warn "没收到 /goal_pose 前状态是 WAIT_GOAL（车不动），PC 上点「前往目标」才起步"
+else
+  bad "A3D 未就绪（看 $L/a3d.log）"
+fi
 waittemp
 
 if [ $PUSH -eq 1 ]; then
@@ -126,7 +158,10 @@ fi
 
 say "7. 状态推 PC"
   # 注意：--no-gnss --no-chassis 必须有！否则会和 gnss_fix / lower_bridge 抢串口
-  st webui python3 /home/cat/work_space_A3DE/web_ui.py --no-gnss --no-chassis \
+  for cand in "$HERE/web_ui.py" "$HERE/tools/web_ui.py"; do
+    [ -r "$cand" ] && { WEBUI="$cand"; break; }
+  done
+  st webui python3 "${WEBUI:-$HERE/web_ui.py}" --no-gnss --no-chassis \
       --push-to "http://$PC:8099/push"
   sleep 4; grep -q "本机在到 PC" "$L/webui.log" && ok "$(grep '本机在到 PC' $L/webui.log | tail -1)" || warn "web_ui 异常"
   say "8. 点云/面板推 PC"
