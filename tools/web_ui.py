@@ -366,7 +366,7 @@ def _clear_map_msg(p: dict) -> str:
                 f"{p.get('cells_after', 0)}")
     reason = p.get("reason") or ""
     table = {
-        "moving": "车还在动（|v| 或 |ω| 不接近 0，且持续不到 1 s）→ 先停车再清图",
+        "moving": "车还在动（旧版限制；新版会自动先停车再清图）",
         "scanning": "正在 360° 扫描，扫描结束后再清",
         "map_disabled": "板端 map_enabled=false，没有可清的地图",
         "ros_unavailable": "ROS 不可用（web_ui 用 --no-lidar 启动？）",
