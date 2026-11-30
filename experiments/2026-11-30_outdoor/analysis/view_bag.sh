@@ -4,6 +4,7 @@
 #   ./view_bag.sh ~/work_space_A3DE/bags/a3d_20261130_144004/bag
 #   ./view_bag.sh <bag目录> --rate 0.5          # 半速，方便看
 #   ./view_bag.sh <bag目录> --no-rviz           # 只回放，自己开 rviz
+#   ./view_bag.sh <bag目录> --3d               # 3D 视角（左键拖拽旋转）
 #   ./view_bag.sh <bag目录> --cfg my.rviz
 #
 # 注意：不要在同一个终端里把 `ros2 bag play` 和 `rviz2` 两条命令直接贴在一起 ——
@@ -13,6 +14,7 @@ set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 CFG="$HERE/localmap.rviz"
 RATE=1.0
+VIEW3D=0
 NO_RVIZ=0
 BAG=""
 
@@ -21,14 +23,17 @@ while [ $# -gt 0 ]; do
     --rate)    RATE="$2"; shift ;;
     --cfg)     CFG="$2"; shift ;;
     --no-rviz) NO_RVIZ=1 ;;
+    --3d|--3D) VIEW3D=1 ;;
     -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *)         BAG="$1" ;;
   esac
   shift
 done
 
+[ "$VIEW3D" = 1 ] && CFG="$HERE/localmap3d.rviz"
+
 if [ -z "$BAG" ]; then
-  echo "用法: $0 <bag目录或 bag_0.db3> [--rate R] [--cfg FILE] [--no-rviz]" >&2
+  echo "用法: $0 <bag目录或 bag_0.db3> [--rate R] [--3d] [--cfg FILE] [--no-rviz]" >&2
   echo "可用 bag:" >&2
   ls -1d "$HOME"/work_space_A3DE/bags/*/ 2>/dev/null | sed 's/^/  /' >&2
   exit 2

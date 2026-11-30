@@ -33,11 +33,37 @@ bags/a3d_20261130_144004/mapview/
 常用参数：
 
 ```bash
+view_bag.sh <bag目录> --3d            # ★ 3D 视角（Orbit，左键拖拽旋转）
 view_bag.sh <bag目录> --rate 0.5      # 半速，方便看
 view_bag.sh <bag目录> --no-rviz       # 只回放，自己再开 rviz
 view_bag.sh <bag目录> --cfg my.rviz
 view_bag.sh                           # 不带参数会列出所有 bag
 ```
+
+### 两个视角配置
+
+| 文件 | 视角 | 用途 |
+|---|---|---|
+| `localmap.rviz` | `TopDownOrtho` 固定俯视 | 看平面布局、走廊宽度、有没有重影 |
+| **`localmap3d.rviz`** | **`Orbit` 自由 3D** | 拖拽看高度、坡面、墙与地面薄片的关系 |
+
+**鼠标操作**（rviz Orbit，跟一般 3D 软件一样）：
+
+| 操作 | 效果 |
+|---|---|
+| **左键拖拽** | 旋转（绕焦点 Orbit）|
+| **中键拖拽** / `Shift`+左键 | 平移焦点（换观察中心）|
+| **滚轮** / 右键拖拽 | 缩放 |
+| 小键盘 `1` / `2` | 快速切到俯视 / 平视 |
+
+也可以在 **Views 面板**里直接改 `Current View` 的 Class（Orbit / XYOrbit / TopDownOrtho /
+FPS / ThirdPerson），**不用重启**。`XYOrbit` 是"绕竖直轴转"的模式，看地形更顺手；
+`FPS` 是站在机器人里往前看。
+
+> 点云的显示形式在 `SSMap` 里能改：`Style` 选 `Points`（3D 默认，球形点）、
+> `Flat Squares`（屏幕朝向的方片，俯视更清晰）、`Boxes`（立方体，看厚度最直观）；
+> `Size (Pixels)` 调 2–8 找一个不糊的；`Color Transformer: AxisColor` + `Axis: Z`
+> 就是按高度上色（turbo 色表，深蓝=最低、红=最高）。
 
 ### ⚠ 不要把两条命令贴进同一个终端
 
