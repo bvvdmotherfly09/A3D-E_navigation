@@ -1,0 +1,103 @@
+# NOTE: keep the wildcard key.  launch_ros writes its per-run overrides into a
+# "/**" parameter file, and rclpy gives an *exact* node-name block precedence
+# over a wildcard block regardless of file order.  With "a3d_e_node:" here,
+# every launch override (escape_selector, escape_csv, rear_point, h_min,
+# sa_seed ...) was silently dropped; verified by probing the running node.
+/**:
+  ros__parameters:
+    # ---- A3D-E escape layer (separate from A3D baseline) ----
+    escape_enabled: true
+    # A3D-E owns escape/ABORT; do not let the baseline watchdog stop it
+    failure_watchdog: false
+    escape_selector: sa          # sa | greedy | random | off (ablation)
+    escape_csv: ''               # optional escape state CSV
+
+    # D1 force collapse
+    d1_v_ratio: 0.05
+    d1_time: 3.0
+    # D2 position stagnation
+    d2_enabled: false
+    d2_window: 10.0
+    d2_displacement: 0.5
+    # D3 heading oscillation; only counts as deadlock if best_dist has not
+    # improved for d3_stall_time seconds
+    d3_window: 10.0
+    d3_angle_deg: 90.0
+    d3_count: 3
+    d3_stall_time: 15.0
+    # D4 forward free-space collapse (pre-warning); also requires force collapse
+    d4_forward_h: 0.15
+    d4_time: 2.0
+    d4_v_ratio: 0.50
+    # D4 only after best_dist has not improved for this long (S-curve guard)
+    d4_stall_time: 30.0
+    # Control-frame progress window (odometry checkpoint): a checkpoint is
+    # placed at the current pose; the robot must get progress_radius away from
+    # it within progress_frames control frames (20 Hz), otherwise ESCAPE.
+    # NOTE: 100 frames at 20 Hz is only 5 s, while 3 m at v_max=0.28 m/s needs
+    # 10.7 s, so 100 frames would fire on a healthy robot.  500 frames = 25 s.
+    d1_frames: 60
+    d2_window_frames: 200
+    d3_window_frames: 200
+    progress_radius: 2.0
+    progress_frames: 300
+    detect_grace_frames: 1200
+
+    # give the robot time to actually reach the concave on the slow VM;
+    # deployment runs reach it in ~60 s as well
+    detect_grace: 60.0
+
+    # virtual target / exit
+    h_min: 0.20
+    h_free: 0.30
+    exit_time: 2.0
+    min_escape_time: 3.0
+    min_escape_progress: 0.2
+    max_escape_time: 300.0
+    replan_interval: 5.0
+    fail_max: 3
+
+    # Random rear-side virtual point, sampled from the 15 m SSLAM.  Body-frame
+    # lobes: rear-left 110-170 deg, rear-right 190-250 deg; reach it, then
+    # resume the original goal.
+    rear_point: true
+    vp_dist_min: 2.5
+    vp_dist_max: 12.0
+    vp_angle_lo: 100.0
+    vp_angle_hi: 160.0
+    vp_angle_lo2: 200.0
+    vp_angle_hi2: 260.0
+    vp_lateral_min: 3.0
+    vp_arrive: 0.8
+    # side waypoint chain: keep chaining on the same side of the GA line until
+    # the phase of the current point around the goal has moved by this much
+    phase_stop_deg: 30.0
+    chain_step_deg: 2.0
+    chain_max_points: 20
+
+    # Nested escape (V1.3): the escape-start gate is re-used inside ESCAPE.
+    #   level 1 -> 2 : point stalls -> drop it, flip the side, push it further
+    #   level 2 -> restart: wipe every level and start a brand-new escape
+    # max_escape_resets bounds the restart loop (then ABORT).
+    nested_escape: true
+    max_escape_level: 2
+    max_escape_resets: 3
+    vp_progress_radius: 0.5     # [m] the VP distance must improve by this
+    vp_progress_frames: 200     # [frames @ 20 Hz = 10 s]
+    l2_side_flip: true
+    l2_dist_scale: 1.5
+
+    # energy weights, E = -(w_h*h + w_goal*cos + w_rear*(-cos) + w_fail*c + w_stab*m)
+    # w_rear rewards the rear hemisphere (backing out of the concave); it is
+    # subtracted from the goal-alignment term, so w_rear > w_goal is intentional.
+    w_h: 1.0
+    w_goal: 2.0
+    w_rear: 2.5
+    w_fail: 0.5
+    w_stability: 0.5
+
+    # simulated annealing
+    sa_iterations: 40
+    sa_gamma: 0.90
+    sa_p0: 0.80
+    sa_seed: 7

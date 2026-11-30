@@ -276,12 +276,23 @@ class LocalMap:
         return np.stack([wx, wy, z], axis=1)
 
     def clear(self) -> None:
+        """清空所有格子。**不重新绑定 pose 的情况下会把调用者的位姿一起清零。**
+
+        以前这里写的是 ``self.pose[:] = 0.0``（原地写）。而 ``a3d_node`` 里
+        ``self.pose = np.asarray(pose)`` 与 ``self.map.pose`` 可能是**同一个
+        ndarray**，于是 ``map.clear()`` 会静默把节点的位姿也清成 (0,0) ——
+        2026-11-30 实测：自愈清图瞬间位姿 (-9.48,-8.09) → (0,0)，
+        ``dist`` 从 4.05 m 跳到 15.36 m（= |goal|），之后再也靠近不了目标。
+
+        现在改成重新绑定：即使外部还持有旧引用，本对象也不再改它。
+        调用方仍需自己保存位姿（见 ``a3d_node._start_recovery``）。
+        """
         self.sum_z.fill(0.0)
         self.cnt.fill(0)
         self.last_stamp.fill(0.0)
         self.last_travel.fill(0.0)
         self.last_tick.fill(0)
-        self.pose[:] = 0.0
+        self.pose = np.zeros(4)      # 重新绑定，不再原地清零（见 docstring）
         self.last_odom = None
         self.travel = 0.0
         self.frames = 0

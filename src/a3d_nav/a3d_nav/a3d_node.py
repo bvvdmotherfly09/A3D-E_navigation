@@ -31,7 +31,7 @@ from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
 from .a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
-                       pick_yaw, quat_is_identity, quat_to_matrix,
+                       pick_yaw, quat_is_identity, quat_to_matrix, smooth_up,
                        up_from_imu_quaternion)
 from .local_map import LocalMap
 from .scan import ScanController, ScanParams
@@ -86,6 +86,13 @@ class A3DNode(Node):
         self.yaw_source = str(
             self.declare_parameter('yaw_source', 'auto').value).lower()
         self._imu_yaw_warned = False
+        # 重力方向低通时间常数 [s]；0 = 关闭（复现旧行为）。
+        # 2026-11-30 在真实 bag 上扫参（`ab_m2_gravity_lpf.py`，看地图每格 z 的跨帧 σ）：
+        #   τ=0.1→2.2×  τ=0.2→3.07×  τ=0.3→3.05×  τ=0.5→2.50×  τ=1.0→2.02×  τ=3.0→1.56×
+        # 最优在 0.2–0.3 s：再短压不住抖动，再长会滞后真实俯仰（车在不平地面真的在俯仰），
+        # 两者都会把误差加回去。默认取 0.3 s。
+        self.gravity_lpf_tau = float(
+            self.declare_parameter('gravity_lpf_tau', 0.3).value)
 
         # ---- task -----------------------------------------------------------
         # 默认目标 = 原点：本项目只做「目标点导航」，没收到 /goal_pose 之前
@@ -207,6 +214,10 @@ class A3DNode(Node):
         self.imu_q = None          # latest (x, y, z, w)
         self.imu_acc = None        # latest (3,) in imu frame
         self.imu_hist = deque(maxlen=600)  # (stamp, q, acc) at 200 Hz
+        self._grav_up_lp = None    # 低通后的单位重力方向（M2）
+        self._grav_up_stamp = None  # 上一次 IMU 时间戳 [s]
+        self._grav_up_wall = 0.0    # 上一次更新时的 monotonic 时间
+        self._grav_up_lp_stale_warned = False
         self.cloud_imu_q = None    # IMU interpolated to the cloud stamp
         self.cloud_imu_acc = None
         self.odom = None           # latest nav_msgs/Odometry
@@ -362,7 +373,8 @@ class A3DNode(Node):
             f'stability=+{self.params.r_pitch_up_deg:.0f}/'
             f'-{self.params.r_pitch_down_deg:.0f}/{self.params.r_roll_deg:.0f}deg '
             f'flat>={self.params.flatness_threshold:.2f} '
-            f'require_goal={self.require_goal}')
+            f'require_goal={self.require_goal} '
+            f'gravity_lpf={self.gravity_lpf_tau:.2f}s')
 
     # ------------------------------------------------------------------ callbacks
     def on_imu(self, msg: Imu) -> None:
@@ -373,6 +385,21 @@ class A3DNode(Node):
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if stamp > 0.0:
             self.imu_hist.append((stamp, self.imu_q, self.imu_acc))
+        # ---- M2：重力方向低通（按 IMU 自己的 200 Hz 采样率做，不是雷达帧率）----
+        # 以前用瞬时加速度计做水平化，实测倾角抖动 pitch 2.64°/roll 3.43°，
+        # 在 3 m 处就是 0.23 m 高程误差，把融合地图的逐格 z 抹开 4 倍
+        # （2026-11-30 实测，见 a3d_core.smooth_up 的 docstring）。
+        if self.gravity_lpf_tau > 0.0:
+            dt = 1.0 / 200.0
+            if self._grav_up_stamp is not None and stamp > 0.0:
+                d = stamp - self._grav_up_stamp
+                if 0.0 < d <= 0.5:
+                    dt = d
+            self._grav_up_lp = smooth_up(self.imu_acc, self._grav_up_lp, dt,
+                                         self.gravity_lpf_tau)
+            self._grav_up_wall = time.monotonic()
+            if stamp > 0.0:
+                self._grav_up_stamp = stamp
 
     def _imu_at(self, stamp: float):
         """Nearest IMU sample to the cloud stamp (avoids yaw smear in a spin)."""
@@ -507,7 +534,10 @@ class A3DNode(Node):
             pts_eval = scan
         if len(pts_eval) < 40:
             pts_eval = scan
-        self.pose = np.asarray(pose, dtype=float)
+        # 必须 copy：`np.asarray` 对 ndarray 返回**同一个对象**，那样
+        # `self.pose is self.map.pose`，任何 `self.map.clear()` 都会把节点位姿
+        # 一起清零（2026-11-30 实测的 dist 4.05 m→15.36 m 就是这个）。
+        self.pose = np.array(pose, dtype=float, copy=True)
 
         # Cache the latest 6 m cloud; the 20 Hz timer evaluates it.  This
         # decouples the control loop from the 10 Hz lidar callback and avoids
@@ -689,11 +719,17 @@ class A3DNode(Node):
         return pts[np.sort(idx)]
 
     def _gravity_up(self):
-        """Up vector in base frame: IMU 姿态优先，其次是加速度计。
+        """Up vector in base frame: IMU 姿态优先，其次是（低通后的）加速度计。
 
         Livox Mid-360 的 IMU 不上报姿态（orientation 恒为单位四元数），
         这时必须退回加速度计，否则永远得到 (0,0,1)、坡度永远读成 0
         （上坡/侧倾时 flatness 会虚高）。
+
+        **M2（2026-11-30）**：退回加速度计时用的是 ``on_imu`` 里 200 Hz 低通过的
+        方向（``gravity_lpf_tau``，默认 0.3 s），不再用瞬时值 —— 瞬时值的方向抖动
+        实测 pitch 2.64°/roll 3.43°，在 3 m 处就是 0.23 m 高程误差，是"融合地图
+        被抹开 4 倍"的主因（见 ``a3d_core.smooth_up``）。
+        IMU 掉线超过 0.5 s 或 ``gravity_lpf_tau<=0`` 时退回旧行为。
         """
         q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
         if q is not None and not quat_is_identity(q):
@@ -701,6 +737,15 @@ class A3DNode(Node):
                 return up_from_imu_quaternion(*q)
             except Exception:  # noqa: BLE001
                 pass
+        if (self.gravity_lpf_tau > 0.0 and self._grav_up_lp is not None
+                and (time.monotonic() - self._grav_up_wall) <= 0.5):
+            return self._grav_up_lp
+        if self._grav_up_lp_stale_warned is False:
+            self._grav_up_lp_stale_warned = True
+            if self.gravity_lpf_tau > 0.0:
+                self.get_logger().warning(
+                    '重力低通不可用（IMU 超过 0.5 s 没来，或还没收到 IMU）'
+                    '→ 退回瞬时加速度计做水平化')
         acc = self.cloud_imu_acc if self.cloud_imu_acc is not None else self.imu_acc
         if acc is not None:
             if acc[2] < 0:      # gz reports specific force, +z when level
@@ -770,13 +815,16 @@ class A3DNode(Node):
         self._publish_motion(Twist())
 
         cells_before = int((self.map.cnt > 0).sum())
+        # 清图只清"格子"，不动"位姿"：先取值再 clear()，并且用 self.pose
+        # （地图系）而不是 self.odom_xy —— 后者在 use_odom_twist=false（实车
+        # 部署值）下永远是 (0,0)，用它会让清图顺手把位姿清零、把目标距离
+        # 重置成 |goal|（2026-11-30 实测）。
+        px, py = float(self.pose[0]), float(self.pose[1])
         self.map.clear()
-        # clear() 会把 map.pose 清零：必须恢复位姿，否则 ICP 从原点重新开始
-        pose = np.array([float(self.odom_xy[0]), float(self.odom_xy[1]),
-                         0.0, self._current_yaw()])
+        pose = np.array([px, py, 0.0, self._current_yaw()])
         self.pose = pose
         self.map.pose = pose.copy()
-        self.map.last_odom = np.array([pose[0], pose[1]])
+        self.map.last_odom = self._current_odom_xy()
         # A3D 内部状态
         self.theta_filt = None
         self.low_v_count = 0
@@ -881,6 +929,20 @@ class A3DNode(Node):
         """给扫描/恢复用的航向（不能用 Livox IMU 的 orientation，它不提供姿态）。"""
         return pick_yaw(self.imu_q, self._odom_yaw(), self.yaw_source)
 
+    def _current_odom_xy(self) -> np.ndarray:
+        """当前位姿推算源的 (x, y)，**必须和 `on_cloud()` 里取的 `odom_xy` 一致**。
+
+        `local_map.predict()` 拿它和 `last_odom` 做差得到位移，所以清图之后
+        要把 `last_odom` 重新钉到当前值，否则下一帧那个差值会被
+        `|d| < 1.0` 的跳变门控丢掉，地图系与 odom 系就永久错位了。
+        """
+        if self.odom is None:
+            return np.zeros(2)
+        if self.use_odom_twist:
+            return np.asarray(self.odom_xy, dtype=float).copy()
+        p = self.odom.pose.pose.position
+        return np.array([float(p.x), float(p.y)])
+
     def _begin_scan(self, reason: str) -> None:
         self.scan.begin(self._current_yaw(), time.monotonic(), reason)
         self.state = 'SCAN'
@@ -959,12 +1021,18 @@ class A3DNode(Node):
             + f'、原地 {self.recover.params.angle_deg:.0f}° 补图')
         if self.recover_clear_map and self.map is not None:
             cells = int((self.map.cnt > 0).sum())
+            # **先取位姿再清图**：clear() 会把 map.pose 清零，以前是在 clear()
+            # 之后才读 self.pose，读到的必然是 (0,0)（2026-11-30 实测 bug：
+            # 位姿 (-9.48,-8.09)→(0,0)，dist 4.05 m→15.36 m = |goal|）。
+            px, py = float(self.pose[0]), float(self.pose[1])
             self.map.clear()
-            pose = np.array([float(self.pose[0]), float(self.pose[1]), 0.0,
-                             self._current_yaw()])
+            pose = np.array([px, py, 0.0, self._current_yaw()])
             self.pose, self.map.pose = pose, pose.copy()
-            self.map.last_odom = np.array([pose[0], pose[1]])
-            self.get_logger().info(f'自愈清图：{cells} 个 cell')
+            # last_odom 是给 predict() 和 odom_xy 做差用的，必须是 **odom 量**，
+            # 不能填地图位姿，否则下一帧位移超过 1 m 会被当成跳变丢掉。
+            self.map.last_odom = self._current_odom_xy()
+            self.get_logger().info(
+                f'自愈清图：{cells} 个 cell（位姿保持 ({px:.2f}, {py:.2f})）')
         self.theta_filt = None
         self.low_v_count = 0
         self.failed = False

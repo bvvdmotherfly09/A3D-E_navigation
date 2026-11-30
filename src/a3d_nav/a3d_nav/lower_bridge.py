@@ -147,6 +147,20 @@ class LowerBridge(Node):
             self.declare_parameter('startup_spin_chunk_deg', 90.0).value)
         self.startup_spin_timeout = float(
             self.declare_parameter('startup_spin_timeout', 20.0).value)
+        # 自转健壮性（2026-11-30 实测：`L,90` 也会被回 ERR，而以前 ERR 直接
+        # 宣布"自转完成"，A3D 就在只有半张图的情况下开跑）。
+        #   err_retry : 同一段角度指令失败后原地重试几次
+        #   fallback  : 'direct' = 重试耗尽后退回 V,l,r 开环转完（自愈的 360° 就这么转）
+        #               'none'   = 直接放弃并把"只转了多少度"写进日志
+        #   settle    : 发第一段前等多久（刚解除停机闩锁时立刻发角度指令会吃 ERR）
+        self.startup_spin_err_retry = int(
+            self.declare_parameter('startup_spin_err_retry', 2).value)
+        self.startup_spin_fallback = str(
+            self.declare_parameter('startup_spin_fallback', 'direct').value).lower()
+        self.startup_spin_settle = float(
+            self.declare_parameter('startup_spin_settle', 0.3).value)
+        self.startup_spin_direct_w = float(
+            self.declare_parameter('startup_spin_direct_w', 0.6).value)
 
         self.transport = None
         if self.transport_name == 'sim':
@@ -180,6 +194,13 @@ class LowerBridge(Node):
         self.spin_remaining = 0.0
         self.spin_started = False
         self.spin_active = False
+        self.spin_pending_deg = 0.0     # 已在执行、尚未收到 DONE 的那一段
+        self.spin_angle_done = 0.0      # 已确认转过的角度（用于"只转了多少"的告警）
+        self.spin_err = 0               # 当前段连续失败次数
+        self.spin_settle_until = 0.0
+        self.spin_direct_active = False  # 退路：V 直控开环自转中
+        self.spin_direct_start = 0.0
+        self.spin_direct_until = 0.0
         self.n_forward = 0
         self.n_turn = 0
         self.n_stop = 0
@@ -270,13 +291,19 @@ class LowerBridge(Node):
         elif upper.startswith('DONE'):
             self.busy = False
             self.current_action = None
+            if self.spin_active and not self.spin_direct_active:
+                # 这一段角度指令真的转完了 → 这时候才扣减剩余角度
+                self.spin_remaining = max(0.0, self.spin_remaining - self.spin_pending_deg)
+                self.spin_angle_done += self.spin_pending_deg
+                self.spin_pending_deg = 0.0
+                self.spin_err = 0
             self.get_logger().debug(f'<- {line}')
         elif upper.startswith('ERR'):
             self.get_logger().warning(f'lower reply: {line}')
             self.busy = False
-            if self.spin_active:
-                self.spin_active = False
-                self._finish_spin()
+            if self.spin_active and not self.spin_direct_active:
+                self.spin_pending_deg = 0.0
+                self._spin_step_failed(line)
         elif upper.startswith('WARN'):
             # WARN 只是提示（例如 `WARN YAW fallback encoder` = 改用编码器兜底），
             # 动作仍在执行、后面还会来 DONE。以前把它当 ERR 处理，导致启动自转
@@ -302,32 +329,123 @@ class LowerBridge(Node):
         if self.startup_spin_deg > 0.0:
             self.spin_active = True
             self.spin_remaining = abs(self.startup_spin_deg)
+            self.spin_pending_deg = 0.0
+            self.spin_angle_done = 0.0
+            self.spin_err = 0
+            self.spin_direct_active = False
+            # 刚解除停机闩锁时下位机可能还没从 S/STOP 里出来，立刻发角度指令
+            # 实测会吃一个 ERR（2026-11-30：`S` 与 `L,90` 只相隔 47 ms）。
+            self.spin_settle_until = self.now_s() + max(0.0, self.startup_spin_settle)
             self.get_logger().info(
                 f'startup spin: {self.spin_remaining:.0f} deg in '
-                f'{self.startup_spin_chunk_deg:.0f} deg chunks')
-            self._send_spin_chunk()
+                f'{self.startup_spin_chunk_deg:.0f} deg chunks'
+                + (f'（先等 {self.startup_spin_settle:.1f}s 让底盘稳定）'
+                   if self.startup_spin_settle > 0 else ''))
         else:
             self._finish_spin()
 
     def _send_spin_chunk(self) -> None:
+        """发下一段角度指令。**不预先扣减** `spin_remaining` —— 等 DONE 再扣。
+
+        以前是"发送前就扣"，于是一旦这段被回 ERR/超时，角度就白扣了，
+        累计误差直接吃掉初始地图的覆盖范围。
+        """
         if self.spin_remaining <= 1e-3:
             self._finish_spin()
             return
         chunk = min(self.spin_remaining, self.startup_spin_chunk_deg)
-        self.spin_remaining -= chunk
+        self.spin_pending_deg = chunk
         self._send(f'L,{max(1, int(round(chunk)))}')
         self.get_logger().info(
-            f'spin: L,{chunk:.1f} (remaining {self.spin_remaining:.1f} deg)')
+            f'spin: L,{chunk:.0f} (remaining {self.spin_remaining:.0f} deg'
+            + (f', retry {self.spin_err}/{self.startup_spin_err_retry}'
+               if self.spin_err else '') + ')')
 
-    def _finish_spin(self) -> None:
+    def _spin_step_failed(self, reason: str) -> None:
+        """一段自转失败：先原地重试，仍失败则退回 V 直控把剩余角度转完。
+
+        历史：以前 ERR 直接 `_finish_spin()`，A3D 收到 `startup_spin_done`
+        就开始导航 —— 而实际上车一转都没转，初始 360° 全景一张没建
+        （2026-11-30 日志：`spin: L,90` → `ERR` → `startup spin done`）。
+        """
+        self.spin_err += 1
+        if self.spin_err <= max(0, self.startup_spin_err_retry):
+            self.get_logger().warning(
+                f'启动自转一段失败（{reason}）→ 重试 '
+                f'{self.spin_err}/{self.startup_spin_err_retry}，剩余 '
+                f'{self.spin_remaining:.0f}°')
+            self.spin_settle_until = self.now_s() + max(0.0, self.startup_spin_settle)
+            return
+        if self.startup_spin_fallback == 'direct':
+            self.get_logger().warning(
+                f'启动自转 L/R 指令连续失败（{reason}）→ 改用 V 直控原地转完剩余 '
+                f'{self.spin_remaining:.0f}° @ {self.startup_spin_direct_w:.2f} rad/s')
+            self._spin_start_direct()
+            return
+        self.get_logger().error(
+            f'启动自转放弃（{reason}）：只转了 {self.spin_angle_done:.0f}° / '
+            f'{abs(self.startup_spin_deg):.0f}° → 初始地图不完整，'
+            f'A3D 的可选方向会明显变少')
+        self._finish_spin(aborted=True)
+
+    def _spin_start_direct(self) -> None:
+        """退路：用 `V,<l>,<r>` 开环转完剩余角度（自愈的 360° 就是这么转的，能跑通）。"""
+        if self.spin_remaining <= 1e-3:
+            self._finish_spin()
+            return
+        w = max(0.05, self.startup_spin_direct_w)
+        dur = math.radians(self.spin_remaining) / w
+        now = self.now_s()
+        self.spin_direct_active = True
+        self.spin_direct_start = now
+        self.spin_direct_until = now + dur
+        self.last_direct_line = None
+        self.last_direct_send = 0.0
+        self.stopped = False
+        self.get_logger().info(
+            f'spin(direct): {self.spin_remaining:.0f}° @ {w:.2f} rad/s ≈ {dur:.1f}s')
+
+    def _spin_direct_tick(self, now: float) -> None:
+        """V 直控自转：按时间开环，转完发 S 并宣布完成。"""
+        if now >= self.spin_direct_until:
+            self._send('S', expect_done=False)
+            self.spin_angle_done += self.spin_remaining
+            self.spin_remaining = 0.0
+            self.spin_direct_active = False
+            self._finish_spin()
+            return
+        w = max(0.05, self.startup_spin_direct_w)
+        # ω = (v_r - v_l)/B = 4πr·a/B（l=-a, r=+a）⇒  a = ω·B/(4πr)
+        a = w * self.track_gauge / (4.0 * math.pi * max(self.wheel_radius, 1e-6))
+        a = min(a, self.max_rps_left, self.max_rps_right)
+        line = f'V,{-a:.3f},{a:.3f}'
+        if line != self.last_direct_line or now - self.last_direct_send > 0.2:
+            self._send(line, expect_done=False)
+            self.last_direct_line = line
+            self.last_direct_send = now
+            self.last_action = line
+
+    def _finish_spin(self, aborted: bool = False) -> None:
+        done = self.spin_angle_done
+        want = abs(self.startup_spin_deg)
         self.spin_active = False
+        self.spin_direct_active = False
         self.spin_remaining = 0.0
+        self.spin_pending_deg = 0.0
         self.pending_turn = 0.0
         self.pending_dist = 0.0
         self.zero_since = None
         self.stopped = True
         self.spin_done_pub.publish(Bool(data=True))
-        self.get_logger().info('startup spin done; A3D navigation may start')
+        # 保留 "navigation may start" 这个子串：run_a3d.sh 用它判断桥已就绪。
+        if aborted or done < want - 1.0:
+            self.get_logger().warning(
+                f'startup spin done (PARTIAL): {done:.0f}/{want:.0f} deg; '
+                f'A3D navigation may start, but the 360 map seed is incomplete')
+        else:
+            self.get_logger().info(
+                f'startup spin done: {done:.0f}/{want:.0f} deg; '
+                f'A3D navigation may start')
 
     def _direct_tick(self, now: float) -> None:
         """Stream V,<left_rps>,<right_rps>; no DONE, 30 Hz heartbeat."""
@@ -398,7 +516,9 @@ class LowerBridge(Node):
         if self._estop_active():
             self.busy = False
             self.spin_active = False
+            self.spin_direct_active = False
             self.spin_remaining = 0.0
+            self.spin_pending_deg = 0.0
             if not self.stopped:
                 self._stop()
             return
@@ -412,13 +532,21 @@ class LowerBridge(Node):
         # The startup spin is a single long action per chunk; do not let the
         # normal setpoint timeout or small-step scheduler interfere with it.
         if self.spin_active:
+            if self.spin_direct_active:
+                # 退路：V 直控开环转完剩余角度
+                self._spin_direct_tick(now)
+                return
             if self.busy:
                 if now - self.action_start > self.startup_spin_timeout:
-                    self.get_logger().warning('startup spin chunk timeout -> abort')
+                    self.get_logger().warning(
+                        f'startup spin chunk timeout ({self.spin_pending_deg:.0f}deg)')
                     self.busy = False
+                    self.spin_pending_deg = 0.0
                     self._send('S', expect_done=False)
-                    self._finish_spin()
+                    self._spin_step_failed('chunk timeout')
                 return
+            if now < self.spin_settle_until:
+                return          # 等底盘从上一拍/停机里站稳再发角度指令
             if self.spin_remaining > 1e-3:
                 self._send_spin_chunk()
             else:
