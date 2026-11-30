@@ -139,6 +139,16 @@ python3 analysis/robot_marker.py --z 0.05           # 整体抬高 5 cm
 python3 analysis/robot_marker.py --body 0.30,0.20,0.12 --lidar-h 0.195
 ```
 
+**只显示"当下这一帧"**（2026-11-30 修）：rviz 的 marker 是**永久保留**的，所以
+"这一帧没发的 id" 必须**显式 DELETE**，否则会看到上一帧的残影。典型两个来源：
+
+* `h` 掉到 0 的 TFSH 条 —— 以前 h=0 直接 `continue` 不发送，旧条就一直挂着；
+* `best_path` 变成 -1 时的红色 `a3d_best` 箭头。
+
+现在每帧都会：① 本帧没再发的 `(ns,id)` 统一发 `Marker.DELETE`；② 所有 marker 带
+**0.5 s `lifetime`**（节点停更或挂掉也不会留幽灵）。验证方式是每帧断言
+"全部 24 个 `tfsf_h` id 要么 ADD 要么 DELETE、两者不相交"。
+
 > ⚠ `--z` 默认 **0.0**（map 原点），**不是** `a3d_node` 的 `marker_z=-0.35`：
 > 实测这几段 bag 的地面薄片在 z≈−0.06…−0.13，用 −0.35 会把整个标记**埋到地面以下**，
 > 俯视和 3D 都看不见。地形起伏大时用 `--z` 整体上下挪。
