@@ -105,10 +105,31 @@ rviz2 -d .../localmap.rviz
 | `robot_body` | **CUBE** | 底盘盒子 0.28×0.19×0.12 m，青色，z 占 0…0.12 |
 | `robot_lidar` | **SPHERE** | 雷达位置（195 mm 高），白色小球 |
 | `a3d_fov` | TRIANGLE_LIST | **FOV 环带** r=1…6 m × 24 扇区，按 `h` 上色（绿=可通行 / 红=阻挡 / 灰=非候选），半透明 |
+| **`tfsf_h`** | CUBE ×N | **TFSH 极坐标直方图**：每扇区一根径向条，**长度 ∝ h_i**（h=1 → 到 r_max，h=0 → 停在 r_min；h=0 的扇区不画条），颜色 red→green |
+| `tfsf_h_line` | LINE_STRIP | 把各扇区 h_i 的端点连成曲线 —— 看整体形状最直观（凹形死路会看到"中间塌下去"）|
+| `tfsf_gate` | CUBE ×24 | 硬门控指示：`candidates[i]` 为真=绿、假=暗红（在 r_max+0.18 m 处）|
+| `a3d_goal_dir` | ARROW | 目标方位 `goal_bearing`（品红）|
 | `a3d_fov_ring` | LINE_STRIP | r_min / r_max 参考圆环 |
 | `robot_heading` | ARROW | 机器人**真实朝向**（绿色）|
 | `a3d_best` | ARROW | A3D **选中方向** `best_path`（红色）|
 | `robot_label` | TEXT | `state / dist / v_ratio` |
+
+#### 怎么读 TFSH
+
+`h_i` 是 A3D 的 **Terrain Free Space Histogram（扇区级自由空间）**：
+`h_i = Σ TFSI(i,k) / n_usable`，只在"截断后仍可用"的 cell 上平均，`n_usable < 2` 时直接为 0。
+
+* **径向条的长度**就是 `h_i`——所以这个扇形图**本身就是 TFSH**，不是示意图。
+  长度 5 m = h 1.0（一路通畅），长度 0 = h 0（被挡或没数据）。
+* **条和条之间突然塌下去** = 那个方向被截断（第 0/1 个 cell 就被判立面/超坡度）。
+* **整片都是 0** = 雷达盲区或从来没扫到——不是"平"，是"不知道"。
+* **红绿配色**沿用 `a3d_node` 的 `r=1-h, g=h`，和 `/a3d/markers` 能对上。
+
+> ⚠ 这里画的只有 **TFSH（24 个扇区各一个 `h_i`）**。更细的 **TFSI（24×5 个 cell 各一个值）**、
+> `counts`、`first_bad` 都不在 `/a3d/status` 的 JSON 里，所以回放时拿不到。
+> 想要 cell 级的，两条路：① 让 `a3d_node._publish_status` 把 `ti`/`counts` 也带上
+> （JSON 会变大，20 Hz 下有代价）；② 离线用 `analysis/replay_eval.py` 从 `/livox/lidar`
+> 重算（已有，能出 `valid_cells`/`candidates`，可扩展成 24×5 热力图）。
 
 单独跑（实车实时看也行，不用回放）：
 

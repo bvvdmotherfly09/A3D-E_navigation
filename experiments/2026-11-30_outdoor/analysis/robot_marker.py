@@ -16,6 +16,10 @@
 | `a3d_fov` | TRIANGLE_LIST | **FOV 环带** r=1…6 m × 24 扇区，按 `h` 上色（绿=可通行、红=阻挡、灰=非候选）|
 | `a3d_fov_ring` | LINE_STRIP | r_min / r_max 的圆环参考线 |
 | `robot_heading` | ARROW | 机器人真实朝向 |
+| `tfsf_h` | CUBE ×N | **TFSH 极坐标直方图**：每扇区一根径向条，长度 ∝ h_i，颜色 red→green |
+| `tfsf_h_line` | LINE_STRIP | 把各扇区 h_i 端点连成曲线（看整体形状最直观）|
+| `tfsf_gate` | CUBE ×N | 候选/非候选的门控指示（`candidates[i]`），候选=绿、非候选=暗红 |
+| `a3d_goal_dir` | ARROW | 目标方位 `goal_bearing`（品红），和 `a3d_best` 对比就能看出"有没有往目标走" |
 | `a3d_best` | ARROW | A3D 选中的方向（`best_path`）|
 | `robot_label` | TEXT_VIEW_FACING | `state / dist / v_ratio` |
 
@@ -54,6 +58,8 @@ class RobotView(Node):
         self.lidar_h = args.lidar_h
         self.r_min, self.r_max = args.r_min, args.r_max
         self.n_sect = args.sectors
+        self.tfsh = not args.no_tfsh
+        self.tfsh_w = args.tfsh_width
         self._last = 0.0
         self.pub = self.create_publisher(MarkerArray, args.out, 5)
         self.create_subscription(String, args.topic, self.on_status, 20)
@@ -175,9 +181,75 @@ class RobotView(Node):
                     mm.points.append(p)
                 arr.markers.append(mm)
 
+        # ---- 3b) TFSH 极坐标直方图：每扇区一根径向条，长度 ∝ h_i
+        # 这是 A3D 的 Terrain Free Space Histogram（a3d_core.evaluate 里的 h_i）。
+        # 长度映射：h=1 → 到 r_max，h=0 → 停在 r_min，所以一眼能看出"这个方向有多通"。
+        # 颜色沿用 a3d_node 的约定（r=1-h, g=h），和 /a3d/markers 能对上。
+        if self.tfsh and h:
+            n = min(self.n_sect, len(h))
+            span = max(1e-6, self.r_max - self.r_min)
+            tips = []
+            for i in range(n):
+                hh = max(0.0, min(1.0, float(h[i])))
+                ang = yaw + 2.0 * math.pi * i / n
+                L = span * hh
+                tip_r = self.r_min + L
+                tips.append((ang, tip_r))
+                if L < 1e-3:
+                    continue
+                m = self._base('tfsf_h', i, Marker.CUBE, stamp)
+                m.pose.position.x = x + (self.r_min + L / 2.0) * math.cos(ang)
+                m.pose.position.y = y + (self.r_min + L / 2.0) * math.sin(ang)
+                m.pose.position.z = self.z + 0.05
+                m.pose.orientation.z = math.sin(ang / 2.0)
+                m.pose.orientation.w = math.cos(ang / 2.0)
+                m.scale.x = L
+                m.scale.y = self.tfsh_w
+                m.scale.z = 0.035
+                r_, g_, b_ = hcol(hh)
+                m.color.r, m.color.g, m.color.b, m.color.a = r_, g_, b_, 0.85
+                arr.markers.append(m)
+
+            # 端点连线：整体形状（凹形死路会看出"中间塌下去"）
+            if len(tips) > 1:
+                from geometry_msgs.msg import Point
+                m = self._base('tfsf_h_line', 3, Marker.LINE_STRIP, stamp)
+                m.scale.x = 0.025
+                m.color.r, m.color.g, m.color.b, m.color.a = 1.0, 1.0, 1.0, 0.9
+                for (ang, rr) in tips + [tips[0]]:
+                    p_ = Point()
+                    p_.x = x + rr * math.cos(ang)
+                    p_.y = y + rr * math.sin(ang)
+                    p_.z = self.z + 0.05
+                    m.points.append(p_)
+                arr.markers.append(m)
+
+            # 门控指示：候选=绿、非候选（已观测但被 flatness/min_path_cells 挡）=暗红
+            for i in range(n):
+                if i >= len(cand):
+                    break
+                ang = yaw + 2.0 * math.pi * i / n
+                rr = self.r_max + 0.18
+                m = self._base('tfsf_gate', i, Marker.CUBE, stamp)
+                m.pose.position.x = x + rr * math.cos(ang)
+                m.pose.position.y = y + rr * math.sin(ang)
+                m.pose.position.z = self.z + 0.05
+                m.pose.orientation.z = math.sin(ang / 2.0)
+                m.pose.orientation.w = math.cos(ang / 2.0)
+                m.scale.x, m.scale.y, m.scale.z = 0.14, self.tfsh_w, 0.035
+                if bool(cand[i]):
+                    m.color.r, m.color.g, m.color.b, m.color.a = 0.1, 1.0, 0.2, 0.9
+                else:
+                    m.color.r, m.color.g, m.color.b, m.color.a = 0.45, 0.1, 0.1, 0.55
+                arr.markers.append(m)
+
         # ---- 4) 朝向 / 选中方向
         self._arrow(arr, 'robot_heading', 20, stamp, x, y, self.z + 0.06,
                     yaw, 0.55, (0.1, 1.0, 0.2, 0.95))
+        gb = d.get('goal_bearing')
+        if gb is not None:
+            self._arrow(arr, 'a3d_goal_dir', 22, stamp, x, y, self.z + 0.06,
+                        yaw + float(gb), 1.6, (1.0, 0.1, 1.0, 0.9))
         bp = d.get('best_path')
         if bp is not None and int(bp) >= 0:
             n = self.n_sect
@@ -225,6 +297,8 @@ def main(argv=None):
     ap.add_argument('--r-min', type=float, default=1.0)
     ap.add_argument('--r-max', type=float, default=6.0)
     ap.add_argument('--sectors', type=int, default=24)
+    ap.add_argument('--no-tfsh', action='store_true', help='不画 TFSH 直方图')
+    ap.add_argument('--tfsh-width', type=float, default=0.16, help='TFSH 条宽 [m]')
     a = ap.parse_args(argv)
     a.body = tuple(float(v) for v in a.body.split(','))
 
