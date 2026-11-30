@@ -2,8 +2,10 @@ import math
 
 import numpy as np
 
-from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate,
+                              map_to_level_body, motion_command,
                               quat_to_matrix, steering_weights)
+from a3d_nav.surface import SurfaceView
 
 
 def plane_points(slope_deg: float, r0: float = 1.1, r1: float = 7.9,
@@ -205,23 +207,27 @@ def test_dbscan_occlusion_filter_drops_far_cluster():
     assert not keep[len(r1):].any()
 
 
-def test_local_map_registration_recovers_translation():
-    from a3d_nav.local_map import LocalMap
+def test_map_to_level_body_removes_yaw_only():
+    # Map is gravity aligned; a base at (2, 1, 0.5) yawed +90 deg looks along
+    # map +y, so a point on map +x is to the robot's right (body -y).
+    pts = np.array([[3.0, 1.0, 0.2], [2.0, 2.0, -0.1]])
+    body = map_to_level_body(pts, (2.0, 1.0, 0.5, math.pi / 2))
+    assert np.allclose(body[0], [0.0, -1.0, -0.3], atol=1e-9)
+    assert np.allclose(body[1], [1.0, 0.0, -0.6], atol=1e-9)
 
-    m = LocalMap(res=0.1, half_extent=10.0, radius=6.0)
-    gx, gy = np.meshgrid(np.arange(-3, 3.01, 0.1), np.arange(-3, 3.01, 0.1))
-    gz = -0.7 + 0.10 * gx + 0.05 * gy + 0.15 * np.sin(gx) * np.cos(gy)
-    world = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1)
-    m.insert(world, np.zeros(4))
 
-    # robot moved +0.5, +0.2: body points are world points minus the shift
-    body = world.copy()
-    body[:, 0] -= 0.5
-    body[:, 1] -= 0.2
-    pose, stats = m.register(body, np.array([0.6, 0.3, 0.0, 0.0]), iters=10, mode="4dof")
-    assert abs(pose[0] - 0.5) < 0.06
-    assert abs(pose[1] - 0.2) < 0.06
-    assert abs(pose[2]) < 0.06
+def test_surface_view_height_and_gradient():
+    gx, gy = np.meshgrid(np.arange(-2, 2.01, 0.1), np.arange(-2, 2.01, 0.1))
+    gz = 0.25 * gx - 0.10 * gy
+    view = SurfaceView(np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1),
+                       res=0.1)
+    h, dx, dy, ok = view.height_at(np.array([0.0, 1.0]), np.array([0.0, -1.0]))
+    assert ok.all()
+    assert abs(h[0]) < 0.02
+    assert abs(dx[0] - 0.25) < 0.03
+    assert abs(dy[0] + 0.10) < 0.03
+    pts = view.surface()
+    assert pts.shape[0] > 100
 
 
 # --------------------------------------------------------------------------- #

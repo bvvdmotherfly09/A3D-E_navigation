@@ -1,10 +1,16 @@
 # A3D-E 实车部署包（`a3de_deploy`）
 
 把 `a3d_nav` 的 A3D / A3D-E 从 Gazebo 搬到履带实车上运行所需的一切：机器人
-launch、实车参数、**指令级里程计**、上电自检、车上转向标定、systemd/udev 资产。
+launch、实车参数、**FAST-LIO2 紧耦合里程计与 15 m 局部图**、上电自检、车上转向
+标定、systemd/udev 资产。
 
-本包**不依赖 Gazebo**：车上工作区只需要 `a3d_nav` + `a3de_deploy`（以及
-Livox 驱动）。仿真用的 `ugv_gazebo` / `livox_mid360_sim` / `ugv_description`
+> **V2（2026-11-30）**：`odom_relay.py` / `odom_math.py` / `a3de_odom` 已删除。
+> 位姿与局部图来自 `fast_lio`：`/lio/odometry`、`/lio/local_map`、TF
+> `map→lio_body→base_link`。下方提到"指令级里程计/`/odom`"的段落是 V1 历史，
+> 新架构见 **[../docs/A3DE_FASTLIO_MIGRATION.md](../docs/A3DE_FASTLIO_MIGRATION.md)**。
+
+本包**不依赖 Gazebo**：车上工作区只需要 `a3d_nav` + `fast_lio` + `a3de_deploy`
+（以及 Livox 驱动）。仿真用的 `ugv_gazebo` / `livox_mid360_sim` / `ugv_description`
 不需要装到车上。
 
 ```
@@ -13,15 +19,13 @@ src/a3de_deploy/
 ├── launch/a3de_robot.launch.py     # 实车全部节点
 ├── config/robot.yaml               # 实车参数（仿真参数的覆盖层）
 ├── a3de_deploy/
-│   ├── odom_relay.py               # /a3d/motion_setpoint + IMU -> /odom
-│   ├── odom_math.py                # 纯几何（单测覆盖）
-│   ├── preflight.py                # 上电自检
-│   └── bench_turn.py               # 车上转向增益标定
-├── scripts/a3de_{odom,preflight,bench_turn}
+│   ├── preflight.py                # 上电自检（LIO/局部图/串口）
+│   └── bench_turn.py               # 车上转向增益标定（读 /lio/odometry）
+├── scripts/a3de_{preflight,bench_turn}
 ├── systemd/a3de.service            # 开机自启
 ├── systemd/a3de-preflight.service  # 开机自检（不驱动）
 ├── udev/99-a3de-lower.rules        # /dev/a3de_lower 固定名
-└── test/test_{odom,config}.py
+└── test/test_config.py
 ```
 
 ---
@@ -31,7 +35,7 @@ src/a3de_deploy/
 ```bash
 # 车上工作区
 mkdir -p ~/a3de_ws/src && cd ~/a3de_ws/src && git clone <repo> a3de
-cd ~/a3de_ws && colcon build --packages-up-to a3d_nav a3de_deploy
+cd ~/a3de_ws && colcon build --packages-up-to a3d_nav fast_lio a3de_deploy
 source install/setup.bash
 
 # 1) 驱动（另开）：Livox Mid-360，PointCloud2 输出
@@ -113,7 +117,7 @@ ls -l /dev/a3de_lower                 # -> ttyUSBx
 
 ```bash
 cd ~/a3de_ws
-colcon build --packages-up-to a3d_nav a3de_deploy \
+colcon build --packages-up-to a3d_nav fast_lio a3de_deploy \
              --cmake-args -DCMAKE_BUILD_TYPE=Release
 source install/setup.bash
 colcon test --packages-select a3de_deploy && colcon test-result --verbose
@@ -121,7 +125,6 @@ colcon test --packages-select a3de_deploy && colcon test-result --verbose
 
 `a3de_deploy` 的两个测试是有意加的护栏：
 
-- `test_odom.py`：里程计积分/差速换算（含与 `lower_bridge` 公式一致性）；
 - `test_config.py`：`robot.yaml` 必须用 `/**` 通配键（**这一条是仿真里踩过的坑**：
   精确节点名会让 launch 的所有覆盖静默失效）、必填参数齐全、`v_max` 不超过履带
   上限、扫描角/速率/超时自洽。
@@ -139,7 +142,7 @@ ros2 run a3de_deploy a3de_preflight --drive    # 最后一项会让车原地转 
 ================ A3D-E preflight ================
 [PASS] imu    200 Hz, |a|=9.79
 [PASS] cloud  10.0 Hz
-[PASS] odom   30.0 Hz
+[PASS] lio    odom 10.0 Hz, map 5.0 Hz
 [PASS] tf     ok
 [PASS] lower  STATUS state=idle yaw=0.0 ready=1 ...
 ================================================
@@ -150,7 +153,7 @@ RESULT: PASS
 | --- | --- | --- |
 | `imu` | ≥150 Hz，`\|a\|`≈9.8 | 驱动是否发布 `/livox/imu`；雷达供电 |
 | `cloud` | ≥7 Hz | `xfer_format` 是否为 1；话题名是否 `cloud_topic` |
-| `odom` | ≥15 Hz 且 twist 非 NaN | 是否启动了 `a3de_odom` |
+| `lio` | odom ≥8 Hz、局部图 ≥3 Hz、协方差非零 | FAST-LIO 是否完成初始化/更新 |
 | `tf` | `base_link ← livox_frame` | 驱动的 `frame_id`；是否有人发 TF |
 | `lower` | `?` 2 s 内回 `STATUS`/`READY` | 串口线序、波特率、`/dev/a3de_lower` |
 | `drive` | 3 s 内 yaw 变化 >10° | 下位机是否接受 `V`；否则用 `control_mode:=actions` |
@@ -205,7 +208,7 @@ v_scale = 2.0 m / 10 s / 0.20 m/s = 1.0
 ## 7. 运行
 
 ```bash
-# 默认：direct V 直控 + 指令级里程计 + 启动 360° 扫描
+# 默认：direct V 直控 + FAST-LIO 紧耦合里程计 + 启动 360° 扫描
 ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=8.0 goal_y:=0.0
 
 # 只跑算法不接串口（台架/回放）
@@ -216,17 +219,16 @@ ros2 launch a3de_deploy a3de_robot.launch.py control_mode:=actions
 
 # 记录（另开）
 ros2 bag record -o ~/.ros/bags/$(date +%H%M) \
-  /livox/lidar /livox/imu /odom /a3d/motion_setpoint /a3d/status /a3d_e/status
+  /livox/lidar /livox/imu /lio/odometry /lio/local_map /a3d/motion_setpoint /a3d/status /a3d_e/status
 ```
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `goal_x` / `goal_y` | 8 / 0 | **odom 系**下的目标（不是经纬度） |
+| `goal_x` / `goal_y` | 8 / 0 | **map 系**下的目标（不是经纬度） |
 | `port` | `/dev/a3de_lower` | UART1 |
 | `v_max` | 0.26 | 上限 0.298，别顶满 |
 | `cloud_topic` | `/livox/lidar` | 驱动 `xfer_format:=1` 的 PointCloud2 |
 | `dry_run` | false | 不启动 `lower_bridge` |
-| `odom` | true | 启动 `a3de_odom` |
 | `control_mode` | `direct` | `direct`=`V,<l>,<r>`；`actions`=`F/B/L/R` |
 | `scan` | true | 启动前与每次逃逸前的 360° 扫描 |
 | `startup_spin` | false | 下位机 `L,90×4` 旧自转，默认关（交给节点级 scan） |
@@ -283,7 +285,7 @@ systemctl stop a3de            # 停（会先发 S 停车）
 | 原地转但方向相反 | `V` 的左右 rps 顺序与固件约定相反：把 `lower_bridge` 的 `max_rps_left/right` 对调或串口线序检查 |
 | 走一段后偏离 | `w_scale`/`v_scale` 未标定；IMU 零偏；地面打滑 |
 | 一开始就往墙上撞 | `goal_x/goal_y` 用了仿真坐标；实车目标是 odom 系下的相对量 |
-| `/odom` 跳变 | 有人同时发 TF 或第二个 odom 源 → `publish_tf:=false` 并只留一个里程计 |
+| `/lio/odometry` 跳变 | 检查是否残留旧的 bridge/odom 发布者（`./runs/kill_stack.sh`） |
 | 启动扫描转不完 | `scan_timeout=60` 内没转够 360°：提高下位机 `V` 转向能力或 `scan_rate` |
 | A3D 频繁 ESCAPE | `vp_progress_radius/frames` 对慢速车太紧（已放宽到 1.0 m/10 s）；或 `w_scale` 没标定导致绕圈 |
 
@@ -293,14 +295,11 @@ systemctl stop a3de            # 停（会先发 S 停车）
 
 按重要性排序，接口都已经隔离好，替换时不需要动 A3D 算法：
 
-1. **里程计精度**。当前 `a3de_odom` 是指令级航位推算：`v` 来自 setpoint，
-   `yaw` 来自 IMU，**没有横向速度、没有打滑补偿**，10–20 m 内可用，长距离会漂。
-   升级路径（任选）：
-   - 读下位机编码器（固件已用 1980 计数/圈做距离闭环，只是没有上报接口）；
-   - 或跑 LIO（Point-LIO/FAST-LIO2）发布 `/odom`，把 `a3de_odom` 关掉（`odom:=false`）。
-2. **GNSS/绝对航向**。`goal_x/goal_y` 现在是 odom 系相对量。要"给经纬度就去"，
-   需要一个 `map->odom` 的定位源（robot_localization + GNSS，或 RTK 双天线）。
+1. **GNSS/绝对航向**。`goal_x/goal_y` 现在是 FAST-LIO `map` 系相对量。要"给经纬度
+   就去"，需要一个 `map->ENU` 的定位源（robot_localization + GNSS，或 RTK 双天线）。
    A3D 只用到"目标方位"，把这层加在 `on_goal` 之前即可。
+2. **长距离 LIO 漂移**。当前是 15 m 局部图 + iEKF，没有回环；几十米后会有累积漂移。
+   长距离任务需要 GNSS/RTK 重锚或回环重定位，把 `map` 拉回。
 3. **下位机电流/堵转反馈**。D2（位置停滞）默认关闭就是因为它分不清"卡住"和"慢"；
    有电流后可以打开并加"机械卡阻 → 直接 ABORT"的判据。
 
@@ -323,9 +322,8 @@ systemctl stop a3de            # 停（会先发 S 停车）
 
 | 文件 | 作用 |
 | --- | --- |
-| `launch/a3de_robot.launch.py` | 实车节点编排（A3D-E + bridge + odom） |
+| `launch/a3de_robot.launch.py` | 实车节点编排（FAST-LIO + A3D-E + bridge） |
 | `config/robot.yaml` | 实车参数覆盖层（`/**` 通配键） |
-| `a3de_deploy/odom_relay.py` | 指令级里程计（可替换为编码器/LIO） |
 | `a3de_deploy/preflight.py` | 上电自检（可给 systemd 当门禁） |
 | `a3de_deploy/bench_turn.py` | 车上转向增益标定 |
 | `systemd/*.service` | 开机自启 / 开机自检 |

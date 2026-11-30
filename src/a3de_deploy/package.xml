@@ -5,9 +5,9 @@
   <version>1.0.0</version>
   <description>
     Real-robot deployment layer for A3D-E: robot launch, parameter set,
-    command-level odometry relay, preflight self-test, on-vehicle turn
-    calibration, systemd unit and udev rule.  It contains no Gazebo code, so
-    the vehicle workspace only needs a3d_nav + this package.
+    FAST-LIO bring-up, preflight self-test, on-vehicle turn calibration,
+    systemd unit and udev rule.  It contains no Gazebo code, so the vehicle
+    workspace only needs a3d_nav + fast_lio + this package.
   </description>
   <maintainer email="dev@example.com">A3D-E</maintainer>
   <license>Apache-2.0</license>
@@ -25,6 +25,7 @@
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
   <exec_depend>a3d_nav</exec_depend>
+  <exec_depend>fast_lio</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-serial</exec_depend>
 

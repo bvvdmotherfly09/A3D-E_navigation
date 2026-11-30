@@ -1,32 +1,37 @@
-# A3D parameters for the tracked UGV (Livox Mid-360, level mount at 0.70 m).
+# A3D parameters for the tracked UGV.
+#
+# V2 data flow: the pose and the 15 m point-cloud map both come from FAST-LIO
+# (/lio/odometry + TF map->base_link, /lio/local_map).  This file therefore has
+# no odometry, IMU-leveling, ICP or rolling-grid-map parameters any more.
+#
 # The wildcard node name applies the same A3D parameters to a3d_node and to
 # a3d_e_node (A3D-E inherits A3D and overrides only its escape layer in
 # a3d_e_params.yaml).
 /**:
   ros__parameters:
-    cloud_topic: /livox/lidar/points
-    imu_topic: /livox/imu
-    odom_topic: /odom
+    # ---- FAST-LIO interface ---------------------------------------------
+    local_map_topic: /lio/local_map   # 15 m sphere, map frame
+    map_frame: map
     base_frame: base_link
+    map_timeout: 1.0                  # [s] no local map -> do not plan
 
     # task
     goal_x: 22.0
     goal_y: 0.0
-    goal_tolerance: 0.5     # small 190 mm chassis; 1.5 m was the old large model
+    goal_tolerance: 0.5
 
     # SS-Map / TFSH
-    n_sectors: 24            # user-requested reduction for compute; 15 deg/path
+    n_sectors: 24            # 15 deg/path
     robot_width: 0.57        # path width = 3x the 190 mm chassis width
-    robot_length: 0.28       # measured chassis length
-    r_min: 1.0             # lidar 195 mm high / 5 deg down-tilt -> ground from ~0.92 m
-    r_max: 6.0             # A3D field radius; local SLAM stays R=15 m
+    robot_length: 0.28
+    r_min: 0.6          # LIO map keeps the 0.4-1.0 m band; 1.0 m left a blind spot
+    r_max: 6.0
     cell_size: 1.0
-    # asymmetric absolute gravity-frame stability limits (real chassis envelope:
-    # pitch up 20 deg, pitch down 12 deg, roll +-10 deg)
-    r_pitch_up_deg: 20.0    # +20 deg uphill (仰角)
-    r_pitch_down_deg: 12.0  # -12 deg downhill (俯角)
-    r_roll_deg: 10.0        # roll in [-10, +10] deg
-    min_points: 6           # 24 paths at N=24 split the cloud
+    # asymmetric absolute gravity-frame stability limits
+    r_pitch_up_deg: 20.0
+    r_pitch_down_deg: 12.0
+    r_roll_deg: 10.0
+    min_points: 6
     max_cell_height_range: 0.45
     slope_mode: directional
     steering_mode: sigmoid
@@ -34,27 +39,21 @@
     lambda_max: 2.00
     sigmoid_k: 1.2
     sigmoid_center_frac: 0.06
-    # hard traversability gate for path selection.  With the 20/12/10 envelope
-    # the worst simultaneous corner is cos(20)*cos(10)=0.925, so 0.92 keeps the
-    # full envelope traversable while still rejecting steeper faces.
-    flatness_threshold: 0.92   # cos(pitch)*cos(roll), absolute gravity frame
+    flatness_threshold: 0.92
     min_path_cells: 2
     require_near_cell: false
-    h_mode: valid_mean      # average only over observed cells (lidar blind zones)
+    h_mode: valid_mean
 
     # controller
-    # The real TANKBLACK lower controller is limited to 3.0 rps x pi x 50 mm
-    # = 0.471 m/s; 0.30 m/s matches its default cruise speed.
-    v_max: 0.28             # ~right track 1.9 rps x pi x 50 mm = 0.298 m/s
-    v_min: 0.18            # cruise floor; 0 = pure V = v_R * V_max
+    v_max: 0.28
+    v_min: 0.18
     yaw_gain: 1.6
-    max_yaw_rate: 0.8       # matches the lower controller's turn limit
+    max_yaw_rate: 0.8
     turn_in_place_angle: 1.1
-    lookahead: 1.0         # small 190 mm chassis
+    lookahead: 1.0
     theta_lpf: 0.6
-    goal_envelope: 0.0     # disabled; D4 uses the 0-deg path candidacy instead
+    goal_envelope: 0.0
     deadlock_v_ratio: 0.005
-    # navigation-failure watchdog (A3D baseline only; A3D-E disables this)
     failure_watchdog: true
     failure_window: 10.0
     failure_displacement: 0.5
@@ -63,55 +62,29 @@
     failure_osc_count: 3
     failure_osc_angle_deg: 90.0
     failure_grace: 5.0
-    # 'angle' streams small F/L/R actions to the lower controller;
-    # 'velocity' keeps the old direct /cmd_vel Gazebo path.
     drive_mode: angle
 
-    # Startup spin: replaced by the node-level SCAN below.  The lower-bridge
-    # action spin (L,90 x 4) is kept only for the real chassis protocol test;
-    # keep both disabled so the robot does not turn twice.
+    # startup spin: replaced by the node-level SCAN below
     startup_spin: false
     startup_spin_timeout: 60.0
 
-    # In-place 360 deg scan.  Run once before navigation and, for A3D-E, before
-    # every ESCAPE entry / restart, so the 15 m map is complete when the
-    # virtual point is sampled.  scan_timeout covers a blocked chassis.
+    # In-place 360 deg scan (fills the LIO map before navigation / escape)
     scan_enabled: true
     scan_rate: 0.6           # rad/s -> 360 deg in ~10.5 s
     scan_angle_deg: 360.0
     scan_timeout: 45.0
     scan_before_escape: true
 
-    # Gazebo track odometry yaw drifts after a long in-place spin; integrating
-    # the body twist with the IMU heading keeps x/y consistent.
-    use_odom_twist: true
-
     # output
     log_csv: ~/.ros/a3d_run.csv
     marker_z: -0.35
     debug_period: 20
-    max_point_range: 12.0
-    min_point_range: 0.5
-    warmup_frames: 10
+    # Give FAST-LIO ~3 s to settle / initialise before the startup scan starts.
+    warmup_frames: 60
+    a3d_voxel: 0.20
+    control_rate_hz: 20.0
 
-    # local map / lightweight SLAM
-    map_enabled: true
-    use_map_for_a3d: true
-    map_res: 0.15
-    map_half_extent: 60.0
-    map_radius: 15.0
-    a3d_voxel: 0.20       # one downsample per lidar frame; 20 Hz reuses it
-    control_rate_hz: 20.0 # planning timer, decoupled from 10 Hz lidar
-    # SSLAM retention window.  Distance-based by default: a stationary robot
-    # must not age its own map out (the old 40 s window emptied it while stuck).
-    map_window: 40.0       # [s] only used when map_window_mode=time
-    map_window_mode: distance   # distance | ticks | time
-    map_window_dist: 10.0  # [m] of odometry travel retained behind the robot
-    map_window_ticks: 400  # [map frames] only used when mode=ticks
-    icp_iters: 6
-    icp_mode: none         # none = fixed z datum (stable); z / 4dof = ICP modes
-
-    # DBSCAN occlusion filtering (works on the fused local map)
+    # DBSCAN occlusion filtering (on the fused LIO local map)
     dbscan_enabled: true
     dbscan_eps: 0.35
     dbscan_min_samples: 3

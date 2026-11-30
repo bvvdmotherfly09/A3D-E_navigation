@@ -9,9 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 YAML = os.path.join(HERE, "..", "config", "robot.yaml")
 
 REQUIRED = [
-    "cloud_topic", "imu_topic", "odom_topic", "use_odom_twist", "drive_mode",
+    "local_map_topic", "map_frame", "base_frame", "drive_mode",
     "v_max", "v_min", "scan_enabled", "scan_rate", "log_csv",
-    "twist_topic", "v_scale", "w_scale",
 ]
 
 

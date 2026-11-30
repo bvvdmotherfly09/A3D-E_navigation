@@ -1,5 +1,10 @@
 # A3D-E 脱困扩展（V1.0 原型）
 
+> **V2 提示（2026-11-30）**：A3D-E 的状态机与判据未改，但位姿/局部图已换为
+> FAST-LIO2（`/lio/odometry`、`/lio/local_map`），虚拟点采样改为在 LIO 的 15 m
+> 点云上做 `SurfaceView` 查询。旧的 `/odom`、`LocalMap` 描述已过时；见
+> **[A3DE_FASTLIO_MIGRATION.md](A3DE_FASTLIO_MIGRATION.md)**。
+
 > 目标：在 A3D 七模块管线之上，以**最小侵入**加入 D1–D4 死锁检测、虚拟目标扇区、
 > 模拟退火选择和安全退出。A3D 基线代码/参数/launch 保持独立，便于后续 E2 消融。
 

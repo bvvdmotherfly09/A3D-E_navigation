@@ -21,6 +21,7 @@ from std_msgs.msg import String
 
 from .a3d_node import A3DNode, main as a3d_main
 from .a3d_e_core import A3DEscape, EscapeParams
+from .surface import SurfaceView
 
 
 class A3DENode(A3DNode):
@@ -96,6 +97,13 @@ class A3DENode(A3DNode):
             sa_p0=f('sa_p0', 0.80), sa_seed=i('sa_seed', 7))
 
     # ------------------------------------------------------- rear-side points
+    def _surface_view(self):
+        """Raster view of FAST-LIO's 15 m map (rebuilt on demand)."""
+        pts = getattr(self, 'latest_map_world', None)
+        if pts is None or len(pts) < 50:
+            return None
+        return SurfaceView(pts, res=0.20)
+
     def _sample_rear_point(self):
         """Random rear-side point, then same-side chain points.
 
@@ -105,12 +113,15 @@ class A3DENode(A3DNode):
         (2 deg) the node samples the next free point on the SAME side of the
         GA line with a slightly larger phase, and so on.
         """
-        if self.map is None or not self.escape.p.rear_point:
+        if not self.escape.p.rear_point:
             return None
-        surf = self.map.surface()
+        view = self._surface_view()
+        if view is None or len(view) < 50:
+            return None
+        surf = view.surface()
         if surf.shape[0] < 50:
             return None
-        _, gx, gy, ok = self.map.height_at(surf[:, 0], surf[:, 1])
+        _, gx, gy, ok = view.height_at(surf[:, 0], surf[:, 1])
         slope = np.degrees(np.arctan(np.hypot(gx, gy)))
         free = ok & np.isfinite(slope) & (slope <= 18.0)
         pts = surf[free]

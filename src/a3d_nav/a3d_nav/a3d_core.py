@@ -570,3 +570,25 @@ def motion_command(err: float, v_ratio: float, v_max: float, v_min: float,
     v = min(v, v_max) if v_max > 0.0 else v
     w = 2.0 * v * math.sin(err) / max(lookahead, 0.2)
     return float(v), float(max(-max_yaw_rate, min(max_yaw_rate, w)))
+
+
+# --------------------------------------------------------------------------- #
+# FAST-LIO map -> gravity-aligned body frame
+# --------------------------------------------------------------------------- #
+def map_to_level_body(pts_world: np.ndarray, pose) -> np.ndarray:
+    """Transform gravity-aligned map points into the body frame.
+
+    ``pose`` is (x, y, z, yaw) of base_link in the map.  FAST-LIO's output map
+    is already gravity-aligned (R_align), so only the yaw is removed; z stays
+    vertical and the points remain a valid input for A3D's slope fit.
+    """
+    pts = np.asarray(pts_world, dtype=float)
+    if pts.size == 0:
+        return pts.reshape(0, 3)
+    x, y, z, yaw = (float(v) for v in pose)
+    c, s = math.cos(yaw), math.sin(yaw)
+    dx = pts[:, 0] - x
+    dy = pts[:, 1] - y
+    bx = c * dx + s * dy
+    by = -s * dx + c * dy
+    return np.stack([bx, by, pts[:, 2] - z], axis=1)

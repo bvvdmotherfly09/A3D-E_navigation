@@ -1,5 +1,12 @@
 # UGV / Gazebo / A3D / A3D-E 仿真配置总表
 
+> **V2 提示（2026-11-30）**：定位/局部图已改为 FAST-LIO2（`/lio/odometry` +
+> `/lio/local_map`），本文第 5 节（局部 SLAM/地图）、6.5 节（看门狗）与第 9 节
+> 的 `odom_topic`/`use_odom_twist`/`icp_mode` 描述属于 V1.x 历史。当前配置以
+> **[A3DE_FASTLIO_MIGRATION.md](A3DE_FASTLIO_MIGRATION.md)** 与
+> `src/fast_lio/config/lio_sim.yaml` 为准；A3D 算法参数（N/M/r_min/r_max/λ/
+> flatness/DBSCAN）未变。
+
 > 适用代码：A3D 基线对齐 `7f0dfff`；A3D-E 为独立扩展层（`a3d_e_node`）。
 > 本文所有数值直接取自当前 `ugv.urdf.xacro`、`a3d_params.yaml`、
 > `a3d_e_params.yaml`、`ugv_bridge.yaml`、`lower_bridge.py`、`lower_emulator.py`

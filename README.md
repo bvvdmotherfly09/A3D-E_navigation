@@ -4,6 +4,16 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 包含 **Livox Mid-360 激光雷达 + 雷达内置 IMU + GNSS** 三类虚拟传感器，以及
 160 m × 160 m 的起伏地形。
 
+> **V2（2026-11-30）——定位与局部图换成 FAST-LIO2 紧耦合**。A3D/A3D-E 侧原有的
+> 混合里程计（轮式 `/odom` twist + IMU yaw + 高度 ICP + GNSS 门控）与 2.5D
+> `LocalMap` **已全部删除**；由 `src/fast_lio`（FAST-LIO2 ROS 2 移植，vendored）
+> 提供 iEKF 位姿与 **15 m 半径局部点云图**：TF `map→lio_body→base_link`、
+> `/lio/odometry`、`/lio/local_map`。A3D 只消费这两者，七模块本身未改。
+> 新数据流、参数、验证与已知限制见
+> **[docs/A3DE_FASTLIO_MIGRATION.md](docs/A3DE_FASTLIO_MIGRATION.md)**。
+> 下方 V1.5/V1.2 的里程计/局部图描述为历史记录，运行命令中的
+> `odom_topic:=` / `use_odom_twist:=` / `icp_mode:=` 已不再存在。
+>
 > **V1.5（2026-11-17）——本轮"可复现性 + 执行层"大版本**。修的是"让实验可信"的那一层，
 > 算法主体（SS-Map / SVD 坡度 / TFSI-TFSH-TFSF / λ / 候选选优）未改：
 >

@@ -6,10 +6,11 @@ Checks, in the order you would check them on the bench:
   1. /clock is NOT required (real robot, use_sim_time=false)
   2. /livox/imu        >= 150 Hz, |a| ~ 9.8
   3. cloud topic       >= 7 Hz, finite points, frame present
-  4. /odom             >= 15 Hz, twist non-NaN
-  5. TF base_link <- sensor frames
-  6. lower link        '?' answered with STATUS within 2 s
-  7. optional --drive  a short V command produces a yaw change
+  4. /lio/odometry     >= 8 Hz, finite pose, EKF covariance non-zero
+  5. /lio/local_map    >= 3 Hz, 15 m local map (FAST-LIO)
+  6. TF map -> base_link and base_link <- sensor frames
+  7. lower link        '?' answered with STATUS within 2 s
+  8. optional --drive  a short V command produces a yaw change
 
 Exit code 0 only if every requested check passes, so it can gate systemd.
 
@@ -43,6 +44,7 @@ class Preflight(Node):
         self.imu = None
         self.cloud_ok = None
         self.odom = None
+        self.local_map_ok = False
         self.replies = []
         self.imu_gz = None
         self.yaw0 = None
@@ -51,7 +53,8 @@ class Preflight(Node):
         qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Imu, '/livox/imu', self._imu, qos)
         self.create_subscription(PointCloud2, cloud_topic, self._cloud, qos)
-        self.create_subscription(Odometry, '/odom', self._odom, 20)
+        self.create_subscription(Odometry, '/lio/odometry', self._odom, 20)
+        self.create_subscription(PointCloud2, '/lio/local_map', self._local_map, qos)
         self.create_subscription(String, '/lower/reply', self._reply, 50)
         self.cmd = self.create_publisher(String, '/lower/cmd', 10)
         self.twist = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
@@ -88,8 +91,12 @@ class Preflight(Node):
         self.cloud_ok = int(msg.width) * int(msg.height) > 0 and bool(msg.header.frame_id)
 
     def _odom(self, msg: Odometry) -> None:
-        self._bump('odom')
+        self._bump('lio_odom')
         self.odom = msg
+
+    def _local_map(self, msg: PointCloud2) -> None:
+        self._bump('lio_map')
+        self.local_map_ok = int(msg.width) * int(msg.height) > 0
 
     def _reply(self, msg: String) -> None:
         self.replies.append(msg.data.strip())
@@ -120,16 +127,27 @@ class Preflight(Node):
             return False, 'empty cloud'
         return True, f'{rate:.1f} Hz'
 
-    def check_odom(self):
-        rate = self.rates.get('odom', 0.0)
-        if rate < 15.0 or self.odom is None:
-            return False, f'{rate:.1f} Hz (<15)'
-        t = self.odom.twist.twist
-        if any(math.isnan(v) for v in (t.linear.x, t.angular.z)):
-            return False, 'nan twist'
-        return True, f'{rate:.1f} Hz'
+    def check_lio(self):
+        rate = self.rates.get('lio_odom', 0.0)
+        if rate < 8.0 or self.odom is None:
+            return False, f'{rate:.1f} Hz (<8) on /lio/odometry'
+        p = self.odom.pose.pose.position
+        q = self.odom.pose.pose.orientation
+        if any(math.isnan(v) for v in (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
+            return False, 'nan LIO pose'
+        # A healthy iEKF has a non-zero position covariance; an all-zero block
+        # usually means the node never ran an update.
+        cov = self.odom.pose.covariance
+        if abs(cov[0]) + abs(cov[7]) + abs(cov[14]) < 1e-12:
+            return False, 'LIO covariance is zero (no update?)'
+        map_rate = self.rates.get('lio_map', 0.0)
+        if map_rate < 3.0 or not self.local_map_ok:
+            return False, f'local map {map_rate:.1f} Hz / empty'
+        return True, f'odom {rate:.1f} Hz, map {map_rate:.1f} Hz'
 
     def check_tf(self):
+        if not self.tf.can_transform('map', 'base_link', rclpy.time.Time()):
+            return False, 'map -> base_link missing (FAST-LIO not publishing?)'
         missing = []
         for child in ('livox_frame', 'imu_link'):
             if not self.tf.can_transform('base_link', child, rclpy.time.Time()):
@@ -153,7 +171,7 @@ class Preflight(Node):
         """A 3 s in-place spin must change the IMU yaw."""
         yaw0 = self._yaw()
         if yaw0 is None:
-            return False, 'no IMU yaw'
+            return False, 'no LIO yaw'
         msg = Twist()
         msg.angular.z = 0.2
         end = self.now() + 3.0
@@ -169,9 +187,10 @@ class Preflight(Node):
         return True, f'{d:.0f} deg in 3 s (~{math.radians(d) / 3.0:.2f} rad/s)'
 
     def _yaw(self):
-        if self.imu is None:
+        # The Livox IMU does not provide orientation; use FAST-LIO's yaw.
+        if self.odom is None:
             return None
-        q = self.imu.orientation
+        q = self.odom.pose.pose.orientation
         return math.atan2(2.0 * (q.w * q.z + q.x * q.y),
                           1.0 - 2.0 * (q.y * q.y + q.z * q.z))
 
@@ -190,7 +209,7 @@ def main() -> int:
     node.spin(4.0)                      # let the rate estimators settle
 
     checks = [('imu', node.check_imu), ('cloud', node.check_cloud),
-              ('odom', node.check_odom), ('tf', node.check_tf)]
+              ('lio', node.check_lio), ('tf', node.check_tf)]
     if not args.skip_lower:
         checks.append(('lower', node.check_lower))
     if args.drive:

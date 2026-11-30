@@ -1,14 +1,8 @@
 #!/usr/bin/env python3
-"""Start the UGV simulation together with the A3D-E navigation node.
+"""Start the UGV simulation + FAST-LIO2 + the A3D-E navigation node.
 
-Examples:
-    # default: angle-command mode (firmware-compatible, simulated lower)
-    ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false
-    # old continuous /cmd_vel path
-    ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=velocity
-    # real lower controller over UART1 (no Gazebo command emulation)
-    ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=angle \
-      lower_transport:=serial lower_port:=/dev/ttyUSB0 use_sim_time:=false
+A3D-E is the same A3D baseline with the escape layer enabled; both share
+fast_lio for odometry and the 15 m local map.
 """
 
 import os
@@ -26,6 +20,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description() -> LaunchDescription:
     a3d_share = get_package_share_directory('a3d_nav')
     gazebo_share = get_package_share_directory('ugv_gazebo')
+    lio_share = get_package_share_directory('fast_lio')
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -38,8 +33,32 @@ def generate_launch_description() -> LaunchDescription:
             'spawn_y': LaunchConfiguration('spawn_y'),
             'spawn_z': LaunchConfiguration('spawn_z'),
             'spawn_yaw': LaunchConfiguration('spawn_yaw'),
-            'odom_tf_topic': LaunchConfiguration('odom_topic'),
+            'publish_odom_tf': 'false',
         }.items(),
+    )
+
+    lio = Node(
+        package='fast_lio',
+        executable='fastlio_mapping',
+        name='fast_lio',
+        output='screen',
+        parameters=[
+            LaunchConfiguration('lio_config'),
+            {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
+                                            value_type=bool)},
+        ],
+    )
+
+    lio_to_base = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='lio_body_to_base_link',
+        output='log',
+        arguments=['--x', '-0.010598', '--y', '0.0', '--z', '-0.108336',
+                   '--roll', '0.0', '--pitch', '-0.0872665', '--yaw', '0.0',
+                   '--frame-id', 'lio_body', '--child-frame-id', 'base_link'],
+        parameters=[{'use_sim_time': ParameterValue(
+            LaunchConfiguration('use_sim_time'), value_type=bool)}],
     )
 
     angle_condition = IfCondition(PythonExpression([
@@ -82,22 +101,14 @@ def generate_launch_description() -> LaunchDescription:
                                              value_type=int),
                 'dump_max': ParameterValue(LaunchConfiguration('dump_max'),
                                            value_type=int),
-                'map_enabled': ParameterValue(LaunchConfiguration('map_enabled'),
-                                              value_type=bool),
-                'use_map_for_a3d': ParameterValue(LaunchConfiguration('use_map_for_a3d'),
-                                                  value_type=bool),
                 'dbscan_enabled': ParameterValue(LaunchConfiguration('dbscan_enabled'),
                                                  value_type=bool),
                 'control_rate_hz': ParameterValue(
                     LaunchConfiguration('control_rate_hz'), value_type=float),
                 'a3d_voxel': ParameterValue(
                     LaunchConfiguration('a3d_voxel'), value_type=float),
-                'icp_mode': LaunchConfiguration('icp_mode'),
-                'map_window': ParameterValue(LaunchConfiguration('map_window'),
-                                             value_type=float),
-                'odom_topic': LaunchConfiguration('odom_topic'),
-                'use_odom_twist': ParameterValue(
-                    LaunchConfiguration('use_odom_twist'), value_type=bool),
+                'warmup_frames': ParameterValue(
+                    LaunchConfiguration('warmup_frames'), value_type=int),
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool),
             },
@@ -169,24 +180,17 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('spawn_y', default_value='0.0'),
         DeclareLaunchArgument('spawn_z', default_value='0.65'),
         DeclareLaunchArgument('spawn_yaw', default_value='0.0'),
-        DeclareLaunchArgument('odom_topic', default_value='/odom',
-                              description='Odometry topic: /odom (track integration) or '
-                                          '/odom_true (Gazebo ground truth).'),
-        DeclareLaunchArgument('use_odom_twist', default_value='true',
-                              description='Integrate the odom twist instead of using '
-                                          'the odom pose directly.'),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser('~/.ros/a3d_run.csv')),
         DeclareLaunchArgument('dump_npy', default_value=''),
         DeclareLaunchArgument('debug_dir', default_value=''),
         DeclareLaunchArgument('dump_every', default_value='60'),
         DeclareLaunchArgument('dump_max', default_value='4'),
-        DeclareLaunchArgument('map_enabled', default_value='true'),
-        DeclareLaunchArgument('use_map_for_a3d', default_value='true'),
         DeclareLaunchArgument('dbscan_enabled', default_value='true'),
         DeclareLaunchArgument('control_rate_hz', default_value='20.0'),
         DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
-        DeclareLaunchArgument('icp_mode', default_value='none'),
-        DeclareLaunchArgument('map_window', default_value='40.0'),
+        DeclareLaunchArgument('warmup_frames', default_value='60'),
+        DeclareLaunchArgument('lio_config', default_value=os.path.join(
+            lio_share, 'config', 'lio_sim.yaml')),
         DeclareLaunchArgument('drive_mode', default_value='angle'),
         DeclareLaunchArgument('lower_transport', default_value='sim'),
         DeclareLaunchArgument('lower_port', default_value='/dev/ttyUSB0'),
@@ -203,22 +207,21 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('escape_enabled', default_value='true'),
         DeclareLaunchArgument('escape_selector', default_value='sa'),
         DeclareLaunchArgument('rear_point', default_value='true',
-                              description='Use random rear-side point chain (V1.2); '
+                              description='Random rear-side point chain (V1.2); '
                                           'false = sector-only E2 ablation'),
         DeclareLaunchArgument('escape_csv', default_value=''),
-        DeclareLaunchArgument('sa_seed', default_value='7',
-                              description='A3D-E annealing/point-sampling seed.'),
+        DeclareLaunchArgument('sa_seed', default_value='7'),
         DeclareLaunchArgument('phase_stop_deg', default_value='30.0',
                               description='Escape-chain phase stop threshold [deg].'),
         DeclareLaunchArgument('startup_spin', default_value='false',
-                              description='Lower-bridge action spin (L,90 x 4). '
-                                          'Off by default: the 360 deg scan is '
-                                          'now done by the node.'),
-        DeclareLaunchArgument('startup_spin_deg', default_value='0.0',
-                              description='Lower-bridge spin angle [deg]; 0 = off.'),
+                              description='Lower-bridge action spin (L,90 x 4); '
+                                          'off by default, the node SCAN is used.'),
+        DeclareLaunchArgument('startup_spin_deg', default_value='0.0'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
         DeclareLaunchArgument('startup_spin_timeout', default_value='60.0'),
         sim,
+        lio,
+        lio_to_base,
         a3d,
         lower_emulator,
         lower_bridge,

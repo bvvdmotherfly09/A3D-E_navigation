@@ -26,7 +26,6 @@ import math
 
 import rclpy
 from geometry_msgs.msg import Twist, Vector3
-from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
 from std_msgs.msg import String
@@ -52,7 +51,6 @@ class LowerEmulator(Node):
         self.reply_topic = str(self.declare_parameter('reply_topic', '/lower/reply').value)
         self.cmd_vel_topic = str(self.declare_parameter('cmd_vel_topic', '/cmd_vel').value)
         self.imu_topic = str(self.declare_parameter('imu_topic', '/livox/imu').value)
-        self.odom_topic = str(self.declare_parameter('odom_topic', '/odom').value)
 
         self.rate_hz = float(self.declare_parameter('rate_hz', 50.0).value)
         self.forward_speed = float(self.declare_parameter('forward_speed', 0.30).value)
@@ -92,14 +90,12 @@ class LowerEmulator(Node):
         self.yaw = 0.0
         self.yaw_raw = 0.0
         self.yaw_valid = False
-        self.odom_yaw = 0.0
         self.last_yaw_sample = 0.0
 
         self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_vel_topic, 10)
         self.reply_pub = self.create_publisher(String, self.reply_topic, 10)
         self.create_subscription(String, self.cmd_topic, self.on_cmd, 20)
         self.create_subscription(Imu, self.imu_topic, self.on_imu, 50)
-        self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
         self.create_timer(1.0 / max(self.rate_hz, 1.0), self.tick)
 
         self.get_logger().info(
@@ -138,10 +134,6 @@ class LowerEmulator(Node):
         if (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 0.25:
             self.yaw_raw = quat_yaw(q.x, q.y, q.z, q.w)
             self.yaw_valid = True
-
-    def on_odom(self, msg: Odometry) -> None:
-        q = msg.pose.pose.orientation
-        self.odom_yaw = quat_yaw(q.x, q.y, q.z, q.w)
 
     def _status(self) -> str:
         age = max(0.0, self.now_s() - self.last_yaw_sample)
@@ -238,12 +230,11 @@ class LowerEmulator(Node):
             self.reply('READY' if self.yaw_valid else 'READY NOYAW')
 
         # QMI8658-class yaw loop: update at ~30 Hz, not at the IMU's 200 Hz.
+        # The emulated QMI8658 only has the IMU; no /odom fallback is used.
         if self.yaw_valid:
             if now - self.last_yaw_sample >= 1.0 / max(self.yaw_rate_hz, 1.0):
                 self.yaw = self.yaw_raw
                 self.last_yaw_sample = now
-        else:
-            self.yaw = self.odom_yaw
 
         dt = 1.0 / max(self.rate_hz, 1.0)
         if self.state == 'forward':

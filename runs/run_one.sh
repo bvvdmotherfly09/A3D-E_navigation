@@ -7,7 +7,7 @@
 #     tag : output-dir suffix ("" -> runs/<map>/<arm>, else runs/<map>/<arm>_<tag>)
 #
 # Evaluation-side settings, identical for both arms:
-#   odom_topic=/odom_true  use_odom_twist=false   (ground-truth pose)
+#   pose + map from FAST-LIO (/lio/odometry, /lio/local_map)
 #   startup_spin=false     startup_spin_deg=0     (no 360 deg seed spin)
 #   drive_mode=angle       control_mode=direct    (V,<l>,<r> 30 Hz)
 #   debug_dir=<out>/debug  dump_every=250         (mid-run snapshots)
@@ -72,7 +72,10 @@ source "${ROOT}/install/setup.bash"
 set -u
 export RCUTILS_LOGGING_BUFFERED_STREAM=0
 
-# a stale instance of *this* world (not other workers' worlds)
+# Kill leftovers from an interrupted run on THIS domain/partition (other
+# workers use different ROS_DOMAIN_ID / GZ_PARTITION and are left alone), then
+# a stale instance of this world.
+"${ROOT}/runs/kill_stack.sh" >/dev/null 2>&1
 pkill -f "gz sim.*${WORLD}" >/dev/null 2>&1
 rm -rf "${OUT:?}/run.csv" "${OUT:?}/escape.csv" "${OUT:?}/debug" "${OUT:?}/figs" "${OUT:?}/ros_log"
 mkdir -p "${ROS_LOG_DIR}"
@@ -82,7 +85,6 @@ ARGS=(
   "headless:=true" "rviz:=false"
   "drive_mode:=angle" "control_mode:=direct"
   "startup_spin:=false" "startup_spin_deg:=0.0"
-  "odom_topic:=/odom_true" "use_odom_twist:=false"
   "log_csv:=${OUT}/run.csv"
   "debug_dir:=${OUT}/debug" "dump_every:=250" "dump_max:=40"
 )

@@ -6,11 +6,12 @@
 
 | 项 | 取值 | 说明 |
 |---|---|---|
-| 位姿 | `odom_topic:=/odom_true`，`use_odom_twist:=false` | 用 Gazebo 真值，避免 `/odom` 指令积分把"卡住"算成"前进" |
+| 位姿 | FAST-LIO `/lio/odometry` + TF `map→base_link` | 紧耦合 iEKF；不再使用 `/odom` 或 Gazebo 真值 |
 | 启动自转 | `startup_spin:=false`，`startup_spin_deg:=0.0` | 去掉不可靠的 spin 握手 |
 | 控制 | `drive_mode:=angle` + `control_mode:=direct` | 与归档实验一致 |
 | 规划 | 20 Hz 定时器、N=24、r_max=6 m、slam 15 m | 沿用 `a3d_params.yaml` |
 | 快照 | `debug_dir:=<run>/debug`，`dump_every:=250`，`dump_max:=40` | 每 12.5 s 一个 `snapshot_*.pkl`（含点云、TFSH、TFSI、虚拟点） |
+| 真值 | 另录 `/odom_true` | `run.csv` 的 `x,y` 是 LIO 位姿；到达误差要用真值单独核对 |
 
 每个 run 目录：
 
@@ -39,6 +40,8 @@ runs/<map>/<arm>[_tag]/
 ```bash
 # 一组：trap 的 A3D-E，2 号种子，出生 2.4 m
 ./runs/run_one.sh trap a3de 700 s2 2
+# 若上次被 Ctrl-C 打断，先清同域残留节点：
+./runs/kill_stack.sh
 
 # 出图 + 汇总
 MPLCONFIGDIR=$PWD/runs/.mplconfig python3 runs/make_figs.py runs/trap/a3de_s2

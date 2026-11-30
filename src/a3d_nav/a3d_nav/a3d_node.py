@@ -1,12 +1,22 @@
 #!/usr/bin/env python3
 """ROS 2 wrapper for the A3D attractive free-space field.
 
-Consumes the Livox Mid-360 cloud (already transformed to a level, robot-centric
-frame), computes the SS-Map / TFSH / TFSF / steering-factor pipeline and outputs
-/cmd_vel plus RViz markers and a CSV log for offline analysis.
+A3DE data flow (V2, FAST-LIO2 based):
 
-This is a concept-level reproduction: see docs/A3D复现备忘录.md for the list of
-simplifications relative to the paper.
+    /livox/lidar/points ──► fast_lio (iEKF, tight coupling)
+                                 ├─ TF  map -> lio_body -> base_link
+                                 ├─ /lio/odometry
+                                 └─ /lio/local_map   (15 m sphere, map frame)
+                                              │
+    A3D node: TF pose + local map ──► crop 6 m ──► level body frame
+                                              │
+              SS-Map → DBSCAN → SVD → TFSI/TFSH/TFSF → λ → v_R/θ_R
+                                              │
+                              /a3d/motion_setpoint → lower_bridge
+
+There is deliberately no wheel-odometry / IMU-leveling / height-ICP code here:
+the pose comes from FAST-LIO's tightly-coupled iEKF, and the map is FAST-LIO's
+ikd-Tree (15 m sphere) transformed into the gravity-aligned base frame.
 """
 
 import json
@@ -20,18 +30,15 @@ from dataclasses import asdict
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Point, PoseStamped, Twist
-from nav_msgs.msg import Odometry
 from rclpy.node import Node
-from rclpy.time import Time
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
-from sensor_msgs.msg import Imu, PointCloud2
+from rclpy.time import Time
+from sensor_msgs.msg import PointCloud2
 from std_msgs.msg import Bool, Float32, String
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
-from .a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
-                       quat_to_matrix, up_from_imu_quaternion)
-from .local_map import LocalMap
+from .a3d_core import A3DParams, evaluate, map_to_level_body, motion_command
 from .scan import ScanController, ScanParams
 
 
@@ -67,15 +74,13 @@ class A3DNode(Node):
         super().__init__('a3d_node')
 
         # ---- topics / frames ------------------------------------------------
-        self.cloud_topic = self.declare_parameter('cloud_topic', '/livox/lidar/points').value
-        self.imu_topic = self.declare_parameter('imu_topic', '/livox/imu').value
-        self.odom_topic = self.declare_parameter('odom_topic', '/odom').value
-        # Integrate the body-frame twist with the IMU heading instead of using
-        # the odometry pose directly.  The Gazebo track odometry yaw can drift
-        # after a long in-place spin; the twist is still the body velocity.
-        self.use_odom_twist = bool(
-            self.declare_parameter('use_odom_twist', True).value)
+        # FAST-LIO owns the point cloud map; A3D only consumes its 15 m sphere.
+        self.local_map_topic = self.declare_parameter(
+            'local_map_topic', '/lio/local_map').value
+        self.map_frame = self.declare_parameter('map_frame', 'map').value
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
+        self.map_timeout = float(
+            self.declare_parameter('map_timeout', 1.0).value)
 
         # ---- task -----------------------------------------------------------
         self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
@@ -95,15 +100,11 @@ class A3DNode(Node):
         # 'velocity' = direct /cmd_vel (simulation track controller)
         # 'angle'    = stream small F/L/R actions to the real lower controller
         self.drive_mode = str(self.declare_parameter('drive_mode', 'angle').value).lower()
-        # In angle mode the bridge spins the robot 360 deg after READY while
-        # this node keeps mapping; navigation starts when the bridge reports
-        # completion.  In velocity mode the spin is skipped.
+        # Legacy lower-bridge action spin (off: the node-level SCAN below is used)
         self.startup_spin = bool(self.declare_parameter('startup_spin', False).value)
         self.startup_spin_timeout = float(
             self.declare_parameter('startup_spin_timeout', 60.0).value)
-        # In-place 360 deg scan (replaces the lower-bridge action spin).  It is
-        # run once before navigation and, for A3D-E, before every escape so the
-        # 15 m map is complete when a virtual point is sampled.
+        # In-place 360 deg scan (fills the LIO map before navigation / escape).
         self.scan = ScanController(ScanParams(
             enabled=bool(self.declare_parameter('scan_enabled', True).value),
             rate=float(self.declare_parameter('scan_rate', 0.6).value),
@@ -147,23 +148,8 @@ class A3DNode(Node):
             h_mode=str(self.declare_parameter('h_mode', 'valid_mean').value),
         )
 
-        # ---- local map (lightweight robot-centric SLAM) ---------------------
-        self.map_enabled = bool(self.declare_parameter('map_enabled', True).value)
-        self.use_map_for_a3d = bool(self.declare_parameter('use_map_for_a3d', True).value)
-        self.map_res = float(self.declare_parameter('map_res', 0.15).value)
-        self.map_half_extent = float(self.declare_parameter('map_half_extent', 60.0).value)
-        self.map_radius = float(self.declare_parameter('map_radius', 15.0).value)
-        self.map_window = float(self.declare_parameter('map_window', 40.0).value)
-        # Retention is distance-based by default so a stationary robot does not
-        # age its own SSLAM out of the window ('distance' | 'ticks' | 'time').
-        self.map_window_mode = str(
-            self.declare_parameter('map_window_mode', 'distance').value).lower()
-        self.map_window_dist = float(
-            self.declare_parameter('map_window_dist', 10.0).value)
-        self.map_window_ticks = int(
-            self.declare_parameter('map_window_ticks', 400).value)
-        self.icp_iters = int(self.declare_parameter('icp_iters', 6).value)
-        self.icp_mode = str(self.declare_parameter('icp_mode', 'z').value)
+        # ---- local map (owned by FAST-LIO, 15 m sphere) ---------------------
+        self.a3d_voxel = float(self.declare_parameter('a3d_voxel', 0.20).value)
         self.params.dbscan_enabled = bool(self.declare_parameter('dbscan_enabled', True).value)
         self.params.dbscan_eps = float(self.declare_parameter('dbscan_eps', 0.35).value)
         self.params.dbscan_min_samples = int(
@@ -174,36 +160,24 @@ class A3DNode(Node):
         self.dump_every = int(self.declare_parameter('dump_every', 50).value)
         self.dump_max = int(self.declare_parameter('dump_max', 4).value)
 
-        # expanduser: the robot config uses '~/.ros/...'; abspath() alone would
-        # create a literal '~' directory next to the cwd.
         self.log_csv = os.path.expanduser(str(self.declare_parameter('log_csv', '').value))
         self.marker_z = float(self.declare_parameter('marker_z', -0.35).value)
         self.debug_period = int(self.declare_parameter('debug_period', 20).value)
         self.dump_npy = self.declare_parameter('dump_npy', '').value
-        self.max_point_range = float(self.declare_parameter('max_point_range', 13.0).value)
-        self.min_point_range = float(self.declare_parameter('min_point_range', 0.5).value)
-        self.warmup_frames = int(self.declare_parameter('warmup_frames', 10).value)
+        self.warmup_frames = int(self.declare_parameter('warmup_frames', 60).value)
 
         # ---- state ----------------------------------------------------------
-        self.imu_q = None          # latest (x, y, z, w)
-        self.imu_acc = None        # latest (3,) in imu frame
-        self.imu_hist = deque(maxlen=600)  # (stamp, q, acc) at 200 Hz
-        self.cloud_imu_q = None    # IMU interpolated to the cloud stamp
-        self.cloud_imu_acc = None
-        self.odom = None           # latest nav_msgs/Odometry
-        self.odom_xy = np.zeros(2)  # integrated body twist in the map frame
-        self.last_odom_stamp = None
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.frames = 0
         self.dumps = 0
-        self.latest = None
+        self.latest = None          # (body_level_pts, map_stamp)
         self.latest_wall = 0.0
+        self.latest_map_world = None
+        self.pose = np.zeros(4)
         self.control_rate_hz = float(
             self.declare_parameter('control_rate_hz', 20.0).value)
-        self.a3d_voxel = float(self.declare_parameter('a3d_voxel', 0.20).value)
-        # Navigation-failure watchdog (A3D baseline only; A3D-E disables it
-        # and uses its own D1-D4/ESCAPE state machine).
+        # Navigation-failure watchdog (A3D baseline only; A3D-E disables it).
         self.failure_watchdog = bool(
             self.declare_parameter('failure_watchdog', True).value)
         self.failure_window = float(
@@ -226,13 +200,6 @@ class A3DNode(Node):
         self.failure_low_since = None
         self.failure_pose_hist = deque()
         self.failure_theta_hist = deque()
-        self.map = (LocalMap(res=self.map_res, half_extent=self.map_half_extent,
-                             radius=self.map_radius, window=self.map_window,
-                             window_mode=self.map_window_mode,
-                             window_dist=self.map_window_dist,
-                             window_ticks=self.map_window_ticks)
-                     if self.map_enabled else None)
-        self.pose = np.zeros(4)
         self.theta_filt = None
         self.proc_ms = 0.0
         self.state = 'NAVIGATE'
@@ -246,15 +213,12 @@ class A3DNode(Node):
                                 durability=DurabilityPolicy.VOLATILE,
                                 history=HistoryPolicy.KEEP_LAST)
 
-        self.create_subscription(PointCloud2, self.cloud_topic, self.on_cloud, sensor_qos)
-        self.create_subscription(Imu, self.imu_topic, self.on_imu, 100)
-        self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
+        self.create_subscription(PointCloud2, self.local_map_topic,
+                                 self.on_local_map, sensor_qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
         spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Bool, '/a3d/startup_spin_done',
                                  self.on_spin_done, spin_qos)
-        # Decouple planning from the 10 Hz lidar: reuse the latest 6 m cloud
-        # on a 20 Hz timer.  The 15 m local map is still updated at lidar rate.
         self.create_timer(1.0 / max(1.0, self.control_rate_hz), self._control_step)
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
@@ -269,7 +233,7 @@ class A3DNode(Node):
             os.makedirs(directory, exist_ok=True)
             self.csv_file = open(self.log_csv, 'w', buffering=1)
             header = ['t', 'x', 'y', 'yaw', 'dist', 'theta', 'v_ratio', 'v',
-                      'state', 'i_goal', 'z', 'icp_rmse'] + \
+                      'state', 'i_goal', 'z', 'map_points'] + \
                      [f'h{i}' for i in range(self.params.n_sectors)]
             self.csv_file.write(','.join(header) + '\n')
 
@@ -282,47 +246,19 @@ class A3DNode(Node):
         self.get_logger().info(
             f'A3D ready: N={self.params.n_sectors} M={self.params.n_cells} '
             f'r=[{self.params.r_min:.1f},{self.params.r_max:.1f}] '
-            f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) cloud={self.cloud_topic}')
+            f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) '
+            f'local_map={self.local_map_topic}')
 
     # ------------------------------------------------------------------ callbacks
-    def on_imu(self, msg: Imu) -> None:
-        q = msg.orientation
-        self.imu_q = (q.x, q.y, q.z, q.w)
-        a = msg.linear_acceleration
-        self.imu_acc = np.array([a.x, a.y, a.z])
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        if stamp > 0.0:
-            self.imu_hist.append((stamp, self.imu_q, self.imu_acc))
-
-    def _imu_at(self, stamp: float):
-        """Nearest IMU sample to the cloud stamp (avoids yaw smear in a spin)."""
-        if not self.imu_hist or stamp <= 0.0:
-            return self.imu_q, self.imu_acc
-        best = min(self.imu_hist, key=lambda item: abs(item[0] - stamp))
-        return best[1], best[2]
-
-    def on_odom(self, msg: Odometry) -> None:
-        self.odom = msg
-        if not self.use_odom_twist:
+    def on_local_map(self, msg: PointCloud2) -> None:
+        pts = cloud_to_xyz(msg)
+        if pts.shape[0] < 20:
             return
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        if self.last_odom_stamp is None:
-            self.last_odom_stamp = stamp
-            return
-        dt = stamp - self.last_odom_stamp
-        self.last_odom_stamp = stamp
-        if dt <= 0.0 or dt > 0.2:
-            return
-        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
-            yaw = quat_yaw(*self.imu_q)
-        else:
-            q = msg.pose.pose.orientation
-            yaw = quat_yaw(q.x, q.y, q.z, q.w)
-        vx = msg.twist.twist.linear.x
-        vy = msg.twist.twist.linear.y
-        c, s = math.cos(yaw), math.sin(yaw)
-        self.odom_xy[0] += (c * vx - s * vy) * dt
-        self.odom_xy[1] += (s * vx + c * vy) * dt
+        # The low-level A3D-E point sampler needs the raw map (world frame).
+        self.latest_map_world = pts
+        self.latest = (None, stamp)
+        self.latest_wall = time.monotonic()
 
     def on_goal(self, msg: PoseStamped) -> None:
         self.goal_x = msg.pose.position.x
@@ -333,109 +269,55 @@ class A3DNode(Node):
         if msg.data and not self.spin_done:
             self.spin_done = True
             self.theta_filt = None
-            self.get_logger().info('startup spin finished; map seeded, starting A3D navigation')
+            self.get_logger().info('startup spin finished; starting A3D navigation')
 
-    # ------------------------------------------------------------------ cloud
-    def on_cloud(self, msg: PointCloud2) -> None:
-        if self.odom is None:
-            return
-        t_proc = time.perf_counter()
-        pts = cloud_to_xyz(msg)
-        if pts.shape[0] < 50:
-            return
+    # ------------------------------------------------------------------ pose
+    def _pose_from_tf(self):
+        """map -> base_link pose from FAST-LIO's broadcast, or None."""
+        try:
+            tr = self.tf_buffer.lookup_transform(
+                self.map_frame, self.base_frame, Time())
+        except Exception as exc:  # noqa: BLE001
+            self.get_logger().warn(
+                f'TF {self.map_frame}<-{self.base_frame} unavailable: {exc}',
+                throttle_duration_sec=2.0)
+            return None
+        t = tr.transform.translation
+        q = tr.transform.rotation
+        return np.array([t.x, t.y, t.z, quat_yaw(q.x, q.y, q.z, q.w)])
 
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        self.cloud_imu_q, self.cloud_imu_acc = self._imu_at(stamp)
-
-        # sensor -> base_link
-        frame = msg.header.frame_id or 'livox_frame'
-        if frame != self.base_frame:
-            try:
-                tr = self.tf_buffer.lookup_transform(self.base_frame, frame, Time())
-            except Exception as exc:  # noqa: BLE001
-                self.get_logger().warn(f'TF {self.base_frame}<-{frame} failed: {exc}',
-                                       throttle_duration_sec=2.0)
-                return
-            t = tr.transform.translation
-            q = tr.transform.rotation
-            R = quat_to_matrix(q.x, q.y, q.z, q.w)
-            pts = pts @ R.T + np.array([t.x, t.y, t.z])
-
-        # roll/pitch leveling with the IMU (gravity direction in base frame)
-        up = self._gravity_up()
-        if up is not None:
-            pts = pts @ align_up_to_z(up).T
-
-        # ---- pose: odometry/IMU prediction + local-map ICP ---------------
-        pose_msg = self.odom.pose.pose
-        if self.use_odom_twist:
-            odom_xy = self.odom_xy.copy()
-        else:
-            odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
-        if self.cloud_imu_q is not None and np.linalg.norm(self.cloud_imu_q) > 0.5:
-            imu_yaw = quat_yaw(*self.cloud_imu_q)
-        else:
-            imu_yaw = quat_yaw(pose_msg.orientation.x, pose_msg.orientation.y,
-                               pose_msg.orientation.z, pose_msg.orientation.w)
+    def _body_cloud(self, pose) -> np.ndarray:
+        """FAST-LIO's 15 m map -> 6 m gravity-aligned body cloud."""
+        if self.latest_map_world is None:
+            return np.empty((0, 3))
+        pts = map_to_level_body(self.latest_map_world, pose)
         rr = np.hypot(pts[:, 0], pts[:, 1])
-        scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
-
-        if self.map is not None:
-            if self.frames < self.warmup_frames:
-                # the robot is still settling: do not seed the map with scans
-                # taken while it is falling/bouncing
-                self.map.predict(odom_xy, imu_yaw)
-                self.map.pose[2] = 0.0
-                self.map.pose[3] = imu_yaw
-                pose = self.map.pose.copy()
-                pts_eval = scan
-            else:
-                self.map.predict(odom_xy, imu_yaw)
-                if int((self.map.cnt > 0).sum()) >= 60:
-                    pose, _ = self.map.register(scan, self.map.pose.copy(),
-                                                iters=self.icp_iters,
-                                                mode=self.icp_mode)
-                else:
-                    pose = self.map.pose.copy()
-                self.map.pose = pose
-                self.map.insert(scan, pose, stamp)
-                if self.frames % 5 == 0:
-                    self.map.prune(stamp)
-                if self.use_map_for_a3d:
-                    pts_eval = self.map.extract(pose, self.params.r_max + 1.0)
-                else:
-                    pts_eval = scan
-        else:
-            pose = np.array([odom_xy[0], odom_xy[1], 0.0, imu_yaw])
-            pts_eval = scan
-        if len(pts_eval) < 40:
-            pts_eval = scan
-        self.pose = np.asarray(pose, dtype=float)
-
-        # Cache the latest 6 m cloud; the 20 Hz timer evaluates it.  This
-        # decouples the control loop from the 10 Hz lidar callback and avoids
-        # doing the same map extraction twice per scan.
-        pts_eval = self._voxel_downsample(np.asarray(pts_eval, dtype=float))
-        self.latest = (scan.copy(), pts_eval, stamp)
-        self.latest_wall = time.monotonic()
+        pts = pts[rr <= self.params.r_max + 1.5]
+        return self._voxel_downsample(pts)
 
     def _control_step(self) -> None:
-        """20 Hz planning loop using the latest 6 m SSLAM cloud."""
-        if self.latest is None or self.odom is None:
+        """20 Hz planning loop using the latest LIO local map + TF pose."""
+        if self.latest_map_world is None:
             return
-        if time.monotonic() - self.latest_wall > 0.5:
+        if time.monotonic() - self.latest_wall > self.map_timeout:
             return
+        pose = self._pose_from_tf()
+        if pose is None:
+            return
+        self.pose = pose
+
         t_proc = time.perf_counter()
-        scan, pts_eval, stamp = self.latest
-        if len(pts_eval) < 40:
-            return
-        self.cloud_imu_q, self.cloud_imu_acc = self._imu_at(stamp)
-        pose = self.pose
         x, y, z, yaw = (float(v) for v in pose)
         dx = self.goal_x - x
         dy = self.goal_y - y
         dist = math.hypot(dx, dy)
         bearing = wrap_angle(math.atan2(dy, dx) - yaw)
+
+        # Rebuild the 6 m body cloud on every control tick (cheap: ~2-4 k pts).
+        pts_eval = self._body_cloud(pose)
+        if pts_eval.shape[0] < 40:
+            return
+        self.latest = (pts_eval, self.latest[1])
 
         if self.dump_npy and self.frames == 20:
             np.save(self.dump_npy, pts_eval)
@@ -485,8 +367,6 @@ class A3DNode(Node):
         if self.nav_start is None:
             self.nav_start = now
         if self.failed:
-            # Navigation is already declared failed: keep the robot stopped
-            # and continue logging the terminal state.
             self.state = 'FAILED'
             self._publish_motion(Twist())
             self._publish_status(result, dist, yaw)
@@ -495,8 +375,7 @@ class A3DNode(Node):
             self.frames += 1
             self.proc_ms = (time.perf_counter() - t_proc) * 1e3
             return
-        # 360 deg scan before the first navigation step (replaces the
-        # lower-bridge L,90 x 4 action spin).
+        # 360 deg scan before the first navigation step.
         if not self.scan_done and not self.scan.active:
             self._begin_scan('startup')
             self._scan_tick(result, dist, yaw, z)
@@ -528,7 +407,7 @@ class A3DNode(Node):
 
         if (self.debug_dir and self.frames % max(self.dump_every, 1) == 0
                 and self.dumps < self.dump_max and self.frames >= self.warmup_frames):
-            self._dump_snapshot(result, scan, pts_eval, dist, stamp)
+            self._dump_snapshot(result, pts_eval, dist, self.latest[1])
             self.dumps += 1
 
         self.frames += 1
@@ -541,9 +420,7 @@ class A3DNode(Node):
                 f'vR={result.v_ratio:.2f} '
                 f'cells={result.n_valid_cells}/{result.counts.size} '
                 f'proc={self.proc_ms:.1f}ms dist={dist:.1f} state={self.state} '
-                f'best={result.best_path} '
-                f'map={int((self.map.cnt > 0).sum()) if self.map else 0} '
-                f'icp={self.map.stats.icp_rmse if self.map else float("nan"):.2f}')
+                f'best={result.best_path} map={len(self.latest_map_world)}')
 
     def evaluate_planning(self, points: np.ndarray, bearing: float):
         """A3D baseline planning hook.  A3D-E overrides this in a subclass."""
@@ -551,29 +428,12 @@ class A3DNode(Node):
                         collect_debug=bool(self.debug_dir))
 
     def _voxel_downsample(self, pts: np.ndarray) -> np.ndarray:
-        """One 8 cm voxel downsample per lidar frame, reused by all 20 Hz ticks."""
+        """One 20 cm voxel downsample per planning tick."""
         if self.a3d_voxel <= 0.0 or len(pts) < 200:
             return pts
         keys = np.rint(pts / self.a3d_voxel).astype(np.int64)
         _, idx = np.unique(keys, axis=0, return_index=True)
         return pts[np.sort(idx)]
-
-    def _gravity_up(self):
-        """Up vector in base frame from IMU orientation, accelerometer fallback."""
-        q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
-            try:
-                return up_from_imu_quaternion(*q)
-            except Exception:  # noqa: BLE001
-                pass
-        acc = self.cloud_imu_acc if self.cloud_imu_acc is not None else self.imu_acc
-        if acc is not None:
-            if acc[2] < 0:      # gz reports specific force, +z when level
-                acc = -acc
-            n = np.linalg.norm(acc)
-            if n > 1e-3:
-                return acc / n
-        return None
 
     def _publish_motion(self, cmd: Twist) -> None:
         """Angle mode sends a continuous setpoint to the lower bridge; the bridge
@@ -586,8 +446,8 @@ class A3DNode(Node):
     def _check_navigation_failure(self, now: float, dist: float, result) -> bool:
         """Declare navigation failed after sustained no-progress/oscillation.
 
-        This is a baseline A3D watchdog, not an escape algorithm.  It keeps
-        the process alive so the CSV/state remains available; motion is zero.
+        This is a baseline A3D watchdog, not an escape algorithm.  It keeps the
+        process alive so the CSV/state remains available; motion is zero.
         A3D-E sets failure_watchdog=false and owns ESCAPE/ABORT instead.
         """
         if now - (self.nav_start if self.nav_start is not None else now) < self.failure_grace:
@@ -642,9 +502,6 @@ class A3DNode(Node):
 
     # ------------------------------------------------------------------ scan
     def _current_yaw(self) -> float:
-        q = self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
-            return quat_yaw(*q)
         return float(self.pose[3])
 
     def _begin_scan(self, reason: str) -> None:
@@ -717,9 +574,6 @@ class A3DNode(Node):
         self.low_v_count = 0
         self.state = 'NAVIGATE'
 
-        # A3D force direction, clipped to a goal-oriented envelope.  Without
-        # this the free-space term can rotate the robot away from the goal
-        # until the two terms cancel (the local-minimum deadlock).
         theta_cmd = result.theta
         if self.goal_envelope > 0.0:
             theta_cmd = float(np.clip(theta_cmd,
@@ -757,6 +611,8 @@ class A3DNode(Node):
             'candidates': [int(v) for v in result.candidates],
             'h': [round(float(v), 4) for v in result.h],
             'valid_cells': int(result.n_valid_cells),
+            'map_points': int(0 if self.latest_map_world is None
+                              else len(self.latest_map_world)),
         }
         self.status_pub.publish(String(data=json.dumps(payload)))
         self.theta_pub.publish(Float32(data=float(result.theta)))
@@ -835,10 +691,11 @@ class A3DNode(Node):
     def _log_csv(self, result, dist: float, yaw: float, z: float) -> None:
         if self.csv_file is None:
             return
+        n_map = 0 if self.latest_map_world is None else len(self.latest_map_world)
         row = [self.get_clock().now().nanoseconds * 1e-9,
                self.pose[0], self.pose[1], yaw, dist, result.theta, result.v_ratio,
                self.v_max * result.v_ratio, self.state, result.i_goal,
-               z, self.map.stats.icp_rmse if self.map else float('nan')]
+               z, n_map]
         row += list(result.h)
         self.csv_file.write(','.join(str(v) for v in row) + '\n')
 
@@ -856,31 +713,19 @@ class A3DNode(Node):
                 'turn_in_place_angle': self.turn_in_place,
                 'drive_mode': self.drive_mode,
                 'startup_spin': self.startup_spin,
-                'use_odom_twist': self.use_odom_twist,
             },
-            'map': {
-                'enabled': self.map_enabled,
-                'used_for_a3d': self.use_map_for_a3d,
-                'res': self.map_res,
-                'half_extent': self.map_half_extent,
-                'window_mode': self.map_window_mode,
-                'window_dist': self.map_window_dist,
-                'window_ticks': self.map_window_ticks,
-                'radius': self.map_radius,
-                'window': self.map_window,
-                'icp_iters': self.icp_iters,
-                'icp_mode': self.icp_mode,
-                'min_point_range': self.min_point_range,
-                'max_point_range': self.max_point_range,
-            },
-            'topics': {
-                'cloud': self.cloud_topic, 'imu': self.imu_topic,
-                'odom': self.odom_topic, 'base_frame': self.base_frame,
+            'lio': {
+                'local_map_topic': self.local_map_topic,
+                'map_frame': self.map_frame,
+                'base_frame': self.base_frame,
+                'a3d_voxel': self.a3d_voxel,
+                'control_rate_hz': self.control_rate_hz,
+                'warmup_frames': self.warmup_frames,
             },
             'goal': [self.goal_x, self.goal_y],
         }
 
-    def _dump_snapshot(self, result, scan, cloud, dist: float, stamp: float) -> None:
+    def _dump_snapshot(self, result, pts_eval, dist: float, stamp: float) -> None:
         for d in result.sector_debug:
             d['h'] = float(result.h[d['sector']])
             d['lam'] = float(result.lam[d['sector']])
@@ -890,8 +735,8 @@ class A3DNode(Node):
             'pose': self.pose.copy(),
             'goal': np.array([self.goal_x, self.goal_y], dtype=float),
             'dist': float(dist),
-            'scan': np.asarray(scan),
-            'cloud': np.asarray(cloud),
+            'scan': np.asarray(pts_eval),
+            'cloud': np.asarray(pts_eval),
             'angles': result.angles,
             'h': result.h, 'ti': result.ti, 'pa': result.pa, 'ra': result.ra,
             'counts': result.counts, 'lam': result.lam,
@@ -904,7 +749,6 @@ class A3DNode(Node):
             'best_path': result.best_path,
             'sector_debug': result.sector_debug,
             'cell_debug': result.cell_debug,
-            'map_stats': asdict(self.map.stats) if self.map else {},
             'state': self.state,
         }
         esc = getattr(self, 'escape', None)
@@ -929,7 +773,7 @@ class A3DNode(Node):
         with open(path, 'wb') as f:
             pickle.dump(data, f)
         self.get_logger().info(
-            f'snapshot {path}: {len(cloud)} points, {len(result.sector_debug)} sectors')
+            f'snapshot {path}: {len(pts_eval)} points, {len(result.sector_debug)} sectors')
 
 
 def main() -> None:

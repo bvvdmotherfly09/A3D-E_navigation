@@ -219,6 +219,9 @@ def _setup(context):
         }],
     )
 
+    # The odom->base_link TF is only for the standalone simulation.  When
+    # FAST-LIO runs it owns map -> lio_body -> base_link, so this node must be
+    # disabled or base_link would have two parents.
     odom_tf = Node(
         package='ugv_gazebo',
         executable='odom_tf.py',
@@ -227,6 +230,7 @@ def _setup(context):
             'use_sim_time': True,
             'odom_topic': LaunchConfiguration('odom_tf_topic'),
         }],
+        condition=IfCondition(LaunchConfiguration('publish_odom_tf')),
     )
 
     rviz = Node(
@@ -275,5 +279,8 @@ def generate_launch_description() -> LaunchDescription:
                               description='Lidar pitch [rad]; negative = tilted down.'),
         DeclareLaunchArgument('odom_tf_topic', default_value='/odom',
                               description='Odometry topic used for the odom->base_link TF.'),
+        DeclareLaunchArgument('publish_odom_tf', default_value='true',
+                              description='Publish odom->base_link TF (disable when '
+                                          'FAST-LIO owns the TF tree).'),
         OpaqueFunction(function=_setup),
     ])

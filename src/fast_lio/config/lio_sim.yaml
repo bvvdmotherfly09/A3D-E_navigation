@@ -1,0 +1,67 @@
+# FAST-LIO2 parameters for the A3DE Gazebo UGV.
+#
+# Input is a plain sensor_msgs/PointCloud2 (x y z intensity ring), so
+# lidar_type is set to a value that falls through to Preprocess::default_handler.
+# The scan is instantaneous in Gazebo: no per-point offset_time is available and
+# default_handler sets curvature=0, i.e. no motion distortion.
+/**:
+  ros__parameters:
+    common:
+      lid_topic: /livox/lidar/points
+      imu_topic: /livox/imu
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+
+    preprocess:
+      lidar_type: 5            # not AVIA/VELO16/OUST64 -> default_handler
+      scan_line: 32
+      blind: 0.40              # drop the robot's own body returns [m]
+      max_range: 15.0          # keep only the 15 m local-map neighbourhood
+      timestamp_unit: 3
+      scan_rate: 10
+
+    mapping:
+      acc_cov: 0.05
+      gyr_cov: 0.01
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      det_range: 20.0
+      extrinsic_est_en: false  # lidar and IMU are co-located in the URDF
+      # lidar origin in the IMU frame: 2 mm lower, no rotation (both are
+      # mounted with the same 5 deg pitch)
+      extrinsic_T: [0.0, 0.0, -0.002]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    publish:
+      path_en: false
+      effect_map_en: false
+      map_en: false            # the global map is intentionally not built
+      local_map_en: true       # 15 m sphere -> /lio/local_map
+      local_map_hz: 5.0
+      scan_publish_en: true
+      dense_publish_en: false
+      scan_bodyframe_pub_en: true
+
+    lio:
+      map_frame: map
+      body_frame: lio_body
+      local_map_radius: 15.0   # [m] sphere kept in the ikd-Tree
+      rebuild_dist: 0.5        # [m] travel before the sphere is rebuilt
+      rebuild_period: 2.0      # [s] max age before the sphere is rebuilt
+
+    filter_size_corner: 0.20
+    filter_size_surf: 0.20
+    filter_size_map: 0.20
+    cube_side_length: 200.0    # legacy FOV segmenting; the sphere is the bound
+    point_filter_num: 2
+    max_iteration: 4
+    feature_extract_enable: false
+    runtime_pos_log_enable: false
+    map_file_path: ""
+
+    pcd_save:
+      pcd_save_en: false
+      interval: -1

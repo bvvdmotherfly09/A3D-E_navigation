@@ -1,0 +1,65 @@
+# FAST-LIO2 parameters for the real A3D-E vehicle.
+#
+# Input is the Livox ROS 2 driver in PointCloud2 mode (xfer_format:=1):
+#   /livox/lidar  sensor_msgs/PointCloud2
+#   /livox/imu    sensor_msgs/Imu
+# The local map is a 15 m sphere; no global map is built.
+/**:
+  ros__parameters:
+    common:
+      lid_topic: /livox/lidar
+      imu_topic: /livox/imu
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+
+    preprocess:
+      lidar_type: 5            # default_handler (x y z intensity, offset ignored)
+      scan_line: 32
+      blind: 0.35
+      max_range: 20.0          # keep a little beyond the 15 m map window
+      timestamp_unit: 3
+      scan_rate: 10
+
+    mapping:
+      acc_cov: 0.10
+      gyr_cov: 0.10
+      b_acc_cov: 0.0001
+      b_gyr_cov: 0.0001
+      fov_degree: 360.0
+      det_range: 20.0
+      extrinsic_est_en: false  # Mid-360's IMU is inside the lidar
+      extrinsic_T: [0.0, 0.0, 0.0]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    publish:
+      path_en: false
+      effect_map_en: false
+      map_en: false
+      local_map_en: true
+      local_map_hz: 5.0
+      scan_publish_en: true
+      dense_publish_en: false
+      scan_bodyframe_pub_en: true
+
+    lio:
+      map_frame: map
+      body_frame: lio_body
+      local_map_radius: 15.0
+      rebuild_dist: 0.5
+      rebuild_period: 2.0
+
+    filter_size_corner: 0.20
+    filter_size_surf: 0.20
+    filter_size_map: 0.20
+    cube_side_length: 200.0
+    point_filter_num: 1
+    max_iteration: 4
+    feature_extract_enable: false
+    runtime_pos_log_enable: false
+    map_file_path: ""
+
+    pcd_save:
+      pcd_save_en: false
+      interval: -1

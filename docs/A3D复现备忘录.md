@@ -1,5 +1,10 @@
 # A3D 吸引力势场寻路 · 复现备忘录
 
+> **V2 提示（2026-11-30）**：本文的 §2.5（IMU/里程计）、§6.3（2.5D 局部地图）、
+> §11（LocalMap/ICP）属于 V1.x。V2 已删除这些实现，改由 FAST-LIO2 提供 iEKF
+> 位姿与 15 m 局部点云图；A3D 七模块/公式本身不变。见
+> **[A3DE_FASTLIO_MIGRATION.md](A3DE_FASTLIO_MIGRATION.md)**。
+
 > 项目：基于 A3D 的地面机器人无先验地图非结构化地形自主导航方法
 > 本次范围：**A3D 基线算法的“地形自由空间吸引力 + 转向因子”寻路部分**，在 ROS 2 + Gazebo 中用 Livox Mid-360 激光雷达替代原文 RealSense D455。
 > 环境：Ubuntu 26.04 / ROS 2 Lyrical / Gazebo Jetty (gz-sim 10.5) / Python 3.14 + NumPy

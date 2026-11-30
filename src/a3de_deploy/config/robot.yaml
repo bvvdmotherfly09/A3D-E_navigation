@@ -1,28 +1,26 @@
 # A3D-E real-robot parameter set.
 #
 # Loaded AFTER a3d_params.yaml / a3d_e_params.yaml by a3de_robot.launch.py, so
-# it only has to carry what differs on the vehicle.  The wildcard key matters:
+# it only carries what differs on the vehicle.  The wildcard key matters:
 # launch_ros writes its per-run overrides into a "/**" file and rclpy gives an
 # exact node-name block precedence over a wildcard block, so an
 # "a3d_e_node:" key here would silently defeat every launch argument.
+#
+# Odometry and the local point-cloud map come from FAST-LIO (/lio/odometry and
+# /lio/local_map).  There is no wheel-odometry / GNSS / ICP code any more.
 /**:
   ros__parameters:
     use_sim_time: false
 
-    # ---- topics -------------------------------------------------------
-    # livox_ros_driver2 with xfer_format:=1 publishes PointCloud2 on
-    # /livox/lidar and the built-in IMU on /livox/imu.  No livox_clean is
-    # needed on the real sensor (no inf rays), but keep the range filter:
-    cloud_topic: /livox/lidar
-    imu_topic: /livox/imu
-    odom_topic: /odom
-    # A3D integrates /odom.twist with the IMU heading; that is exactly what
-    # a3de_odom publishes, so keep this true.
-    use_odom_twist: true
-    drive_mode: angle
+    # ---- FAST-LIO interface -------------------------------------------
+    local_map_topic: /lio/local_map
+    map_frame: map
+    base_frame: base_link
+    map_timeout: 1.0
 
     # ---- chassis limits (measured no-load: left 2.0 / right 1.9 rps) ---
     # 2*pi*0.025*1.9 = 0.298 m/s; cruise 0.26 leaves margin for slip.
+    drive_mode: angle
     v_max: 0.26
     v_min: 0.16
     max_yaw_rate: 0.6
@@ -37,19 +35,6 @@
     scan_angle_deg: 360.0
     scan_timeout: 60.0
     startup_spin: false       # keep the bridge from spinning twice
-
-    # ---- local map ----------------------------------------------------
-    # The vehicle moves slower than the simulation, and distance-based
-    # retention keeps the map while it stands still (e.g. during a scan).
-    map_enabled: true
-    use_map_for_a3d: true
-    map_res: 0.15
-    map_radius: 15.0
-    map_window_mode: distance
-    map_window_dist: 10.0
-    icp_mode: z               # sim used none; on the vehicle a slow z drift
-                              # is expected, keep it bounded by ICP
-    icp_iters: 6
 
     # ---- logging ------------------------------------------------------
     log_csv: ~/.ros/a3de/run.csv
@@ -68,16 +53,3 @@
     vp_progress_frames: 200
     vp_progress_radius: 1.0   # ~0.08 m/s ground speed -> relax the 0.5 m/10 s
                               # gate so a slow-but-real approach is not flagged
-
-    # ---- odometry relay (a3de_odom, same YAML) ------------------------
-    # odom_topic above is both A3D's input and the relay's output.
-    twist_topic: /a3d/motion_setpoint
-    frame_id: odom
-    child_frame_id: base_link
-    rate: 30.0
-    command_timeout: 0.4
-    publish_tf: false         # set true only if nothing else publishes
-                              # odom -> base_link
-    # command -> actual factors, measured with `a3de_bench_turn`
-    v_scale: 1.0
-    w_scale: 1.0
