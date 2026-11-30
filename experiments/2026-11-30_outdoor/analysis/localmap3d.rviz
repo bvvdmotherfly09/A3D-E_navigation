@@ -62,10 +62,12 @@ Visualization Manager:
       Use rainbow: true
       Value: true
       Axis: Z
+    # a3d_node 发的 /a3d/markers 是 base_link 系，而 bag 里没有 map->odom TF，
+    # 所以在 Fixed Frame = map 时它一个都显示不出来 —— 默认关掉，改用 robot_view。
     - Alpha: 1
       Class: rviz_default_plugins/MarkerArray
-      Enabled: true
-      Name: A3D 标记
+      Enabled: false
+      Name: A3D 标记（base_link 系，无 TF 时不可见）
       Namespaces:
         {}
       Topic:
@@ -74,6 +76,19 @@ Visualization Manager:
         History Policy: Keep Last
         Reliability Policy: Reliable
         Value: /a3d/markers
+      Value: false
+    - Alpha: 1
+      Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: 机器人/FOV（map 系，有 TF 也无需）
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /a3d/robot_view
       Value: true
     - Alpha: 1
       Buffer Length: 1

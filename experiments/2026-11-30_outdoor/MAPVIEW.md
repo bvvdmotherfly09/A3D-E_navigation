@@ -89,11 +89,44 @@ rviz2 -d .../localmap.rviz
 > "过去的数据"丢掉（日志里成片 `TF_OLD_DATA`）。虽然 `SSMap` 显示用的是同一个
 > `map` 系、不需要 TF，但 `/a3d/markers` 等显示会空。
 
+### 机器人 / FOV 标记（`/a3d/robot_view`）
+
+**为什么要单独做**：`a3d_node` 发的 `/a3d/markers` 用的是 **`base_link`** 帧
+（点位在机器人系里算的），而 bag 里只有 `odom→base_link`、`base_link→livox_frame`，
+**没有 `map→odom`**。所以 Fixed Frame = `map` 时 `/a3d/markers` **一个都显示不出来**。
+
+`analysis/robot_marker.py` 改从 `/a3d/status`（JSON，x/y/yaw 本来就是 map 系）取位姿，
+**全部标记直接发在 `map` 帧，不需要任何 TF**。`view_bag.sh` 会自动把它拉起来。
+
+发布 `/a3d/robot_view`（MarkerArray）：
+
+| ns | 类型 | 内容 |
+|---|---|---|
+| `robot_body` | **CUBE** | 底盘盒子 0.28×0.19×0.12 m，青色，z 占 0…0.12 |
+| `robot_lidar` | **SPHERE** | 雷达位置（195 mm 高），白色小球 |
+| `a3d_fov` | TRIANGLE_LIST | **FOV 环带** r=1…6 m × 24 扇区，按 `h` 上色（绿=可通行 / 红=阻挡 / 灰=非候选），半透明 |
+| `a3d_fov_ring` | LINE_STRIP | r_min / r_max 参考圆环 |
+| `robot_heading` | ARROW | 机器人**真实朝向**（绿色）|
+| `a3d_best` | ARROW | A3D **选中方向** `best_path`（红色）|
+| `robot_label` | TEXT | `state / dist / v_ratio` |
+
+单独跑（实车实时看也行，不用回放）：
+
+```bash
+python3 analysis/robot_marker.py                    # 订 /a3d/status → 发 /a3d/robot_view
+python3 analysis/robot_marker.py --z 0.05           # 整体抬高 5 cm
+python3 analysis/robot_marker.py --body 0.30,0.20,0.12 --lidar-h 0.195
+```
+
+> ⚠ `--z` 默认 **0.0**（map 原点），**不是** `a3d_node` 的 `marker_z=-0.35`：
+> 实测这几段 bag 的地面薄片在 z≈−0.06…−0.13，用 −0.35 会把整个标记**埋到地面以下**，
+> 俯视和 3D 都看不见。地形起伏大时用 `--z` 整体上下挪。
+
 ### 配置里已经设好什么
 
-`localmap.rviz`：固定帧 `map`、`/a3d/ssmap`（AxisColor 按 Z 上色，Flat Squares 3 px，
-Best Effort）、`/a3d/markers`（24 扇区势场 + 力方向箭头）、TopDownOrtho 俯视、
-背景深灰。滚轮缩放、右键拖动平移；把 `SSMap` 的 `Size (m)` 调大一点更连贯。
+`localmap.rviz` / `localmap3d.rviz`：固定帧 `map`、`/a3d/ssmap`（AxisColor 按 Z 上色，
+Best Effort）、**`/a3d/robot_view`（机器人 + FOV）**、背景深灰；
+`/a3d/markers` 默认**关掉**（base_link 系、无 TF 看不见，留着只会误导）。滚轮缩放、右键拖动平移；把 `SSMap` 的 `Size (m)` 调大一点更连贯。
 
 > 回放前确认 `a3d_node` / `lower_bridge` 没在跑，否则 `/a3d/ssmap` 会有两个发布者
 > （脚本会自动检测并提示）。

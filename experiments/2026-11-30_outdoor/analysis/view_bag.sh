@@ -95,6 +95,21 @@ if ! kill -0 "$PLAYER" 2>/dev/null; then
   exit 2
 fi
 
+# 机器人 + FOV 标记（map 系）。a3d_node 的 /a3d/markers 是 base_link 系，
+# 回放时没有 map->odom TF 会整个看不见，所以这里单独起一个节点补上。
+MARKER_PID=""
+if [ -r "$HERE/robot_marker.py" ]; then
+  python3 "$HERE/robot_marker.py" >/tmp/robot_marker.log 2>&1 &
+  MARKER_PID=$!
+  echo "✔ 机器人/FOV 标记已启动 → /a3d/robot_view（pid $MARKER_PID）"
+else
+  echo "⚠ 找不到 robot_marker.py，跳过机器人标记"
+fi
+cleanup_all() {
+  [ -n "${MARKER_PID:-}" ] && kill "$MARKER_PID" 2>/dev/null
+  cleanup
+}
+
 if [ $NO_RVIZ -eq 1 ]; then
   echo "（--no-rviz）回放中，Ctrl-C 结束。可另开终端：rviz2 -d $CFG"
   wait "$PLAYER"
@@ -104,6 +119,7 @@ fi
 if [ ! -r "$CFG" ]; then
   echo "✘ 找不到 rviz 配置: $CFG" >&2; exit 2
 fi
+trap cleanup_all EXIT INT TERM
 echo "打开 rviz2（Ctrl-C 一起停）"
 # 注意顺序：-d 必须在 --ros-args 之前，否则 rclcpp 会把 "-d <cfg>" 当成 ROS 参数
 # 直接抛 UnknownROSArgsError 崩掉（2026-11-30 踩过）。
