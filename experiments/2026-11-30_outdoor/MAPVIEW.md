@@ -21,26 +21,56 @@ bags/a3d_20261130_144004/mapview/
 **先看 `_split.png`**：左边灰的是地面、红的是墙/树等结构；右边只画地面。
 地面那一侧应该是**一张连续的薄片**，如果出现重影/断裂，才是真的"地图糊了"。
 
-## 二、交互式：真 rviz2（本板已确认可用，OpenGL 3.3）
+## 二、交互式：真 rviz2（本板已确认可用，OpenGL 3.3 / 1920×1080）
 
-开两个终端：
+**一条命令搞定**（回放 + rviz 自动配对，Ctrl-C 一起停）：
 
 ```bash
-# 终端 A：回放 bag
-source ~/work_space_A3DE/env_ros.sh
-ros2 bag play --loop ~/work_space_A3DE/bags/a3d_20261130_144004/bag
-
-# 终端 B：rviz2
-source ~/work_space_A3DE/env_ros.sh
-rviz2 -d ~/work_space_A3DE/A3D-E_navigation/experiments/2026-11-30_outdoor/analysis/localmap.rviz
+~/work_space_A3DE/A3D-E_navigation/experiments/2026-11-30_outdoor/analysis/view_bag.sh \
+    ~/work_space_A3DE/bags/a3d_20261130_144004/bag
 ```
 
-配置里已经设好：固定帧 `map`、`/a3d/ssmap`（AxisColor 按 Z 上色，Flat Squares 3 px）、
-`/a3d/markers`（24 扇区势场 + 力方向箭头）、TopDownOrtho 俯视。
-滚轮缩放、右键拖动平移；`SSMap` 的 `Size (m)` 调大一点更连贯。
+常用参数：
 
-> `ros2 bag play` 只回放、不动车。要确认 `a3d_node` / `lower_bridge` 没在跑，
-> 否则 `/a3d/ssmap` 会有两个发布者（回放的和实时的）。
+```bash
+view_bag.sh <bag目录> --rate 0.5      # 半速，方便看
+view_bag.sh <bag目录> --no-rviz       # 只回放，自己再开 rviz
+view_bag.sh <bag目录> --cfg my.rviz
+view_bag.sh                           # 不带参数会列出所有 bag
+```
+
+### ⚠ 不要把两条命令贴进同一个终端
+
+```bash
+# ✗ 错：bag play 会占住前台，Ctrl-C 掉它之后 rviz2 才启动，那时已经没数据源了
+ros2 bag play --loop .../bag
+rviz2 -d .../localmap.rviz
+```
+
+2026-11-30 实际踩到：`ros2 bag play` 在 `…498` 被 SIGINT，rviz2 在 `…501` 才起来 →
+窗口是空的。要么用上面的脚本，要么**开两个终端**、先回放再开 rviz。
+
+### 脚本里踩过的三个坑（都已修好，自己手敲命令时也要注意）
+
+| 坑 | 现象 | 正确写法 |
+|---|---|---|
+| `set -u` + ROS `setup.bash` | `AMENT_TRACE_SETUP_FILES: unbound variable` | source 前后 `set +u` / `set -u` |
+| `--clock` 是**频率**不是开关 | `--clock: invalid positive_float value: '<bag路径>'` | `ros2 bag play --clock 100` |
+| rviz2 的 `-d` 必须写在 `--ros-args` **前面** | `UnknownROSArgsError` 直接崩 | `rviz2 -d cfg.rviz --ros-args -p use_sim_time:=true` |
+
+> 加 `--clock 100` + `use_sim_time:=true` 是为了让 rviz 接受回放的 `/tf`：
+> 不给时钟的话，`/tf` 带的是录制时的 header 时间戳，rviz 会把它们全部当成
+> "过去的数据"丢掉（日志里成片 `TF_OLD_DATA`）。虽然 `SSMap` 显示用的是同一个
+> `map` 系、不需要 TF，但 `/a3d/markers` 等显示会空。
+
+### 配置里已经设好什么
+
+`localmap.rviz`：固定帧 `map`、`/a3d/ssmap`（AxisColor 按 Z 上色，Flat Squares 3 px，
+Best Effort）、`/a3d/markers`（24 扇区势场 + 力方向箭头）、TopDownOrtho 俯视、
+背景深灰。滚轮缩放、右键拖动平移；把 `SSMap` 的 `Size (m)` 调大一点更连贯。
+
+> 回放前确认 `a3d_node` / `lower_bridge` 没在跑，否则 `/a3d/ssmap` 会有两个发布者
+> （脚本会自动检测并提示）。
 
 ## 三、自己重新渲染
 
