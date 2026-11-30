@@ -108,6 +108,36 @@
           `DONE L 90 ENC`），不再 ERR YAW；
         - 第一条命令前每 2s 补发 `READY`，解决上位机启动后才打开串口收不到 READY；
         - `STATUS` 增加 `yawv/age/dirv`，便于判断 yaw 状态。
+  16. **2026-11-08：UART1 直接设定左右履带转速（新增，现有接口不变）**：
+      - 新增命令 `V,<left_rps>,<right_rps>`（`V <l> <r>` 也可），单位 rps，前进为正。
+      - `app.c`：`HostCmdType` 增加 `HOST_CMD_DIRECT`，`HostMotionState` 增加 `HOST_MOTION_DIRECT`；
+        `HostCommand` 增加 `value2`；解析两个 float；应用时调用
+        `encoder_motor_set_speed(motors[0], -left)`、`motors[1] = right`（与 tankblack 左取反一致），
+        按 `rps_limit` 限幅；回复 `OK V l r`；60s 无新指令自动停 `DONE V TIMEOUT`。
+      - 现有 `F/B/L/R/S/?` 命令和回复保持兼容；`HOST_UART.md` 已补协议。
+  17. **2026-11-08：转速限幅实测 + 遥测命令**：
+      - 当前固件实测：`V,-10,-10` → `OK V -3.000 -3.000`，确认软件限幅 ±3.0 rps；`T` 当时返回 `ERR`
+        （未加遥测），因此实际 rps 还测不了。
+      - 已新增只读遥测 `T`：回复
+        `TELEM l=... r=... sl=... sr=... lp=... rp=...`（实测物理 rps、目标 rps、PWM），不打断动作。
+      - 新建 `MOTOR_LIMITS.md`：记录软件限幅（±3.0 rps / ±471 mm/s / PWM ±1000），
+        物理上下限待实测表待填；测量方法：架空/着地，每 0.1rps 一档，`V` 后保持 1.5~2s，`T` 采样。
+      - 待用户重编译烧录 `T` 版本后，由上位机扫速并回填 `MOTOR_LIMITS.md`。
+  18. **2026-11-08：空载扫速结果已回填 MOTOR_LIMITS.md**（T 版本已烧录，履带架空）：
+      - 空载饱和平台：左 **约 2.1 rps**（2.1~3.0 命令 PWM 已 950~1000，实测平台 2.07~2.15），
+        右 **约 2.0 rps**（2.0 命令 PWM ~995，平台 1.97~2.04）。
+      - 建议使用上限：**左 2.0、右 1.9 rps**；左右饱和差约 0.1 rps（5%~7%）。
+      - 最小起步约 **0.04 rps**；0.04~0.1 间歇粘滑，建议最小使用 **0.10 rps**。
+      - 原始数据 `motor_limit_raw_high.csv` / `motor_limit_raw_low.csv`；测试脚本 `tools/sweep_motor_limits.ps1`。
+      - 本次为**空载（履带架空）**、供电电压未准确记录；着地/带电池负载的上限待补测。
+  19. **2026-11-08：最新固件 + 上位机 README**：
+      - `V` 指令命令量化到 **0.001 rps**（`HOST_V_RESOLUTION`），回复 3 位小数；
+        软件范围仍 ±3.0 rps，实际饱和见 MOTOR_LIMITS。
+      - 最新 hex：`RosRobotControllerM4_latest_20261108.hex`（2026-11-08 16:42，427704 字节，
+        SHA256 19E0CF6FE16E135B5E6FFF81C3CD63385DFDC0F6F0C50A44FB6407B7997EA117）。
+      - 新建上位机 `README.md`：平台/物理特性、接口、命令（含 V/T）、V 精度与实测速度、
+        实时打断/安全、意外情况响应表、Python 示例、版本记录。
+      - 已更新 `HOST_UART.md`（V 0.001 分辨率）和 `MOTOR_LIMITS.md`（命令分辨率/反馈量化）。
 - 构建状态：**成功**（`tools/build_fw.ps1`，armclang+armlink 直接构建；`UV4.exe -b` 在本会话里崩溃 0xc0000409）；
   Code≈146 KB、ZI≈104 KB。产物 `MDK-ARM/RosRobotControllerM4/RosRobotControllerM4.hex`
 - 未做：显示 NaN 根因待日志确认；yaw 转向/自检暂停；2.4G 手柄尚未实测（接收器插板子）

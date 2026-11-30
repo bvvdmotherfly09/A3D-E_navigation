@@ -129,12 +129,14 @@ static uint8_t test_yaw_ready(void)
 /*   B,<mm>       后退 <mm> 毫米后停                                           */
 /*   L,<deg>      原地左转 <deg> 度（相对本次指令开始时的 yaw）                */
 /*   R,<deg>      原地右转 <deg> 度                                            */
+/*   V,<l>,<r>    直接设定左右履带转速（rps，前进为正；持续到新指令/S）        */
 /*   S            立即停车                                                     */
 /*   ?            查询状态                                                     */
 /* 新指令随时打断当前动作，执行最新指令。                                     */
 /* ========================================================================== */
 #define HOST_RX_RING_SIZE         128u
 #define HOST_LINE_MAX             48u
+#define HOST_V_RESOLUTION         0.001f    /* V 指令最小命令分辨率：0.001 rps */
 #define HOST_LINEAR_SPEED         250.0f    /* mm/s */
 #define HOST_LINEAR_TIMEOUT_MS    60000u
 #define HOST_DISTANCE_MAX_MM      10000.0f
@@ -156,6 +158,8 @@ typedef enum {
     HOST_CMD_BACKWARD,
     HOST_CMD_LEFT,
     HOST_CMD_RIGHT,
+    HOST_CMD_DIRECT,
+    HOST_CMD_TELEM,
     HOST_CMD_STOP,
     HOST_CMD_STATUS
 } HostCmdType;
@@ -163,12 +167,14 @@ typedef enum {
 typedef enum {
     HOST_MOTION_IDLE = 0,
     HOST_MOTION_LINEAR,
-    HOST_MOTION_TURN
+    HOST_MOTION_TURN,
+    HOST_MOTION_DIRECT
 } HostMotionState;
 
 typedef struct {
     HostCmdType type;
-    float value;
+    float value;    /* 距离/角度/左履带 rps */
+    float value2;   /* 右履带 rps（仅 V 指令用） */
 } HostCommand;
 
 static volatile uint8_t s_host_rx_byte;
@@ -201,6 +207,7 @@ static uint8_t  s_host_manual_active;
 static uint32_t s_host_manual_tick;
 static uint8_t  s_host_got_cmd;
 static uint32_t s_host_last_ready_tick;
+static uint32_t s_host_direct_tick;
 
 /* USART1 接收中断/回调：只做入环形缓冲，解析在任务里做 */
 void USART1_IRQHandler(void)
@@ -258,6 +265,7 @@ static void host_parse_line(char *line)
 
     cmd.type = HOST_CMD_NONE;
     cmd.value = 0.0f;
+    cmd.value2 = 0.0f;
 
     if ((c == 'F') || (c == 'B')) {
         cmd.type = (c == 'F') ? HOST_CMD_FORWARD : HOST_CMD_BACKWARD;
@@ -274,6 +282,28 @@ static void host_parse_line(char *line)
         cmd.value = fabsf(cmd.value);
         if (cmd.value < 0.1f) { cmd.value = 90.0f; }
         if (cmd.value > 360.0f) { cmd.value = 360.0f; }
+    } else if (c == 'V') {
+        char *end = NULL;
+        cmd.type = HOST_CMD_DIRECT;
+        if ((*p == '+') || (*p == '-') || ((*p >= '0') && (*p <= '9')) || (*p == '.')) {
+            cmd.value = strtof(p, &end);
+            p = end;
+        } else {
+            printf("ERR\r\n");
+            return;
+        }
+        while ((*p == ' ') || (*p == ',') || (*p == '\t')) { p++; }
+        if ((*p == '+') || (*p == '-') || ((*p >= '0') && (*p <= '9')) || (*p == '.')) {
+            cmd.value2 = strtof(p, &end);
+        } else {
+            printf("ERR\r\n");
+            return;
+        }
+        /* 量化到 0.001 rps，保证协议层最小命令分辨率固定、可复现 */
+        cmd.value  = roundf(cmd.value  / HOST_V_RESOLUTION) * HOST_V_RESOLUTION;
+        cmd.value2 = roundf(cmd.value2 / HOST_V_RESOLUTION) * HOST_V_RESOLUTION;
+    } else if (c == 'T') {
+        cmd.type = HOST_CMD_TELEM;
     } else if (c == 'S') {
         cmd.type = HOST_CMD_STOP;
     } else if (c == '?') {
@@ -340,6 +370,18 @@ static void host_apply_pending(void)
         return;
     }
 
+    /* 只读遥测：实测左右履带 rps、目标 rps、PWM；不打断当前动作 */
+    if (cmd.type == HOST_CMD_TELEM) {
+        printf("TELEM l=%+.3f r=%+.3f sl=%+.3f sr=%+.3f lp=%d rp=%d\r\n",
+               -(double)motors[0]->rps,
+               (double)motors[1]->rps,
+               -(double)motors[0]->pid_controller.set_point,
+               (double)motors[1]->pid_controller.set_point,
+               (int)motors[0]->current_pulse,
+               (int)motors[1]->current_pulse);
+        return;
+    }
+
     /* 任何新动作先立即停车，再按新指令开始 */
     chassis->stop(chassis);
     s_host_manual_active = 0u;
@@ -366,6 +408,26 @@ static void host_apply_pending(void)
         s_host_turn_tick = HAL_GetTick();
         printf("OK %s %.1f\r\n",
                (cmd.type == HOST_CMD_LEFT) ? "L" : "R", (double)cmd.value);
+        break;
+
+    case HOST_CMD_DIRECT:
+        /* 直接设定左右履带转速（rps，前进为正）。
+         * 左履带物理前进对应 motors[0] 的负目标（与 tankblack_set_motors 一致）。 */
+        {
+            float speed_l = cmd.value;
+            float speed_r = cmd.value2;
+
+            if (speed_l >  motors[0]->rps_limit) { speed_l =  motors[0]->rps_limit; }
+            if (speed_l < -motors[0]->rps_limit) { speed_l = -motors[0]->rps_limit; }
+            if (speed_r >  motors[1]->rps_limit) { speed_r =  motors[1]->rps_limit; }
+            if (speed_r < -motors[1]->rps_limit) { speed_r = -motors[1]->rps_limit; }
+
+            s_host_motion = HOST_MOTION_DIRECT;
+            s_host_direct_tick = HAL_GetTick();
+            encoder_motor_set_speed(motors[0], -speed_l);
+            encoder_motor_set_speed(motors[1], speed_r);
+            printf("OK V %.3f %.3f\r\n", (double)speed_l, (double)speed_r);
+        }
         break;
 
     case HOST_CMD_STOP:
@@ -396,6 +458,15 @@ static void host_motion_update(void)
     uint32_t now = HAL_GetTick();
 
     switch (s_host_motion) {
+    case HOST_MOTION_DIRECT:
+        /* 直接转速模式：目标已写入电机 PID；60s 无新指令自动停车，防上位机掉线飞车 */
+        if ((now - s_host_direct_tick) > HOST_LINEAR_TIMEOUT_MS) {
+            chassis->stop(chassis);
+            s_host_motion = HOST_MOTION_IDLE;
+            printf("DONE V TIMEOUT\r\n");
+        }
+        break;
+
     case HOST_MOTION_LINEAR: {
         float dist = host_forward_distance_mm();
         uint8_t done = 0u;
