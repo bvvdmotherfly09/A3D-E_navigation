@@ -105,6 +105,10 @@ def generate_launch_description() -> LaunchDescription:
                                                  value_type=bool),
                 'control_rate_hz': ParameterValue(
                     LaunchConfiguration('control_rate_hz'), value_type=float),
+                'pose_predict': ParameterValue(
+                    LaunchConfiguration('pose_predict'), value_type=bool),
+                'pose_update_hz': ParameterValue(
+                    LaunchConfiguration('pose_update_hz'), value_type=float),
                 'a3d_voxel': ParameterValue(
                     LaunchConfiguration('a3d_voxel'), value_type=float),
                 'warmup_frames': ParameterValue(
@@ -186,7 +190,12 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('dump_every', default_value='60'),
         DeclareLaunchArgument('dump_max', default_value='4'),
         DeclareLaunchArgument('dbscan_enabled', default_value='true'),
-        DeclareLaunchArgument('control_rate_hz', default_value='20.0'),
+        DeclareLaunchArgument('control_rate_hz', default_value='16.0',
+                              description='fr2: A3D control frame rate [Hz]'),
+        DeclareLaunchArgument('pose_predict', default_value='true',
+                              description='dead-reckon the pose between LIO anchors'),
+        DeclareLaunchArgument('pose_update_hz', default_value='0.0',
+                              description='fr1 cap for LIO anchors; 0 = every frame'),
         DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
         DeclareLaunchArgument('warmup_frames', default_value='60'),
         DeclareLaunchArgument('lio_config', default_value=os.path.join(

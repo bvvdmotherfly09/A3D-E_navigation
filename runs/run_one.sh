@@ -86,6 +86,8 @@ ARGS=(
   "headless:=true" "rviz:=false"
   "drive_mode:=angle" "control_mode:=direct"
   "startup_spin:=false" "startup_spin_deg:=0.0"
+  "pose_predict:=${POSE_PREDICT:-true}" "pose_update_hz:=${POSE_UPDATE_HZ:-0.0}"
+  "control_rate_hz:=${CONTROL_HZ:-16.0}"
   "log_csv:=${OUT}/run.csv"
   "debug_dir:=${OUT}/debug" "dump_every:=${DUMP_EVERY:-250}" "dump_max:=40"
 )

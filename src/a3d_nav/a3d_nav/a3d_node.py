@@ -30,6 +30,7 @@ from dataclasses import asdict
 import numpy as np
 import rclpy
 from geometry_msgs.msg import Point, PoseStamped, Twist
+from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from rclpy.time import Time
@@ -39,6 +40,7 @@ from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
 
 from .a3d_core import A3DParams, evaluate, map_to_level_body, motion_command
+from .pose_predictor import PosePredictor, PredictorParams
 from .scan import ScanController, ScanParams
 
 
@@ -91,6 +93,25 @@ class A3DNode(Node):
         self.gnss_xy = None
         self.gnss_stamp = 0.0
         self.gnss_origin = None
+
+        # ---- pose decoupling (fr1 = LIO anchor, fr2 = control) --------------
+        # Between two FAST-LIO frames the pose is dead-reckoned from the last
+        # track command; every LIO frame hard-overwrites it.  See
+        # docs/A3DE_POSE_DECOUPLING.md.
+        self.predictor = PosePredictor(PredictorParams(
+            enabled=bool(self.declare_parameter('pose_predict', True).value),
+            max_dt=float(self.declare_parameter('predict_max_dt', 0.25).value),
+            v_scale=float(self.declare_parameter('predict_v_scale', 1.0).value),
+            w_scale=float(self.declare_parameter('predict_w_scale', 1.0).value),
+            reset_blend=float(
+                self.declare_parameter('predict_reset_blend', 1.0).value),
+            pose_rate_hz=float(
+                self.declare_parameter('pose_update_hz', 0.0).value),
+        ))
+        self._last_tick = time.monotonic()
+        self._last_cmd_v = 0.0
+        self._last_cmd_w = 0.0
+        self._lio_stamp = 0.0
 
         # ---- task -----------------------------------------------------------
         self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
@@ -186,7 +207,7 @@ class A3DNode(Node):
         self.latest_map_world = None
         self.pose = np.zeros(4)
         self.control_rate_hz = float(
-            self.declare_parameter('control_rate_hz', 20.0).value)
+            self.declare_parameter('control_rate_hz', 16.0).value)
         # Navigation-failure watchdog (A3D baseline only; A3D-E disables it).
         self.failure_watchdog = bool(
             self.declare_parameter('failure_watchdog', True).value)
@@ -235,6 +256,8 @@ class A3DNode(Node):
 
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 10)
         self.motion_pub = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
+        # Predicted (fr2) pose for diagnostics; the map itself stays LIO's.
+        self.odom_pub = self.create_publisher(Odometry, '/a3d/odometry', 10)
         self.marker_pub = self.create_publisher(MarkerArray, '/a3d/markers', 10)
         self.status_pub = self.create_publisher(String, '/a3d/status', 10)
         self.theta_pub = self.create_publisher(Float32, '/a3d/theta', 10)
@@ -308,7 +331,7 @@ class A3DNode(Node):
 
     # ------------------------------------------------------------------ pose
     def _pose_from_tf(self):
-        """map -> base_link pose from FAST-LIO's broadcast, or None."""
+        """FAST-LIO anchor: (pose[4], stamp) for map -> base_link, or None."""
         try:
             tr = self.tf_buffer.lookup_transform(
                 self.map_frame, self.base_frame, Time())
@@ -319,7 +342,9 @@ class A3DNode(Node):
             return None
         t = tr.transform.translation
         q = tr.transform.rotation
-        return np.array([t.x, t.y, t.z, quat_yaw(q.x, q.y, q.z, q.w)])
+        stamp = tr.header.stamp.sec + tr.header.stamp.nanosec * 1e-9
+        pose = np.array([t.x, t.y, t.z, quat_yaw(q.x, q.y, q.z, q.w)])
+        return pose, float(stamp)
 
     def _body_cloud(self, pose) -> np.ndarray:
         """FAST-LIO's 15 m map -> 6 m gravity-aligned body cloud."""
@@ -331,17 +356,45 @@ class A3DNode(Node):
         return self._voxel_downsample(pts)
 
     def _control_step(self) -> None:
-        """20 Hz planning loop using the latest LIO local map + TF pose."""
+        """Control/plan loop at fr2 on a predicted pose; LIO anchors at fr1.
+
+        The map still comes from FAST-LIO and is transformed with the predicted
+        pose: between anchors that pose leads the last LIO pose by at most one
+        control tick, which is exactly what removes the fr1 staircase.
+        """
         if self.latest_map_world is None:
             return
-        if time.monotonic() - self.latest_wall > self.map_timeout:
+        now = time.monotonic()
+        if now - self.latest_wall > self.map_timeout:
             return
-        pose = self._pose_from_tf()
-        if pose is None:
+        anchor = self._pose_from_tf()
+        if anchor is None:
             return
-        self.pose = pose
+        pose_lio, stamp = anchor
 
         t_proc = time.perf_counter()
+        if self.predictor.p.enabled:
+            self.predictor.predict(now - self._last_tick,
+                                   self._last_cmd_v, self._last_cmd_w)
+            if self.predictor.allow_reset(stamp):
+                self.predictor.reset(pose_lio[0], pose_lio[1], pose_lio[3],
+                                     stamp, now)
+                # The anchor is stamped when the LIO frame was captured, not
+                # when A3D saw it.  Bring it forward to "now" so the pose does
+                # not lag by one processing interval on every reset.
+                age = self.get_clock().now().nanoseconds * 1e-9 - stamp
+                if 0.0 < age < 1.0:
+                    self.predictor.predict(age, self._last_cmd_v,
+                                           self._last_cmd_w)
+            px, py, pyaw = self.predictor.pose()
+            pose = np.array([px, py, float(pose_lio[2]), pyaw])
+        else:
+            pose = pose_lio
+        self._last_tick = now
+        self._lio_stamp = stamp
+        self.pose = pose
+        self._publish_odometry(pose)
+
         x, y, z, yaw = (float(v) for v in pose)
         # Goal geometry in the absolute (GNSS) frame.  The local map and yaw
         # remain FAST-LIO: only the goal bearing/distance get the drift offset.
@@ -468,7 +521,9 @@ class A3DNode(Node):
                 f'proc={self.proc_ms:.1f}ms dist={dist:.1f} state={self.state} '
                 f'best={result.best_path} map={len(self.latest_map_world)} '
                 f'gnss={None if self.gnss_xy is None else np.round(self.gnss_xy, 1)} '
-                f'off={np.round(self.gnss_offset, 1)}')
+                f'off={np.round(self.gnss_offset, 1)} '
+                f'fr1={self.predictor.rate_hz:.1f}Hz '
+                f'perr={self.predictor.pred_err * 100:.1f}cm')
 
     def evaluate_planning(self, points: np.ndarray, bearing: float):
         """A3D baseline planning hook.  A3D-E overrides this in a subclass."""
@@ -487,9 +542,27 @@ class A3DNode(Node):
         """Angle mode sends a continuous setpoint to the lower bridge; the bridge
         discretises it into small F/L/R actions.  Velocity mode keeps the old
         direct /cmd_vel path for Gazebo."""
+        # The setpoint is also the input of the inter-anchor dead reckoning.
+        self._last_cmd_v = float(cmd.linear.x)
+        self._last_cmd_w = float(cmd.angular.z)
         self.motion_pub.publish(cmd)
         if self.drive_mode != 'angle':
             self.cmd_pub.publish(cmd)
+
+    def _publish_odometry(self, pose) -> None:
+        """Predicted (fr2) pose, for plots/diagnostics; not consumed by A3D."""
+        msg = Odometry()
+        msg.header.stamp = self.get_clock().now().to_msg()
+        msg.header.frame_id = self.map_frame
+        msg.child_frame_id = self.base_frame
+        msg.pose.pose.position.x = float(pose[0])
+        msg.pose.pose.position.y = float(pose[1])
+        msg.pose.pose.position.z = float(pose[2])
+        msg.pose.pose.orientation.z = math.sin(float(pose[3]) * 0.5)
+        msg.pose.pose.orientation.w = math.cos(float(pose[3]) * 0.5)
+        msg.twist.twist.linear.x = self._last_cmd_v
+        msg.twist.twist.angular.z = self._last_cmd_w
+        self.odom_pub.publish(msg)
 
     def _check_navigation_failure(self, now: float, dist: float, result) -> bool:
         """Declare navigation failed after sustained no-progress/oscillation.
@@ -661,6 +734,9 @@ class A3DNode(Node):
             'valid_cells': int(result.n_valid_cells),
             'map_points': int(0 if self.latest_map_world is None
                               else len(self.latest_map_world)),
+            'pose_predict': bool(self.predictor.p.enabled),
+            'fr1_hz': round(self.predictor.rate_hz, 2),
+            'pred_err_m': round(self.predictor.pred_err, 3),
         }
         self.status_pub.publish(String(data=json.dumps(payload)))
         self.theta_pub.publish(Float32(data=float(result.theta)))
@@ -769,6 +845,12 @@ class A3DNode(Node):
                 'a3d_voxel': self.a3d_voxel,
                 'control_rate_hz': self.control_rate_hz,
                 'warmup_frames': self.warmup_frames,
+                'pose_predict': bool(self.predictor.p.enabled),
+                'pose_update_hz': self.predictor.p.pose_rate_hz,
+                'predict_max_dt': self.predictor.p.max_dt,
+                'predict_v_scale': self.predictor.p.v_scale,
+                'predict_w_scale': self.predictor.p.w_scale,
+                'predict_reset_blend': self.predictor.p.reset_blend,
             },
             'goal': [self.goal_x, self.goal_y],
         }

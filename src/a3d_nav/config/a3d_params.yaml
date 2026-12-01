@@ -79,6 +79,18 @@
     scan_timeout: 45.0
     scan_before_escape: false
 
+    # ---- pose decoupling: fr1 (LIO anchor) vs fr2 (control) --------------
+    # Between two FAST-LIO frames the pose is dead-reckoned from the last
+    # track command; every LIO frame hard-overwrites it.  See
+    # docs/A3DE_POSE_DECOUPLING.md.
+    pose_predict: true
+    pose_update_hz: 0.0     # 0 = accept every LIO frame (fr1 = LIO rate);
+                            # set 4.0 to run fr1=4 Hz, fr2=16 Hz
+    predict_max_dt: 0.25    # [s] cap one dead-reckoning step
+    predict_v_scale: 1.0    # track forward scale calibration
+    predict_w_scale: 1.0    # track yaw-rate scale calibration
+    predict_reset_blend: 1.0  # 1.0 = hard overwrite at every anchor
+
     # output
     log_csv: ~/.ros/a3d_run.csv
     marker_z: -0.35
@@ -86,7 +98,7 @@
     # Give FAST-LIO ~3 s to settle / initialise before the startup scan starts.
     warmup_frames: 60
     a3d_voxel: 0.20
-    control_rate_hz: 20.0
+    control_rate_hz: 16.0
 
     # DBSCAN occlusion filtering (on the fused LIO local map)
     dbscan_enabled: true
