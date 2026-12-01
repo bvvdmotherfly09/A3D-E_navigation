@@ -22,9 +22,9 @@
 
     mapping:
       acc_cov: 0.10
-      gyr_cov: 0.10
-      b_acc_cov: 0.0001
-      b_gyr_cov: 0.0001
+      gyr_cov: 0.001          # trust the gyro: yaw is the only observable heading on a plane
+      b_acc_cov: 1.0e-9
+      b_gyr_cov: 1.0e-9       # freeze gyro bias (plane: yaw/bias unobservable)
       fov_degree: 360.0
       det_range: 20.0
       extrinsic_est_en: false  # Mid-360's IMU is inside the lidar
@@ -47,6 +47,10 @@
       map_frame: map
       body_frame: lio_body
       local_map_radius: 15.0
+      prune_tree_enable: true
+      gnss_aid_enable: true
+      gnss_topic: /gnss/fix
+      gnss_gain: 0.05
       rebuild_dist: 0.5
       rebuild_period: 2.0
 

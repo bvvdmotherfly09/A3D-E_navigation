@@ -53,6 +53,7 @@
 #include <pcl/io/pcd_io.h>
 #include <sensor_msgs/msg/point_cloud2.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <sensor_msgs/msg/nav_sat_fix.hpp>
 #include <std_srvs/srv/trigger.hpp>
 #include <tf2_ros/transform_broadcaster.h>
 #include <Eigen/Geometry>
@@ -106,6 +107,7 @@ double local_map_pub_hz = 5.0;    // [Hz]
 double local_map_rebuild_dist = 0.5;   // [m] travel before a rebuild
 double local_map_rebuild_period = 2.0; // [s] max age before a rebuild
 bool   local_map_pub_en = true;
+bool   tree_prune_enabled = true;   // runtime switch for A/B debugging
 
 Eigen::Matrix3d R_align(Eigen::Matrix3d::Identity());
 bool   align_ready = false;
@@ -372,6 +374,43 @@ void imu_cbk(const sensor_msgs::msg::Imu::UniquePtr msg_in)
 // curvature is 0 for every point.  Seed the scan period from the nominal
 // 10 Hz rate; otherwise sync_packages() would set lidar_end_time ==
 // lidar_beg_time and hand an empty IMU batch to the initialiser.
+// ---------------------------------------------------------------------------
+// Optional GNSS position aid.  FAST-LIO is degenerate on featureless planes
+// (x/y unobservable); a smoothed GNSS fix nudges the state back with a small
+// gain every scan, keeping the local map globally consistent.  It is not a
+// velocity/odometry fusion: the iEKF still owns the motion.
+// ---------------------------------------------------------------------------
+bool gnss_aid_enabled = true;
+std::string gnss_topic = "/gnss/fix";
+double gnss_gain = 0.05;
+bool gnss_origin_set = false;
+double gnss_lat0 = 0.0, gnss_lon0 = 0.0;
+bool gnss_have = false;
+double gnss_x = 0.0, gnss_y = 0.0, gnss_time = 0.0;
+
+void gnss_cbk(const sensor_msgs::msg::NavSatFix::UniquePtr msg)
+{
+    if (!std::isfinite(msg->latitude) || !std::isfinite(msg->longitude)) return;
+    if (!gnss_origin_set) {
+        gnss_lat0 = msg->latitude;
+        gnss_lon0 = msg->longitude;
+        gnss_origin_set = true;
+        RCLCPP_INFO(rclcpp::get_logger("laser_mapping"),
+                    "GNSS aid origin lat=%.7f lon=%.7f", gnss_lat0, gnss_lon0);
+    }
+    // degrees -> metres; +x east, +y north (Gazebo world convention)
+    const double east = (msg->longitude - gnss_lon0) * 111320.0
+                        * std::cos(gnss_lat0 * M_PI / 180.0);
+    const double north = (msg->latitude - gnss_lat0) * 110540.0;
+    if (!gnss_have) {
+        gnss_x = east; gnss_y = north; gnss_have = true;
+    } else {
+        gnss_x = 0.8 * gnss_x + 0.2 * east;
+        gnss_y = 0.8 * gnss_y + 0.2 * north;
+    }
+    gnss_time = get_time_sec(msg->header.stamp);
+}
+
 double lidar_mean_scantime = 0.1;
 int    scan_num = 0;
 bool sync_packages(MeasureGroup &meas)
@@ -484,41 +523,83 @@ void map_incremental()
     kdtree_incremental_time = omp_get_wtime() - st_time;
 }
 
-// Rebuild the ikd-Tree as a sphere of `local_map_radius` around the robot and
-// keep that sphere as the published local map.  Build() frees the old nodes,
-// so this is also the memory bound (no global map is accumulated).
-void rebuild_local_map()
+// The published local map is a separate world-frame cloud: the current scan's
+// downsampled world points are appended, and every second the cloud is
+// sphere-pruned to 15.5 m and voxel-downsampled.  This avoids rebuilding the
+// live ikd-Tree (Build() is not safe while its rebuild thread is running).
+double last_local_map_prune_time = -1.0;
+double last_tree_prune_time = -1.0;
+
+void update_local_map_cloud()
 {
     if (!flg_EKF_inited || local_map_radius <= 0.0) return;
+    const double keep_r = local_map_radius + 0.5;
     const double now = Measures.lidar_beg_time;
-    if (last_rebuild_time < 0.0) {
-        last_rebuild_time = now;
-        last_rebuild_pos = state_point.pos;
+    if (last_local_map_prune_time < 0.0) last_local_map_prune_time = now;
+
+    for (int i = 0; i < feats_down_size; ++i) {
+        const auto &pw = feats_down_world->points[i];
+        if ((V3D(pw.x, pw.y, pw.z) - state_point.pos).norm() <= keep_r) {
+            local_map_cloud->push_back(pw);
+        }
+    }
+
+    if ((now - last_local_map_prune_time) < 1.0 &&
+        local_map_cloud->size() < 60000) {
         return;
     }
-    const double moved = (state_point.pos - last_rebuild_pos).norm();
-    if (moved < local_map_rebuild_dist && (now - last_rebuild_time) < local_map_rebuild_period) return;
-    last_rebuild_time = now;
-    last_rebuild_pos = state_point.pos;
+    last_local_map_prune_time = now;
 
-    if (ikdtree.Root_Node == nullptr) return;
-    PointVector all;
-    all.reserve(ikdtree.size());
-    ikdtree.flatten(ikdtree.Root_Node, all, NOT_RECORD);
-
-    PointVector kept;
-    kept.reserve(all.size());
-    const double keep_r = local_map_radius + 0.5;
-    for (const auto &pt : all) {
-        if ((V3D(pt.x, pt.y, pt.z) - state_point.pos).norm() <= keep_r) kept.push_back(pt);
+    PointCloudXYZI::Ptr kept(new PointCloudXYZI());
+    kept->reserve(local_map_cloud->size());
+    for (const auto &p : local_map_cloud->points) {
+        if ((V3D(p.x, p.y, p.z) - state_point.pos).norm() <= keep_r) {
+            kept->push_back(p);
+        }
     }
-    if (kept.size() < 5) return;
-
-    ikdtree.Build(kept);
-    local_map_cloud->points.swap(kept);
+    if (kept->size() < 5) {
+        local_map_cloud->clear();
+        return;
+    }
+    downSizeFilterMap.setInputCloud(kept);
+    downSizeFilterMap.filter(*local_map_cloud);
     local_map_cloud->width = local_map_cloud->points.size();
     local_map_cloud->height = 1;
     local_map_cloud->is_dense = false;
+}
+
+// Bound the ikd-Tree with a cube of +/-15.5 m around the robot.  The tree keeps
+// a cube (cheap, incremental, thread-safe); the *published* map below is a
+// strict 15.0 m sphere.  Only Delete_Point_Boxes is used - never Build().
+void prune_tree_cube()
+{
+    if (!tree_prune_enabled) return;
+    if (!flg_EKF_inited || local_map_radius <= 0.0) return;
+    const double now = Measures.lidar_beg_time;
+    if (last_tree_prune_time >= 0.0 && now - last_tree_prune_time < 1.0) return;
+    last_tree_prune_time = now;
+
+    const float r = static_cast<float>(local_map_radius + 0.5);
+    const V3D c = state_point.pos;
+    const float x0 = c(0) - r, x1 = c(0) + r;
+    const float y0 = c(1) - r, y1 = c(1) + r;
+    const float z0 = c(2) - r, z1 = c(2) + r;
+    const float BIG = 1.0e4f;
+    vector<BoxPointType> boxes;
+    auto add_box = [&](float ax, float ay, float az,
+                       float bx, float by, float bz) {
+        BoxPointType b;
+        b.vertex_min[0] = ax; b.vertex_min[1] = ay; b.vertex_min[2] = az;
+        b.vertex_max[0] = bx; b.vertex_max[1] = by; b.vertex_max[2] = bz;
+        boxes.push_back(b);
+    };
+    add_box(-BIG, -BIG, -BIG, x0, BIG, BIG);   // x < x0
+    add_box(x1, -BIG, -BIG, BIG, BIG, BIG);    // x > x1
+    add_box(x0, -BIG, -BIG, x1, y0, BIG);      // y < y0
+    add_box(x0, y1, -BIG, x1, BIG, BIG);       // y > y1
+    add_box(x0, y0, -BIG, x1, y1, z0);         // z < z0
+    add_box(x0, y0, z1, x1, y1, BIG);          // z > z1
+    ikdtree.Delete_Point_Boxes(boxes);
 }
 
 void publish_frame_world(rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pubLaserCloudFull)
@@ -847,6 +928,10 @@ public:
         this->declare_parameter<bool>("publish.effect_map_en", false);
         this->declare_parameter<bool>("publish.map_en", false);
         this->declare_parameter<bool>("publish.local_map_en", true);
+        this->declare_parameter<bool>("lio.prune_tree_enable", true);
+        this->declare_parameter<bool>("lio.gnss_aid_enable", true);
+        this->declare_parameter<string>("lio.gnss_topic", "/gnss/fix");
+        this->declare_parameter<double>("lio.gnss_gain", 0.05);
         this->declare_parameter<double>("publish.local_map_hz", 5.0);
         this->declare_parameter<string>("lio.map_frame", "map");
         this->declare_parameter<string>("lio.body_frame", "lio_body");
@@ -891,6 +976,10 @@ public:
         this->get_parameter_or<bool>("publish.effect_map_en", effect_pub_en, false);
         this->get_parameter_or<bool>("publish.map_en", map_pub_en, false);
         this->get_parameter_or<bool>("publish.local_map_en", local_map_pub_en, true);
+        this->get_parameter_or<bool>("lio.prune_tree_enable", tree_prune_enabled, true);
+        this->get_parameter_or<bool>("lio.gnss_aid_enable", gnss_aid_enabled, true);
+        this->get_parameter_or<string>("lio.gnss_topic", gnss_topic, std::string("/gnss/fix"));
+        this->get_parameter_or<double>("lio.gnss_gain", gnss_gain, 0.05);
         this->get_parameter_or<string>("lio.map_frame", map_frame, std::string("map"));
         this->get_parameter_or<string>("lio.body_frame", body_frame, std::string("lio_body"));
         this->get_parameter_or<double>("lio.local_map_radius", local_map_radius, 15.0);
@@ -968,6 +1057,10 @@ public:
         sub_pcl_pc_ = this->create_subscription<sensor_msgs::msg::PointCloud2>(
             lid_topic, rclcpp::SensorDataQoS(), standard_pcl_cbk);
         sub_imu_ = this->create_subscription<sensor_msgs::msg::Imu>(imu_topic, 200, imu_cbk);
+        if (gnss_aid_enabled) {
+            sub_gnss_ = this->create_subscription<sensor_msgs::msg::NavSatFix>(
+                gnss_topic, 20, gnss_cbk);
+        }
         pubLaserCloudFull_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/lio/cloud_registered", 20);
         pubLaserCloudFull_body_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/lio/cloud_registered_body", 20);
         pubLaserCloudEffect_ = this->create_publisher<sensor_msgs::msg::PointCloud2>("/lio/cloud_effected", 20);
@@ -1025,8 +1118,6 @@ private:
             flg_EKF_inited = (Measures.lidar_beg_time - first_lidar_time) < INIT_TIME ? \
                             false : true;
             update_align();
-            /*** Segment the map in lidar FOV ***/
-            lasermap_fov_segment();
 
             /*** downsample the feature points in a scan ***/
             downSizeFilterSurf.setInputCloud(feats_undistort);
@@ -1084,6 +1175,19 @@ private:
             double solve_H_time = 0;
             kf.update_iterated_dyn_share_modified(LASER_POINT_COV, solve_H_time);
             state_point = kf.get_x();
+            if (gnss_aid_enabled && gnss_have &&
+                std::fabs(lidar_end_time - gnss_time) < 0.5) {
+                state_ikfom s = kf.get_x();
+                const double ex = gnss_x - s.pos(0);
+                const double ey = gnss_y - s.pos(1);
+                if (std::isfinite(ex) && std::isfinite(ey) &&
+                    std::fabs(ex) < 5.0 && std::fabs(ey) < 5.0) {
+                    s.pos(0) += gnss_gain * ex;
+                    s.pos(1) += gnss_gain * ey;
+                    kf.change_x(s);
+                    state_point = s;
+                }
+            }
             update_align();
             euler_cur = SO3ToEuler(state_point.rot);
             pos_lid = state_point.pos + state_point.rot * state_point.offset_T_L_I;
@@ -1100,7 +1204,8 @@ private:
             /*** add the feature points to map kdtree ***/
             t3 = omp_get_wtime();
             map_incremental();
-            rebuild_local_map();
+            update_local_map_cloud();
+            prune_tree_cube();
             t5 = omp_get_wtime();
             
             /******* Publish points *******/
@@ -1166,6 +1271,7 @@ private:
     rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr pubOdomAftMapped_;
     rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr pubPath_;
     rclcpp::Subscription<sensor_msgs::msg::Imu>::SharedPtr sub_imu_;
+    rclcpp::Subscription<sensor_msgs::msg::NavSatFix>::SharedPtr sub_gnss_;
     rclcpp::Subscription<sensor_msgs::msg::PointCloud2>::SharedPtr sub_pcl_pc_;
 
     std::unique_ptr<tf2_ros::TransformBroadcaster> tf_broadcaster_;

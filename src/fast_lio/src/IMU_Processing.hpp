@@ -182,8 +182,10 @@ void ImuProcess::IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 
     cur_gyr << gyr_acc.x, gyr_acc.y, gyr_acc.z;
 
     if (!cur_acc.allFinite() || !cur_gyr.allFinite()) continue;
-    if (fabs(cur_acc.norm() - G_m_s2) > 1.5) continue;   // free fall / impact
-    if (cur_gyr.norm() > 0.5) continue;                   // already rotating
+    if (fabs(cur_acc.norm() - G_m_s2) > 0.8) continue;   // free fall / impact
+    if (cur_gyr.norm() > 0.05) continue;                  // must be static: a
+    // moving/ringing robot would otherwise be averaged into the gyro bias and
+    // the EKF would then cancel the real yaw rate (observed as a 2-5x yaw lag).
     if (mean_acc.norm() < 1e-6) mean_acc = cur_acc;
     if (mean_gyr.norm() < 1e-6) mean_gyr = cur_gyr;
 
@@ -201,6 +203,9 @@ void ImuProcess::IMU_init(const MeasureGroup &meas, esekfom::esekf<state_ikfom, 
   state_ikfom init_state = kf_state.get_x();
   init_state.grav = S2(- mean_acc / mean_acc.norm() * G_m_s2);
 
+  std::cout << "[A3DE] IMU init: N=" << N
+            << " mean_acc=" << mean_acc.transpose()
+            << " mean_gyr=" << mean_gyr.transpose() << std::endl;
   init_state.bg  = mean_gyr;
   init_state.offset_T_L_I = Lidar_T_wrt_IMU;
   init_state.offset_R_L_I = Lidar_R_wrt_IMU;

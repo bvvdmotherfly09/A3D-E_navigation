@@ -14,6 +14,10 @@
     map_frame: map
     base_frame: base_link
     map_timeout: 1.0                  # [s] no local map -> do not plan
+    # LIO drifts on featureless flat ground; GNSS corrects only the goal
+    # bearing/distance (the local map and yaw stay FAST-LIO).
+    use_gnss_goal: true
+    gnss_topic: /gnss/fix
 
     # task
     goal_x: 22.0
@@ -31,7 +35,7 @@
     r_pitch_up_deg: 20.0
     r_pitch_down_deg: 12.0
     r_roll_deg: 10.0
-    min_points: 6
+    min_points: 4           # 0.2 m LIO map gives ~5 pts per 1x0.57 m cell at 6 m
     max_cell_height_range: 0.45
     slope_mode: directional
     steering_mode: sigmoid
@@ -69,11 +73,11 @@
     startup_spin_timeout: 60.0
 
     # In-place 360 deg scan (fills the LIO map before navigation / escape)
-    scan_enabled: true
+    scan_enabled: false   # pure-rotation scan is degenerate for LIO in flat scenes
     scan_rate: 0.6           # rad/s -> 360 deg in ~10.5 s
     scan_angle_deg: 360.0
     scan_timeout: 45.0
-    scan_before_escape: true
+    scan_before_escape: false
 
     # output
     log_csv: ~/.ros/a3d_run.csv

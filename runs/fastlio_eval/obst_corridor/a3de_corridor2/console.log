@@ -1,0 +1,1045 @@
+[INFO] [launch]: All log files can be found below /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/ros_log/2026-12-01-13-54-38-130825-gungnir-24196
+[INFO] [launch]: Default logging verbosity is set to INFO
+[sim.launch] spawn_z=auto: ground(0.0, 0.0)=0.100 m from large ground box (top face) -> z=0.390 m (drop 0.20 m)
+[sim.launch] world=obst_corridor.sdf spawn=(0.0, 0.0, 0.390) [large ground box (top face)]
+[INFO] [gz-1]: process started with pid [24240]
+[INFO] [robot_state_publisher-2]: process started with pid [24241]
+[INFO] [parameter_bridge-3]: process started with pid [24242]
+[INFO] [livox_clean-4]: process started with pid [24243]
+[INFO] [fastlio_mapping-5]: process started with pid [24244]
+[INFO] [static_transform_publisher-6]: process started with pid [24245]
+[INFO] [a3d_e_node-7]: process started with pid [24246]
+[INFO] [lower_emulator-8]: process started with pid [24247]
+[INFO] [lower_bridge-9]: process started with pid [24248]
+[static_transform_publisher-6] [INFO] [1796104478.494274441] [lio_body_to_base_link]: Spinning until stopped - publishing transform
+[static_transform_publisher-6] translation: ('-0.010598', '0.000000', '-0.108336')
+[static_transform_publisher-6] rotation: ('0.000000', '-0.043619', '0.000000', '0.999048')
+[static_transform_publisher-6] from 'lio_body' to 'base_link'
+[robot_state_publisher-2] [WARN] [1796104478.494315067] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1796104478.494459973] [robot_state_publisher]: Robot initialized
+[livox_clean-4] [INFO] [1796104478.524888579] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
+[fastlio_mapping-5] [INFO] [1796104478.678138269] [fast_lio]: p_pre->lidar_type 5
+[fastlio_mapping-5] [INFO] [1796104478.701797686] [fast_lio]: Node init finished.
+[gz-1] (2026-12-01 13:54:38.934) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
+[gz-1] (2026-12-01 13:54:38.955) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/obst_corridor.sdf].
+[parameter_bridge-3] [INFO] [1796104479.536271947] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.538644809] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.543889264] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.545119730] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.546977873] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.550575984] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/odom_true (gz.msgs.Odometry) -> /odom_true (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796104479.551513637] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[lower_emulator-8] [INFO] [1796104479.612020525] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd
+[lower_bridge-9] [INFO] [1796104479.962845703] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
+[lower_bridge-9] [INFO] [1796104479.963417703] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
+[a3d_e_node-7] [INFO] [1796104479.982322188] [a3d_e_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug
+[a3d_e_node-7] [INFO] [1796104479.983165824] [a3d_e_node]: A3D ready: N=24 M=6 r=[0.6,6.0] goal=(15.0,2.5) local_map=/lio/local_map
+[a3d_e_node-7] [INFO] [1796104479.996987368] [a3d_e_node]: A3D-E enabled=True selector=sa D1=0.05/3.0s D2=10.0s/0.5m D3=3x90.0deg D4=0.15/2.0s
+[gz-1] (2026-12-01 13:54:40.937) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
+[gz-1] (2026-12-01 13:54:40.938) [info] [SimulationRunner.cc:347] Serving world controls on [/world/obst_corridor/control], [/world/obst_corridor/control/state] and [/world/obst_corridor/playback/control]
+[gz-1] (2026-12-01 13:54:40.939) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/obst_corridor/gui/info]
+[gz-1] (2026-12-01 13:54:40.939) [info] [SimulationRunner.cc:376] World [obst_corridor] initialized with [2ms] physics profile.
+[gz-1] (2026-12-01 13:54:40.939) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/obst_corridor/generate_world_sdf]
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
+[gz-1] (2026-12-01 13:54:40.939) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
+[gz-1] (2026-12-01 13:54:40.939) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
+[gz-1] (2026-12-01 13:54:40.940) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:751] Create service on [/world/obst_corridor/create_multiple] (async)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:753] Create service on [/world/obst_corridor/create_multiple/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:751] Remove service on [/world/obst_corridor/remove] (async)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:753] Remove service on [/world/obst_corridor/remove/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:751] Pose service on [/world/obst_corridor/set_pose] (async)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:753] Pose service on [/world/obst_corridor/set_pose/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:751] Pose service on [/world/obst_corridor/set_pose_vector] (async)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:753] Pose service on [/world/obst_corridor/set_pose_vector/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:751] Light configuration service on [/world/obst_corridor/light_config] (async)
+[gz-1] (2026-12-01 13:54:41.092) [info] [UserCommands.cc:753] Light configuration service on [/world/obst_corridor/light_config/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] Physics service on [/world/obst_corridor/set_physics] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] Physics service on [/world/obst_corridor/set_physics/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/obst_corridor/set_spherical_coordinates] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/obst_corridor/set_spherical_coordinates/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] Enable collision service on [/world/obst_corridor/enable_collision] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] Enable collision service on [/world/obst_corridor/enable_collision/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] Disable collision service on [/world/obst_corridor/disable_collision] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] Disable collision service on [/world/obst_corridor/disable_collision/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] Material service on [/world/obst_corridor/visual_config] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] Material service on [/world/obst_corridor/visual_config/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:751] Material service on [/world/obst_corridor/wheel_slip] (async)
+[gz-1] (2026-12-01 13:54:41.093) [info] [UserCommands.cc:753] Material service on [/world/obst_corridor/wheel_slip/blocking] (blocking)
+[gz-1] (2026-12-01 13:54:41.099) [info] [LevelManager.cc:646] Loaded level [default]
+[gz-1] (2026-12-01 13:54:41.103) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
+[gz-1] (2026-12-01 13:54:41.103) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/obst_corridor/scene/info]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/obst_corridor/scene/graph]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/obst_corridor/state]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/obst_corridor/state_async]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/obst_corridor/scene/info]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/obst_corridor/scene/deletion]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/obst_corridor/state]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/obst_corridor/pose/info]
+[gz-1] (2026-12-01 13:54:41.105) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/obst_corridor/dynamic_pose/info]
+[lower_bridge-9] [INFO] [1796104482.093467211] [lower_bridge]: lower ready: READY NOYAW
+[lower_bridge-9] [INFO] [1796104482.093932714] [lower_bridge]: startup spin done; A3D navigation may start
+[fastlio_mapping-5] Multi thread started 
+[INFO] [create-10]: process started with pid [24478]
+[create-10] [INFO] [1796104488.768850197] [ros_gz_sim]: Requesting list of world names.
+[create-10] [INFO] [1796104488.972701003] [ros_gz_sim]: Waiting messages on topic [robot_description].
+[create-10] [INFO] [1796104488.986700402] [ros_gz_sim]: Entity creation successful.
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 1
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
+[gz-1] (2026-12-01 13:54:49.030) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
+[gz-1] (2026-12-01 13:54:49.031) [info] [OdometryPublisher.cc:263] OdometryPublisher publishing odometry on [/odom_true]
+[gz-1] (2026-12-01 13:54:49.031) [info] [OdometryPublisher.cc:278] OdometryPublisher publishing odometry with covariance on [/model/ugv/odometry_with_covariance]
+[gz-1] (2026-12-01 13:54:49.031) [info] [OdometryPublisher.cc:295] OdometryPublisher publishing Pose_V (TF) on [/model/ugv/pose]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
+[gz-1] (2026-12-01 13:54:49.034) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
+[gz-1] (2026-12-01 13:54:49.035) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] (2026-12-01 13:54:49.035) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
+[gz-1] (2026-12-01 13:54:49.035) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[a3d_e_node-7] [INFO] [1796104489.050705925] [a3d_e_node]: GNSS first fix lat=39.9042000 lon=116.4074049 enu=(0.00,0.00)
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[INFO] [create-10]: process has finished cleanly [pid 24478]
+[gz-1] VMware: No 3D enabled (0, Success).
+[gz-1] libEGL warning: egl: failed to create dri2 screen
+[gz-1] (2026-12-01 13:54:49.428) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[fastlio_mapping-5] [WARN] [1796104489.703304743] [fast_lio]: No point, skip this scan!
+[fastlio_mapping-5] 
+[fastlio_mapping-5] [A3DE] IMU init: N=14 mean_acc=  -0.849642 -0.00183672     9.77147 mean_gyr=-0.000369275 -0.000679664  -0.00027454
+[fastlio_mapping-5] IMU Initial Done
+[fastlio_mapping-5] [WARN] [1796104489.803569852] [fast_lio]: No point, skip this scan!
+[fastlio_mapping-5] 
+[fastlio_mapping-5] [INFO] [1796104489.904103615] [laser_mapping]: LIO map aligned to gravity: g_lio=(0.850 0.002 -9.772)
+[fastlio_mapping-5] [INFO] [1796104489.904337738] [fast_lio]: Initialize the map kdtree
+[fastlio_mapping-5] [INFO] [1796104490.008572727] [fast_lio]: bg=(-0.0004 -0.0007 -0.0003) ba=(-0.000 -0.000 -0.000) yaw=-0.022
+[fastlio_mapping-5] [INFO] [1796104490.109725593] [fast_lio]: bg=(0.0004 -0.0003 0.0007) ba=(-0.000 -0.000 -0.000) yaw=-0.032
+[a3d_e_node-7] [WARN] [1796104490.155996259] [a3d_e_node]: A3D-E state -> NAVIGATE: 
+[fastlio_mapping-5] [INFO] [1796104490.208370085] [fast_lio]: bg=(0.0003 -0.0002 0.0007) ba=(0.000 0.000 -0.000) yaw=-0.037
+[fastlio_mapping-5] [INFO] [1796104490.308553185] [fast_lio]: bg=(0.0004 -0.0001 0.0007) ba=(0.000 0.000 -0.001) yaw=-0.042
+[fastlio_mapping-5] [INFO] [1796104490.408978616] [fast_lio]: bg=(0.0003 -0.0002 0.0005) ba=(0.000 0.000 -0.002) yaw=-0.042
+[fastlio_mapping-5] [INFO] [1796104490.509049140] [fast_lio]: bg=(0.0003 -0.0001 0.0003) ba=(0.001 0.000 -0.003) yaw=-0.040
+[fastlio_mapping-5] [INFO] [1796104490.609361254] [fast_lio]: bg=(0.0003 -0.0001 0.0003) ba=(0.001 0.002 -0.004) yaw=-0.039
+[fastlio_mapping-5] [INFO] [1796104490.708577935] [fast_lio]: bg=(0.0002 -0.0001 0.0001) ba=(0.001 0.002 -0.005) yaw=-0.037
+[fastlio_mapping-5] [INFO] [1796104490.809026391] [fast_lio]: bg=(0.0002 -0.0001 0.0000) ba=(0.001 0.004 -0.006) yaw=-0.034
+[fastlio_mapping-5] [INFO] [1796104490.909224748] [fast_lio]: bg=(0.0001 -0.0001 -0.0001) ba=(-0.001 0.006 -0.006) yaw=-0.034
+[fastlio_mapping-5] [INFO] [1796104491.008309951] [fast_lio]: bg=(0.0001 -0.0000 -0.0001) ba=(-0.002 0.008 -0.006) yaw=-0.032
+[fastlio_mapping-5] [INFO] [1796104491.109622793] [fast_lio]: bg=(0.0001 -0.0000 -0.0002) ba=(0.000 0.009 -0.006) yaw=-0.026
+[fastlio_mapping-5] [INFO] [1796104491.211173913] [fast_lio]: bg=(0.0000 -0.0000 -0.0004) ba=(0.001 0.009 -0.006) yaw=-0.022
+[fastlio_mapping-5] [INFO] [1796104491.310515890] [fast_lio]: bg=(0.0000 -0.0000 -0.0004) ba=(0.001 0.009 -0.006) yaw=-0.015
+[fastlio_mapping-5] [INFO] [1796104491.409849344] [fast_lio]: bg=(0.0000 -0.0000 -0.0005) ba=(0.002 0.010 -0.006) yaw=-0.009
+[fastlio_mapping-5] [INFO] [1796104491.510556258] [fast_lio]: bg=(-0.0000 -0.0000 -0.0005) ba=(0.001 0.010 -0.006) yaw=-0.003
+[fastlio_mapping-5] [INFO] [1796104491.611704986] [fast_lio]: bg=(-0.0000 0.0000 -0.0005) ba=(0.001 0.010 -0.006) yaw=-0.001
+[fastlio_mapping-5] [INFO] [1796104491.712735517] [fast_lio]: bg=(-0.0000 0.0000 -0.0005) ba=(0.001 0.010 -0.006) yaw=0.004
+[fastlio_mapping-5] [INFO] [1796104491.812848685] [fast_lio]: bg=(-0.0000 0.0000 -0.0005) ba=(0.001 0.010 -0.006) yaw=0.006
+[fastlio_mapping-5] [INFO] [1796104491.916939863] [fast_lio]: bg=(-0.0000 0.0000 -0.0005) ba=(0.001 0.009 -0.006) yaw=0.004
+[fastlio_mapping-5] [INFO] [1796104492.012813665] [fast_lio]: bg=(-0.0001 0.0000 -0.0005) ba=(0.001 0.009 -0.006) yaw=0.008
+[fastlio_mapping-5] [INFO] [1796104492.111548584] [fast_lio]: bg=(-0.0001 0.0000 -0.0005) ba=(0.001 0.009 -0.006) yaw=0.008
+[fastlio_mapping-5] [INFO] [1796104492.212445108] [fast_lio]: bg=(-0.0001 0.0000 -0.0004) ba=(0.001 0.009 -0.006) yaw=0.007
+[fastlio_mapping-5] [INFO] [1796104492.313103500] [fast_lio]: bg=(-0.0001 0.0000 -0.0004) ba=(0.000 0.008 -0.006) yaw=0.003
+[fastlio_mapping-5] [INFO] [1796104492.413504895] [fast_lio]: bg=(-0.0000 0.0000 -0.0004) ba=(0.000 0.008 -0.006) yaw=0.006
+[fastlio_mapping-5] [INFO] [1796104492.512534653] [fast_lio]: bg=(-0.0000 0.0000 -0.0004) ba=(0.000 0.008 -0.006) yaw=0.010
+[fastlio_mapping-5] [INFO] [1796104492.612085129] [fast_lio]: bg=(-0.0000 0.0000 -0.0004) ba=(-0.000 0.008 -0.006) yaw=0.009
+[fastlio_mapping-5] [INFO] [1796104492.713105200] [fast_lio]: bg=(-0.0000 0.0000 -0.0004) ba=(-0.000 0.007 -0.006) yaw=0.015
+[fastlio_mapping-5] [INFO] [1796104492.813034993] [fast_lio]: bg=(-0.0000 0.0000 -0.0004) ba=(-0.000 0.007 -0.006) yaw=0.016
+[fastlio_mapping-5] [INFO] [1796104492.913448300] [fast_lio]: bg=(-0.0000 0.0000 -0.0003) ba=(-0.000 0.007 -0.006) yaw=0.016
+[fastlio_mapping-5] [INFO] [1796104493.013379586] [fast_lio]: bg=(-0.0000 0.0000 -0.0003) ba=(-0.000 0.007 -0.006) yaw=0.017
+[fastlio_mapping-5] [INFO] [1796104493.113601575] [fast_lio]: bg=(-0.0000 0.0000 -0.0003) ba=(-0.000 0.007 -0.006) yaw=0.018
+[fastlio_mapping-5] [INFO] [1796104493.225952658] [fast_lio]: bg=(-0.0000 0.0000 -0.0003) ba=(-0.001 0.007 -0.006) yaw=0.018
+[fastlio_mapping-5] [INFO] [1796104493.323492242] [fast_lio]: bg=(-0.0000 0.0000 -0.0003) ba=(-0.001 0.007 -0.006) yaw=0.019
+[parameter_bridge-3] [INFO] [1796104493.387824971] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[fastlio_mapping-5] [INFO] [1796104493.422915145] [fast_lio]: bg=(-0.0000 0.0000 0.0001) ba=(0.001 0.010 -0.006) yaw=0.305
+[fastlio_mapping-5] [INFO] [1796104493.525611610] [fast_lio]: bg=(-0.0002 0.0001 0.0014) ba=(0.006 0.024 -0.007) yaw=2.187
+[fastlio_mapping-5] [INFO] [1796104493.623067700] [fast_lio]: bg=(-0.0002 0.0001 0.0013) ba=(0.006 0.021 -0.006) yaw=2.161
+[fastlio_mapping-5] [INFO] [1796104493.723796597] [fast_lio]: bg=(-0.0003 0.0001 0.0013) ba=(0.007 0.021 -0.006) yaw=2.928
+[fastlio_mapping-5] [INFO] [1796104493.824859657] [fast_lio]: bg=(-0.0003 0.0001 0.0014) ba=(0.007 0.021 -0.006) yaw=4.300
+[fastlio_mapping-5] [INFO] [1796104493.942868736] [fast_lio]: bg=(-0.0004 0.0001 0.0014) ba=(0.007 0.022 -0.006) yaw=5.281
+[fastlio_mapping-5] [INFO] [1796104494.044154366] [fast_lio]: bg=(-0.0005 0.0001 0.0014) ba=(0.007 0.024 -0.006) yaw=6.026
+[fastlio_mapping-5] [INFO] [1796104494.143093657] [fast_lio]: bg=(-0.0005 0.0000 0.0013) ba=(0.006 0.025 -0.005) yaw=6.648
+[a3d_e_node-7] [INFO] [1796104494.145979955] [a3d_e_node]: #80 h[min=0.00 max=0.95 mean=0.38] theta=+15.0deg vR=0.68 cells=36/144 proc=18.6ms dist=15.4 state=NAVIGATE best=1 map=9755 gnss=[-0.5  0.2] off=[-0.3  0.1]
+[fastlio_mapping-5] [INFO] [1796104494.243195331] [fast_lio]: bg=(-0.0006 0.0000 0.0012) ba=(0.003 0.029 -0.005) yaw=7.231
+[fastlio_mapping-5] [INFO] [1796104494.343219207] [fast_lio]: bg=(-0.0006 0.0000 0.0012) ba=(-0.000 0.029 -0.006) yaw=7.825
+[fastlio_mapping-5] [INFO] [1796104494.445239618] [fast_lio]: bg=(-0.0007 0.0000 0.0010) ba=(-0.012 0.031 -0.007) yaw=8.165
+[fastlio_mapping-5] [INFO] [1796104494.545988011] [fast_lio]: bg=(-0.0007 -0.0000 0.0008) ba=(-0.022 0.041 -0.007) yaw=8.268
+[fastlio_mapping-5] [INFO] [1796104494.644892584] [fast_lio]: bg=(-0.0007 -0.0001 0.0006) ba=(-0.026 0.050 -0.007) yaw=8.317
+[fastlio_mapping-5] [INFO] [1796104494.743672677] [fast_lio]: bg=(-0.0007 -0.0001 0.0005) ba=(-0.032 0.051 -0.008) yaw=8.350
+[fastlio_mapping-5] [INFO] [1796104494.842788479] [fast_lio]: bg=(-0.0007 -0.0001 0.0004) ba=(-0.042 0.049 -0.008) yaw=8.371
+[fastlio_mapping-5] [INFO] [1796104494.942220502] [fast_lio]: bg=(-0.0007 -0.0001 0.0002) ba=(-0.054 0.048 -0.010) yaw=8.394
+[fastlio_mapping-5] [INFO] [1796104495.046760886] [fast_lio]: bg=(-0.0008 -0.0001 0.0004) ba=(-0.053 0.006 -0.010) yaw=9.293
+[fastlio_mapping-5] [INFO] [1796104495.144960661] [fast_lio]: bg=(-0.0008 -0.0001 0.0005) ba=(-0.051 -0.018 -0.010) yaw=10.226
+[a3d_e_node-7] [INFO] [1796104495.147204724] [a3d_e_node]: #100 h[min=0.00 max=0.98 mean=0.47] theta=+330.0deg vR=0.90 cells=46/144 proc=19.8ms dist=15.3 state=NAVIGATE best=22 map=11724 gnss=[-0.1 -0. ] off=[-0.4  0.1]
+[fastlio_mapping-5] [INFO] [1796104495.243983349] [fast_lio]: bg=(-0.0008 -0.0001 0.0003) ba=(-0.072 0.001 -0.011) yaw=10.176
+[fastlio_mapping-5] [INFO] [1796104495.344973135] [fast_lio]: bg=(-0.0008 -0.0002 0.0001) ba=(-0.082 0.015 -0.012) yaw=10.002
+[fastlio_mapping-5] [INFO] [1796104495.444178875] [fast_lio]: bg=(-0.0008 -0.0002 0.0000) ba=(-0.091 0.007 -0.014) yaw=9.976
+[fastlio_mapping-5] [INFO] [1796104495.543531994] [fast_lio]: bg=(-0.0008 -0.0002 -0.0002) ba=(-0.106 0.008 -0.015) yaw=9.561
+[fastlio_mapping-5] [INFO] [1796104495.642316982] [fast_lio]: bg=(-0.0008 -0.0002 -0.0004) ba=(-0.101 0.011 -0.016) yaw=8.950
+[fastlio_mapping-5] [INFO] [1796104495.742646924] [fast_lio]: bg=(-0.0008 -0.0002 -0.0005) ba=(-0.103 -0.008 -0.017) yaw=8.586
+[fastlio_mapping-5] [INFO] [1796104495.843857183] [fast_lio]: bg=(-0.0008 -0.0002 -0.0005) ba=(-0.110 -0.037 -0.018) yaw=8.452
+[fastlio_mapping-5] [INFO] [1796104495.945179970] [fast_lio]: bg=(-0.0007 -0.0002 -0.0006) ba=(-0.124 -0.058 -0.020) yaw=8.408
+[fastlio_mapping-5] [INFO] [1796104496.043601157] [fast_lio]: bg=(-0.0007 -0.0002 -0.0006) ba=(-0.140 -0.073 -0.022) yaw=8.395
+[fastlio_mapping-5] [INFO] [1796104496.144927212] [fast_lio]: bg=(-0.0007 -0.0002 -0.0006) ba=(-0.157 -0.083 -0.024) yaw=8.398
+[a3d_e_node-7] [INFO] [1796104496.152803892] [a3d_e_node]: #120 h[min=0.00 max=0.96 mean=0.73] theta=+0.0deg vR=0.94 cells=68/144 proc=25.7ms dist=15.1 state=NAVIGATE best=0 map=12946 gnss=[-0.  -0.2] off=[-0.4  0. ]
+[a3d_e_node-7] [INFO] [1796104496.200509742] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_00.pkl: 1722 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104496.243487316] [fast_lio]: bg=(-0.0007 -0.0001 -0.0006) ba=(-0.171 -0.089 -0.026) yaw=8.403
+[fastlio_mapping-5] [INFO] [1796104496.345263555] [fast_lio]: bg=(-0.0007 -0.0001 -0.0006) ba=(-0.183 -0.095 -0.027) yaw=8.400
+[fastlio_mapping-5] [INFO] [1796104496.444963941] [fast_lio]: bg=(-0.0007 -0.0001 -0.0006) ba=(-0.192 -0.096 -0.028) yaw=8.404
+[fastlio_mapping-5] [INFO] [1796104496.543380749] [fast_lio]: bg=(-0.0006 -0.0001 -0.0006) ba=(-0.201 -0.096 -0.029) yaw=8.409
+[fastlio_mapping-5] [INFO] [1796104496.644707518] [fast_lio]: bg=(-0.0006 -0.0002 -0.0006) ba=(-0.211 -0.093 -0.031) yaw=8.415
+[fastlio_mapping-5] [INFO] [1796104496.744598599] [fast_lio]: bg=(-0.0006 -0.0002 -0.0006) ba=(-0.222 -0.087 -0.032) yaw=8.423
+[fastlio_mapping-5] [INFO] [1796104496.845532110] [fast_lio]: bg=(-0.0006 -0.0002 -0.0006) ba=(-0.230 -0.076 -0.033) yaw=8.429
+[fastlio_mapping-5] [INFO] [1796104496.944737199] [fast_lio]: bg=(-0.0006 -0.0002 -0.0006) ba=(-0.236 -0.064 -0.033) yaw=8.431
+[fastlio_mapping-5] [INFO] [1796104497.049756542] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.243 -0.052 -0.034) yaw=8.443
+[fastlio_mapping-5] [INFO] [1796104497.152508602] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.250 -0.038 -0.035) yaw=8.448
+[a3d_e_node-7] [INFO] [1796104497.179061306] [a3d_e_node]: #140 h[min=0.00 max=0.96 mean=0.73] theta=+0.0deg vR=0.96 cells=68/144 proc=45.9ms dist=15.0 state=NAVIGATE best=0 map=13793 gnss=[-0.1 -0.1] off=[-0.5  0. ]
+[fastlio_mapping-5] [INFO] [1796104497.253553464] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.257 -0.024 -0.035) yaw=8.455
+[fastlio_mapping-5] [INFO] [1796104497.354390439] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.264 -0.011 -0.036) yaw=8.458
+[fastlio_mapping-5] [INFO] [1796104497.454378668] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.269 -0.001 -0.037) yaw=8.468
+[fastlio_mapping-5] [INFO] [1796104497.553519548] [fast_lio]: bg=(-0.0006 -0.0002 -0.0007) ba=(-0.274 0.008 -0.037) yaw=8.476
+[fastlio_mapping-5] [INFO] [1796104497.653526291] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.274 0.014 -0.037) yaw=8.482
+[fastlio_mapping-5] [INFO] [1796104497.754044376] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.277 0.018 -0.037) yaw=8.491
+[fastlio_mapping-5] [INFO] [1796104497.854810692] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.280 0.018 -0.038) yaw=8.502
+[fastlio_mapping-5] [INFO] [1796104497.955934431] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.284 0.016 -0.038) yaw=8.510
+[fastlio_mapping-5] [INFO] [1796104498.058203857] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.286 0.012 -0.038) yaw=8.516
+[fastlio_mapping-5] [INFO] [1796104498.161812542] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.294 0.010 -0.039) yaw=8.518
+[a3d_e_node-7] [INFO] [1796104498.180941801] [a3d_e_node]: #160 h[min=0.00 max=0.97 mean=0.83] theta=+0.0deg vR=0.97 cells=83/144 proc=42.8ms dist=14.7 state=NAVIGATE best=0 map=14230 gnss=[ 0.5 -0. ] off=[-0.6  0.1]
+[fastlio_mapping-5] [INFO] [1796104498.264051993] [fast_lio]: bg=(-0.0005 -0.0002 -0.0007) ba=(-0.304 0.008 -0.040) yaw=8.526
+[fastlio_mapping-5] [INFO] [1796104498.365760753] [fast_lio]: bg=(-0.0005 -0.0002 -0.0008) ba=(-0.313 0.007 -0.040) yaw=8.539
+[fastlio_mapping-5] [INFO] [1796104498.464857601] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.321 0.003 -0.041) yaw=8.547
+[fastlio_mapping-5] [INFO] [1796104498.566340577] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.327 -0.000 -0.041) yaw=8.552
+[fastlio_mapping-5] [INFO] [1796104498.663231236] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.329 -0.003 -0.041) yaw=8.555
+[fastlio_mapping-5] [INFO] [1796104498.763473699] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.334 -0.006 -0.041) yaw=8.559
+[fastlio_mapping-5] [INFO] [1796104498.866867021] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.336 -0.007 -0.041) yaw=8.560
+[fastlio_mapping-5] [INFO] [1796104498.969918282] [fast_lio]: bg=(-0.0005 -0.0001 -0.0008) ba=(-0.340 -0.008 -0.042) yaw=8.562
+[fastlio_mapping-5] [INFO] [1796104499.071794473] [fast_lio]: bg=(-0.0004 -0.0001 -0.0008) ba=(-0.346 -0.009 -0.042) yaw=8.567
+[fastlio_mapping-5] [INFO] [1796104499.171766925] [fast_lio]: bg=(-0.0004 -0.0001 -0.0008) ba=(-0.352 -0.010 -0.042) yaw=8.572
+[a3d_e_node-7] [INFO] [1796104499.186909819] [a3d_e_node]: #180 h[min=0.00 max=0.98 mean=0.85] theta=+0.0deg vR=0.96 cells=82/144 proc=33.0ms dist=14.4 state=NAVIGATE best=0 map=14937 gnss=[ 0.9 -0.1] off=[-0.5  0.3]
+[fastlio_mapping-5] [INFO] [1796104499.271352425] [fast_lio]: bg=(-0.0004 -0.0001 -0.0008) ba=(-0.356 -0.011 -0.043) yaw=8.572
+[fastlio_mapping-5] [INFO] [1796104499.371838640] [fast_lio]: bg=(-0.0004 -0.0001 -0.0008) ba=(-0.359 -0.011 -0.043) yaw=8.575
+[fastlio_mapping-5] [INFO] [1796104499.469646442] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.360 -0.011 -0.043) yaw=8.580
+[fastlio_mapping-5] [INFO] [1796104499.569421762] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.359 -0.010 -0.043) yaw=8.584
+[fastlio_mapping-5] [INFO] [1796104499.670613141] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.358 -0.009 -0.043) yaw=8.584
+[fastlio_mapping-5] [INFO] [1796104499.772242698] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.358 -0.006 -0.043) yaw=8.586
+[fastlio_mapping-5] [INFO] [1796104499.869712569] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.357 -0.003 -0.043) yaw=8.586
+[fastlio_mapping-5] [INFO] [1796104499.971081787] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.356 0.000 -0.043) yaw=8.593
+[fastlio_mapping-5] [INFO] [1796104500.073436074] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.355 0.004 -0.043) yaw=8.596
+[fastlio_mapping-5] [INFO] [1796104500.173232145] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.350 0.008 -0.042) yaw=8.599
+[a3d_e_node-7] [INFO] [1796104500.192401814] [a3d_e_node]: #200 h[min=0.00 max=0.97 mean=0.72] theta=+0.0deg vR=0.92 cells=85/144 proc=36.3ms dist=14.3 state=NAVIGATE best=0 map=15527 gnss=[ 0.6 -0.1] off=[-0.6  0.2]
+[fastlio_mapping-5] [INFO] [1796104500.275343685] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.348 0.012 -0.042) yaw=8.603
+[fastlio_mapping-5] [INFO] [1796104500.372527946] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.347 0.016 -0.041) yaw=8.611
+[fastlio_mapping-5] [INFO] [1796104500.473755838] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.347 0.019 -0.041) yaw=8.611
+[fastlio_mapping-5] [INFO] [1796104500.573359041] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.347 0.022 -0.041) yaw=8.614
+[fastlio_mapping-5] [INFO] [1796104500.672848271] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.346 0.025 -0.041) yaw=8.615
+[fastlio_mapping-5] [INFO] [1796104500.773416617] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.346 0.026 -0.041) yaw=8.616
+[fastlio_mapping-5] [INFO] [1796104500.870706930] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.346 0.026 -0.041) yaw=8.619
+[fastlio_mapping-5] [INFO] [1796104500.972763240] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.344 0.026 -0.040) yaw=8.623
+[fastlio_mapping-5] [INFO] [1796104501.073944998] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.343 0.027 -0.040) yaw=8.626
+[fastlio_mapping-5] [INFO] [1796104501.181223263] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.342 0.027 -0.040) yaw=8.634
+[a3d_e_node-7] [INFO] [1796104501.197165188] [a3d_e_node]: #220 h[min=0.00 max=0.97 mean=0.73] theta=+0.0deg vR=0.93 cells=90/144 proc=32.6ms dist=14.0 state=NAVIGATE best=0 map=15939 gnss=[0.9 0.6] off=[-0.7  0.4]
+[fastlio_mapping-5] [INFO] [1796104501.282229102] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.340 0.029 -0.040) yaw=8.638
+[fastlio_mapping-5] [INFO] [1796104501.381818456] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.339 0.031 -0.040) yaw=8.641
+[fastlio_mapping-5] [INFO] [1796104501.481620927] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.338 0.034 -0.040) yaw=8.646
+[fastlio_mapping-5] [INFO] [1796104501.581929314] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.337 0.038 -0.040) yaw=8.646
+[fastlio_mapping-5] [INFO] [1796104501.681970346] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.337 0.043 -0.040) yaw=8.646
+[fastlio_mapping-5] [INFO] [1796104501.782011958] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.336 0.048 -0.040) yaw=8.644
+[fastlio_mapping-5] [INFO] [1796104501.882151197] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.334 0.052 -0.040) yaw=8.645
+[fastlio_mapping-5] [INFO] [1796104501.989161272] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.333 0.055 -0.040) yaw=8.646
+[fastlio_mapping-5] [INFO] [1796104502.089194648] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.332 0.058 -0.040) yaw=8.645
+[fastlio_mapping-5] [INFO] [1796104502.188476810] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.332 0.061 -0.039) yaw=8.651
+[a3d_e_node-7] [INFO] [1796104502.209871567] [a3d_e_node]: #240 h[min=0.00 max=0.97 mean=0.79] theta=+0.0deg vR=0.96 cells=100/144 proc=40.4ms dist=13.8 state=NAVIGATE best=0 map=14198 gnss=[1.4 0.5] off=[-0.7  0.6]
+[a3d_e_node-7] [INFO] [1796104502.257039304] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_01.pkl: 2989 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104502.292631354] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.332 0.065 -0.039) yaw=8.654
+[fastlio_mapping-5] [INFO] [1796104502.391556592] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.331 0.068 -0.039) yaw=8.653
+[fastlio_mapping-5] [INFO] [1796104502.488839727] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.330 0.071 -0.039) yaw=8.654
+[fastlio_mapping-5] [INFO] [1796104502.591206559] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.330 0.072 -0.038) yaw=8.655
+[fastlio_mapping-5] [INFO] [1796104502.699093508] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.330 0.073 -0.038) yaw=8.652
+[fastlio_mapping-5] [INFO] [1796104502.795380912] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.331 0.072 -0.038) yaw=8.657
+[fastlio_mapping-5] [INFO] [1796104502.896336563] [fast_lio]: bg=(-0.0004 -0.0001 -0.0007) ba=(-0.333 0.070 -0.038) yaw=8.658
+[fastlio_mapping-5] [INFO] [1796104503.001890310] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.334 0.067 -0.038) yaw=8.658
+[fastlio_mapping-5] [INFO] [1796104503.098963378] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.336 0.063 -0.038) yaw=8.659
+[fastlio_mapping-5] [INFO] [1796104503.197049334] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.337 0.058 -0.038) yaw=8.664
+[a3d_e_node-7] [INFO] [1796104503.215614086] [a3d_e_node]: #260 h[min=0.00 max=0.97 mean=0.80] theta=+0.0deg vR=0.96 cells=102/144 proc=36.2ms dist=13.5 state=NAVIGATE best=0 map=14607 gnss=[1.5 0.4] off=[-0.7  0.6]
+[fastlio_mapping-5] [INFO] [1796104503.297986383] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.338 0.053 -0.038) yaw=8.665
+[fastlio_mapping-5] [INFO] [1796104503.398925841] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.342 0.047 -0.039) yaw=8.669
+[fastlio_mapping-5] [INFO] [1796104503.502598388] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.346 0.040 -0.039) yaw=8.671
+[fastlio_mapping-5] [INFO] [1796104503.600946119] [fast_lio]: bg=(-0.0004 -0.0001 -0.0006) ba=(-0.349 0.033 -0.039) yaw=8.672
+[fastlio_mapping-5] [INFO] [1796104503.707922084] [fast_lio]: bg=(-0.0004 -0.0000 -0.0006) ba=(-0.351 0.026 -0.039) yaw=8.678
+[fastlio_mapping-5] [INFO] [1796104503.802061479] [fast_lio]: bg=(-0.0004 -0.0000 -0.0006) ba=(-0.353 0.020 -0.040) yaw=8.683
+[fastlio_mapping-5] [INFO] [1796104503.906195918] [fast_lio]: bg=(-0.0004 -0.0000 -0.0006) ba=(-0.356 0.014 -0.040) yaw=8.687
+[fastlio_mapping-5] [INFO] [1796104504.008689194] [fast_lio]: bg=(-0.0004 -0.0000 -0.0006) ba=(-0.358 0.009 -0.040) yaw=8.692
+[fastlio_mapping-5] [INFO] [1796104504.111414741] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.361 0.003 -0.041) yaw=8.694
+[fastlio_mapping-5] [INFO] [1796104504.211700854] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.363 -0.002 -0.041) yaw=8.702
+[a3d_e_node-7] [INFO] [1796104504.230605874] [a3d_e_node]: #280 h[min=0.83 max=0.96 mean=0.92] theta=+0.0deg vR=0.94 cells=110/144 proc=38.0ms dist=13.2 state=NAVIGATE best=0 map=14907 gnss=[2.2 0.6] off=[-0.7  0.6]
+[fastlio_mapping-5] [INFO] [1796104504.311327670] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.366 -0.006 -0.041) yaw=8.705
+[fastlio_mapping-5] [INFO] [1796104504.409921678] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.368 -0.008 -0.042) yaw=8.709
+[fastlio_mapping-5] [INFO] [1796104504.509856914] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.372 -0.011 -0.042) yaw=8.716
+[fastlio_mapping-5] [INFO] [1796104504.611325194] [fast_lio]: bg=(-0.0003 -0.0000 -0.0006) ba=(-0.376 -0.013 -0.043) yaw=8.720
+[fastlio_mapping-5] [INFO] [1796104504.710273793] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.379 -0.014 -0.043) yaw=8.719
+[fastlio_mapping-5] [INFO] [1796104504.813359268] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.384 -0.015 -0.044) yaw=8.723
+[fastlio_mapping-5] [INFO] [1796104504.913066079] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.388 -0.017 -0.045) yaw=8.722
+[fastlio_mapping-5] [INFO] [1796104505.014504589] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.392 -0.018 -0.045) yaw=8.725
+[fastlio_mapping-5] [INFO] [1796104505.119711305] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.396 -0.020 -0.046) yaw=8.728
+[fastlio_mapping-5] [INFO] [1796104505.218230149] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.399 -0.023 -0.046) yaw=8.731
+[a3d_e_node-7] [INFO] [1796104505.239942673] [a3d_e_node]: #300 h[min=0.76 max=0.95 mean=0.90] theta=+0.0deg vR=0.94 cells=117/144 proc=42.2ms dist=12.8 state=NAVIGATE best=0 map=17747 gnss=[2.7 0.5] off=[-0.6  0.6]
+[fastlio_mapping-5] [INFO] [1796104505.322049707] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.402 -0.026 -0.047) yaw=8.730
+[fastlio_mapping-5] [INFO] [1796104505.419013435] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.405 -0.029 -0.047) yaw=8.731
+[fastlio_mapping-5] [INFO] [1796104505.520572010] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.408 -0.031 -0.047) yaw=8.728
+[fastlio_mapping-5] [INFO] [1796104505.621739740] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.411 -0.034 -0.048) yaw=8.730
+[fastlio_mapping-5] [INFO] [1796104505.725822105] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.413 -0.037 -0.048) yaw=8.730
+[fastlio_mapping-5] [INFO] [1796104505.826586233] [fast_lio]: bg=(-0.0003 0.0000 -0.0006) ba=(-0.415 -0.040 -0.048) yaw=8.733
+[fastlio_mapping-5] [INFO] [1796104505.921030094] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.417 -0.043 -0.048) yaw=8.737
+[fastlio_mapping-5] [INFO] [1796104506.033987176] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.418 -0.047 -0.048) yaw=8.740
+[fastlio_mapping-5] [INFO] [1796104506.134826454] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.419 -0.051 -0.048) yaw=8.740
+[fastlio_mapping-5] [INFO] [1796104506.238392461] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.420 -0.054 -0.048) yaw=8.741
+[a3d_e_node-7] [INFO] [1796104506.263800010] [a3d_e_node]: #320 h[min=0.80 max=0.95 mean=0.88] theta=+0.0deg vR=0.95 cells=118/144 proc=46.0ms dist=12.5 state=NAVIGATE best=0 map=17984 gnss=[2.9 0.3] off=[-0.5  0.6]
+[fastlio_mapping-5] [INFO] [1796104506.339528228] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.421 -0.058 -0.049) yaw=8.745
+[fastlio_mapping-5] [INFO] [1796104506.431442794] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.422 -0.062 -0.049) yaw=8.746
+[fastlio_mapping-5] [INFO] [1796104506.538760440] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.421 -0.066 -0.048) yaw=8.746
+[fastlio_mapping-5] [INFO] [1796104506.641745647] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.421 -0.069 -0.048) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104506.739508572] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.421 -0.072 -0.048) yaw=8.746
+[fastlio_mapping-5] [INFO] [1796104506.835734379] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.420 -0.074 -0.048) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104506.943211938] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.419 -0.076 -0.048) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104507.041886212] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.418 -0.078 -0.048) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104507.144322769] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.418 -0.079 -0.048) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104507.242677320] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.417 -0.080 -0.047) yaw=8.752
+[a3d_e_node-7] [INFO] [1796104507.271053299] [a3d_e_node]: #340 h[min=0.80 max=0.97 mean=0.90] theta=+0.0deg vR=0.96 cells=117/144 proc=45.9ms dist=12.2 state=NAVIGATE best=0 map=18194 gnss=[2.9 0.2] off=[-0.5  0.6]
+[fastlio_mapping-5] [INFO] [1796104507.344166387] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.416 -0.081 -0.047) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104507.444093106] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.415 -0.081 -0.047) yaw=8.753
+[fastlio_mapping-5] [INFO] [1796104507.542281467] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.414 -0.081 -0.047) yaw=8.753
+[fastlio_mapping-5] [INFO] [1796104507.647908503] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.413 -0.080 -0.046) yaw=8.754
+[fastlio_mapping-5] [INFO] [1796104507.748761665] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.412 -0.079 -0.046) yaw=8.755
+[fastlio_mapping-5] [INFO] [1796104507.848807838] [fast_lio]: bg=(-0.0003 0.0001 -0.0006) ba=(-0.412 -0.077 -0.046) yaw=8.753
+[fastlio_mapping-5] [INFO] [1796104507.949331667] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.411 -0.076 -0.046) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104508.051048143] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.411 -0.075 -0.046) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104508.140305248] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.410 -0.075 -0.046) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104508.248682602] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.410 -0.074 -0.046) yaw=8.751
+[a3d_e_node-7] [INFO] [1796104508.277366571] [a3d_e_node]: #360 h[min=0.79 max=0.95 mean=0.90] theta=+0.0deg vR=0.95 cells=118/144 proc=45.8ms dist=12.0 state=NAVIGATE best=0 map=18393 gnss=[3.1 0.5] off=[-0.5  0.5]
+[a3d_e_node-7] [INFO] [1796104508.321360834] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_02.pkl: 3364 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104508.361967437] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.410 -0.075 -0.046) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104508.465905928] [fast_lio]: bg=(-0.0003 0.0001 -0.0005) ba=(-0.411 -0.075 -0.046) yaw=8.753
+[fastlio_mapping-5] [INFO] [1796104508.568984024] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.075 -0.046) yaw=8.752
+[fastlio_mapping-5] [INFO] [1796104508.664775753] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.075 -0.046) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104508.774225238] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.074 -0.046) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104508.876803687] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.411 -0.073 -0.046) yaw=8.752
+[fastlio_mapping-5] [INFO] [1796104508.983531946] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.411 -0.071 -0.046) yaw=8.754
+[fastlio_mapping-5] [INFO] [1796104509.083287245] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.070 -0.046) yaw=8.753
+[fastlio_mapping-5] [INFO] [1796104509.183067221] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.068 -0.045) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104509.282815206] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.067 -0.045) yaw=8.751
+[a3d_e_node-7] [INFO] [1796104509.305709999] [a3d_e_node]: #380 h[min=0.78 max=0.96 mean=0.90] theta=+0.0deg vR=0.94 cells=115/144 proc=39.0ms dist=11.8 state=NAVIGATE best=0 map=9571 gnss=[3.4 0.5] off=[-0.6  0.6]
+[fastlio_mapping-5] [INFO] [1796104509.382595525] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.066 -0.045) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104509.488385363] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.065 -0.045) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104509.583510666] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.065 -0.045) yaw=8.749
+[fastlio_mapping-5] [INFO] [1796104509.685627219] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.065 -0.045) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104509.789139925] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.410 -0.065 -0.045) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104509.889198692] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.411 -0.065 -0.045) yaw=8.750
+[fastlio_mapping-5] [INFO] [1796104509.990492941] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.065 -0.045) yaw=8.750
+[fastlio_mapping-5] [INFO] [1796104510.089941830] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.065 -0.045) yaw=8.752
+[fastlio_mapping-5] [INFO] [1796104510.190279507] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.412 -0.065 -0.045) yaw=8.752
+[fastlio_mapping-5] [INFO] [1796104510.290066350] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.413 -0.065 -0.045) yaw=8.753
+[a3d_e_node-7] [INFO] [1796104510.315273231] [a3d_e_node]: #400 h[min=0.81 max=0.96 mean=0.90] theta=+0.0deg vR=0.96 cells=113/144 proc=46.0ms dist=11.5 state=NAVIGATE best=0 map=18691 gnss=[3.6 0.8] off=[-0.6  0.6]
+[fastlio_mapping-5] [INFO] [1796104510.388791488] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.414 -0.064 -0.045) yaw=8.754
+[fastlio_mapping-5] [INFO] [1796104510.487207899] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.414 -0.064 -0.045) yaw=8.756
+[fastlio_mapping-5] [INFO] [1796104510.587224964] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.415 -0.062 -0.045) yaw=8.755
+[fastlio_mapping-5] [INFO] [1796104510.691230891] [fast_lio]: bg=(-0.0002 0.0001 -0.0005) ba=(-0.416 -0.060 -0.045) yaw=8.751
+[fastlio_mapping-5] [INFO] [1796104510.787758357] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.416 -0.058 -0.045) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104510.889856394] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.417 -0.056 -0.045) yaw=8.748
+[fastlio_mapping-5] [INFO] [1796104510.992101716] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.417 -0.054 -0.045) yaw=8.744
+[fastlio_mapping-5] [INFO] [1796104511.088541409] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.052 -0.045) yaw=8.745
+[fastlio_mapping-5] [INFO] [1796104511.191618627] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.419 -0.050 -0.045) yaw=8.743
+[fastlio_mapping-5] [INFO] [1796104511.291421615] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.419 -0.049 -0.045) yaw=8.740
+[a3d_e_node-7] [INFO] [1796104511.320260797] [a3d_e_node]: #420 h[min=0.79 max=0.97 mean=0.91] theta=+0.0deg vR=0.96 cells=111/144 proc=47.0ms dist=11.2 state=NAVIGATE best=0 map=18763 gnss=[3.9 0.9] off=[-0.5  0.6]
+[fastlio_mapping-5] [INFO] [1796104511.393332859] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.420 -0.048 -0.045) yaw=8.739
+[fastlio_mapping-5] [INFO] [1796104511.490218154] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.420 -0.048 -0.045) yaw=8.737
+[fastlio_mapping-5] [INFO] [1796104511.589708318] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.421 -0.047 -0.046) yaw=8.737
+[fastlio_mapping-5] [INFO] [1796104511.691809322] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.421 -0.046 -0.046) yaw=8.736
+[fastlio_mapping-5] [INFO] [1796104511.791212020] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.046 -0.046) yaw=8.737
+[fastlio_mapping-5] [INFO] [1796104511.891608831] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.045 -0.046) yaw=8.739
+[fastlio_mapping-5] [INFO] [1796104511.997895432] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.045 -0.046) yaw=8.743
+[fastlio_mapping-5] [INFO] [1796104512.096361107] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.043 -0.046) yaw=8.742
+[fastlio_mapping-5] [INFO] [1796104512.193623064] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.042 -0.046) yaw=8.743
+[fastlio_mapping-5] [INFO] [1796104512.294627788] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.040 -0.046) yaw=8.740
+[a3d_e_node-7] [INFO] [1796104512.321076892] [a3d_e_node]: #440 h[min=0.82 max=0.96 mean=0.90] theta=+0.0deg vR=0.93 cells=110/144 proc=45.4ms dist=11.0 state=NAVIGATE best=0 map=18750 gnss=[4.  0.3] off=[-0.6  0.5]
+[fastlio_mapping-5] [INFO] [1796104512.401878527] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.038 -0.046) yaw=8.736
+[fastlio_mapping-5] [INFO] [1796104512.502344841] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.036 -0.046) yaw=8.736
+[fastlio_mapping-5] [INFO] [1796104512.604191980] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.035 -0.046) yaw=8.733
+[fastlio_mapping-5] [INFO] [1796104512.701373366] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.422 -0.034 -0.045) yaw=8.734
+[fastlio_mapping-5] [INFO] [1796104512.806551992] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.421 -0.033 -0.045) yaw=8.732
+[fastlio_mapping-5] [INFO] [1796104512.908333013] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.421 -0.031 -0.045) yaw=8.730
+[fastlio_mapping-5] [INFO] [1796104513.010596272] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.421 -0.030 -0.045) yaw=8.731
+[fastlio_mapping-5] [INFO] [1796104513.106815749] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.420 -0.029 -0.045) yaw=8.732
+[fastlio_mapping-5] [INFO] [1796104513.214140040] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.420 -0.028 -0.045) yaw=8.730
+[fastlio_mapping-5] [INFO] [1796104513.309388087] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.419 -0.027 -0.045) yaw=8.726
+[a3d_e_node-7] [INFO] [1796104513.332109890] [a3d_e_node]: #460 h[min=0.78 max=0.97 mean=0.90] theta=+0.0deg vR=0.96 cells=110/144 proc=41.0ms dist=10.8 state=NAVIGATE best=0 map=16597 gnss=[4.4 0.2] off=[-0.6  0.4]
+[fastlio_mapping-5] [INFO] [1796104513.416154732] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.419 -0.026 -0.044) yaw=8.723
+[fastlio_mapping-5] [INFO] [1796104513.516549662] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.718
+[fastlio_mapping-5] [INFO] [1796104513.616733341] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.719
+[fastlio_mapping-5] [INFO] [1796104513.714979381] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.716
+[fastlio_mapping-5] [INFO] [1796104513.816649006] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.718
+[fastlio_mapping-5] [INFO] [1796104513.917074252] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.719
+[fastlio_mapping-5] [INFO] [1796104514.017236949] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.418 -0.025 -0.044) yaw=8.717
+[fastlio_mapping-5] [INFO] [1796104514.120111402] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.417 -0.024 -0.044) yaw=8.715
+[fastlio_mapping-5] [INFO] [1796104514.222730918] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.417 -0.025 -0.044) yaw=8.717
+[fastlio_mapping-5] [INFO] [1796104514.320548403] [fast_lio]: bg=(-0.0002 0.0001 -0.0004) ba=(-0.417 -0.025 -0.044) yaw=8.966
+[a3d_e_node-7] [INFO] [1796104514.344048948] [a3d_e_node]: #480 h[min=0.00 max=0.96 mean=0.84] theta=+15.0deg vR=0.91 cells=105/144 proc=41.2ms dist=10.5 state=NAVIGATE best=1 map=16587 gnss=[4.5 0.9] off=[-0.6  0.4]
+[a3d_e_node-7] [INFO] [1796104514.390552579] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_03.pkl: 3391 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104514.422876531] [fast_lio]: bg=(-0.0002 0.0001 -0.0003) ba=(-0.418 -0.027 -0.044) yaw=9.514
+[fastlio_mapping-5] [INFO] [1796104514.521728817] [fast_lio]: bg=(-0.0002 0.0001 -0.0003) ba=(-0.418 -0.028 -0.044) yaw=10.180
+[fastlio_mapping-5] [INFO] [1796104514.621050605] [fast_lio]: bg=(-0.0002 0.0001 -0.0003) ba=(-0.419 -0.030 -0.044) yaw=10.896
+[fastlio_mapping-5] [INFO] [1796104514.725012233] [fast_lio]: bg=(-0.0002 0.0001 -0.0003) ba=(-0.420 -0.031 -0.044) yaw=11.621
+[fastlio_mapping-5] [INFO] [1796104514.822460852] [fast_lio]: bg=(-0.0002 0.0001 -0.0003) ba=(-0.421 -0.032 -0.044) yaw=12.357
+[fastlio_mapping-5] [INFO] [1796104514.924826763] [fast_lio]: bg=(-0.0002 0.0001 -0.0002) ba=(-0.423 -0.033 -0.044) yaw=13.093
+[fastlio_mapping-5] [INFO] [1796104515.028684578] [fast_lio]: bg=(-0.0002 0.0001 -0.0002) ba=(-0.423 -0.034 -0.044) yaw=13.823
+[fastlio_mapping-5] [INFO] [1796104515.124128982] [fast_lio]: bg=(-0.0002 0.0001 -0.0002) ba=(-0.425 -0.035 -0.044) yaw=14.779
+[fastlio_mapping-5] [INFO] [1796104515.223792003] [fast_lio]: bg=(-0.0002 0.0001 -0.0002) ba=(-0.428 -0.040 -0.044) yaw=15.955
+[fastlio_mapping-5] [INFO] [1796104515.323816460] [fast_lio]: bg=(-0.0002 0.0001 -0.0002) ba=(-0.431 -0.044 -0.045) yaw=17.203
+[a3d_e_node-7] [INFO] [1796104515.347657109] [a3d_e_node]: #500 h[min=0.00 max=0.97 mean=0.76] theta=+15.0deg vR=0.94 cells=105/144 proc=42.6ms dist=10.3 state=NAVIGATE best=1 map=18650 gnss=[4.6 1. ] off=[-0.7  0.5]
+[fastlio_mapping-5] [INFO] [1796104515.421606783] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.433 -0.048 -0.045) yaw=18.314
+[fastlio_mapping-5] [INFO] [1796104515.521393984] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.435 -0.052 -0.045) yaw=19.413
+[fastlio_mapping-5] [INFO] [1796104515.624172299] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.438 -0.061 -0.045) yaw=20.658
+[fastlio_mapping-5] [INFO] [1796104515.723707530] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.442 -0.071 -0.045) yaw=21.925
+[fastlio_mapping-5] [INFO] [1796104515.827854068] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.447 -0.080 -0.045) yaw=23.235
+[fastlio_mapping-5] [INFO] [1796104515.932487656] [fast_lio]: bg=(-0.0002 0.0001 -0.0001) ba=(-0.454 -0.088 -0.045) yaw=24.563
+[fastlio_mapping-5] [INFO] [1796104516.031132918] [fast_lio]: bg=(-0.0002 0.0001 -0.0000) ba=(-0.457 -0.098 -0.046) yaw=25.882
+[fastlio_mapping-5] [INFO] [1796104516.130072766] [fast_lio]: bg=(-0.0002 0.0001 -0.0000) ba=(-0.461 -0.103 -0.046) yaw=27.202
+[fastlio_mapping-5] [INFO] [1796104516.231632743] [fast_lio]: bg=(-0.0002 0.0001 -0.0000) ba=(-0.461 -0.098 -0.046) yaw=28.331
+[fastlio_mapping-5] [INFO] [1796104516.329932907] [fast_lio]: bg=(-0.0002 0.0001 -0.0000) ba=(-0.459 -0.090 -0.046) yaw=29.229
+[a3d_e_node-7] [INFO] [1796104516.354908094] [a3d_e_node]: #520 h[min=0.00 max=0.98 mean=0.68] theta=+30.0deg vR=0.91 cells=105/144 proc=40.9ms dist=10.1 state=NAVIGATE best=2 map=10838 gnss=[5.4 0.9] off=[-0.7  0.5]
+[fastlio_mapping-5] [INFO] [1796104516.431026361] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.455 -0.080 -0.046) yaw=30.198
+[fastlio_mapping-5] [INFO] [1796104516.527302666] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.451 -0.073 -0.045) yaw=31.185
+[fastlio_mapping-5] [INFO] [1796104516.627319057] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.445 -0.061 -0.045) yaw=32.045
+[fastlio_mapping-5] [INFO] [1796104516.729128563] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.438 -0.052 -0.045) yaw=33.024
+[fastlio_mapping-5] [INFO] [1796104516.828482084] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.433 -0.043 -0.044) yaw=34.048
+[fastlio_mapping-5] [INFO] [1796104516.928216372] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.422 -0.033 -0.044) yaw=34.912
+[fastlio_mapping-5] [INFO] [1796104517.031747308] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.415 -0.023 -0.043) yaw=35.710
+[fastlio_mapping-5] [INFO] [1796104517.133093795] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.406 -0.014 -0.043) yaw=36.494
+[fastlio_mapping-5] [INFO] [1796104517.232251145] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.395 -0.005 -0.042) yaw=37.268
+[fastlio_mapping-5] [INFO] [1796104517.332072459] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.386 0.004 -0.042) yaw=38.042
+[a3d_e_node-7] [INFO] [1796104517.359932187] [a3d_e_node]: #540 h[min=0.00 max=0.97 mean=0.69] theta=+15.0deg vR=0.96 cells=100/144 proc=48.1ms dist=9.8 state=NAVIGATE best=1 map=19163 gnss=[5.4 0.8] off=[-0.6  0.3]
+[fastlio_mapping-5] [INFO] [1796104517.435829518] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.376 0.015 -0.041) yaw=38.802
+[fastlio_mapping-5] [INFO] [1796104517.531955061] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.370 0.025 -0.041) yaw=39.556
+[fastlio_mapping-5] [INFO] [1796104517.631413394] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.363 0.033 -0.040) yaw=40.287
+[fastlio_mapping-5] [INFO] [1796104517.729309917] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.354 0.038 -0.040) yaw=41.011
+[fastlio_mapping-5] [INFO] [1796104517.845176954] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.342 0.044 -0.039) yaw=41.736
+[fastlio_mapping-5] [INFO] [1796104517.935834696] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.326 0.046 -0.039) yaw=42.450
+[fastlio_mapping-5] [INFO] [1796104518.041132312] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.311 0.049 -0.038) yaw=43.150
+[fastlio_mapping-5] [INFO] [1796104518.133847308] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.297 0.051 -0.037) yaw=43.847
+[fastlio_mapping-5] [INFO] [1796104518.235479614] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.285 0.052 -0.036) yaw=44.558
+[fastlio_mapping-5] [INFO] [1796104518.335033627] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.274 0.054 -0.036) yaw=45.243
+[a3d_e_node-7] [INFO] [1796104518.362235030] [a3d_e_node]: #560 h[min=0.00 max=0.96 mean=0.65] theta=+15.0deg vR=0.88 cells=97/144 proc=45.1ms dist=9.6 state=NAVIGATE best=1 map=15131 gnss=[5.7 0.9] off=[-0.6  0.1]
+[fastlio_mapping-5] [INFO] [1796104518.434627082] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.264 0.056 -0.035) yaw=45.934
+[fastlio_mapping-5] [INFO] [1796104518.532392742] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.253 0.056 -0.035) yaw=46.635
+[fastlio_mapping-5] [INFO] [1796104518.634338041] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.243 0.056 -0.034) yaw=47.359
+[fastlio_mapping-5] [INFO] [1796104518.732901113] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.233 0.057 -0.034) yaw=48.053
+[fastlio_mapping-5] [INFO] [1796104518.834048916] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.222 0.056 -0.033) yaw=48.773
+[fastlio_mapping-5] [INFO] [1796104518.934546235] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.208 0.052 -0.032) yaw=49.503
+[fastlio_mapping-5] [INFO] [1796104519.033947190] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.194 0.047 -0.032) yaw=50.233
+[fastlio_mapping-5] [INFO] [1796104519.133310141] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.178 0.042 -0.031) yaw=50.979
+[fastlio_mapping-5] [INFO] [1796104519.234938303] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.160 0.034 -0.030) yaw=51.723
+[fastlio_mapping-5] [INFO] [1796104519.334442698] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.144 0.026 -0.029) yaw=52.474
+[a3d_e_node-7] [INFO] [1796104519.359823506] [a3d_e_node]: #580 h[min=0.00 max=0.96 mean=0.62] theta=+15.0deg vR=0.96 cells=91/144 proc=43.4ms dist=9.3 state=NAVIGATE best=1 map=19008 gnss=[5.9 1.2] off=[-0.5 -0. ]
+[fastlio_mapping-5] [INFO] [1796104519.435461228] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.132 0.018 -0.028) yaw=53.239
+[fastlio_mapping-5] [INFO] [1796104519.535491681] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.125 0.013 -0.028) yaw=53.993
+[fastlio_mapping-5] [INFO] [1796104519.636448664] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.118 0.011 -0.028) yaw=54.492
+[fastlio_mapping-5] [INFO] [1796104519.735035906] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.109 0.010 -0.027) yaw=54.693
+[fastlio_mapping-5] [INFO] [1796104519.837365764] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.099 0.009 -0.027) yaw=54.780
+[fastlio_mapping-5] [INFO] [1796104519.943969312] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.089 0.007 -0.026) yaw=54.822
+[fastlio_mapping-5] [INFO] [1796104520.039856804] [fast_lio]: bg=(-0.0002 0.0001 0.0001) ba=(-0.079 0.005 -0.026) yaw=54.848
+[fastlio_mapping-5] [INFO] [1796104520.138852684] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.069 0.003 -0.025) yaw=54.866
+[fastlio_mapping-5] [INFO] [1796104520.237698498] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.059 -0.001 -0.025) yaw=54.875
+[fastlio_mapping-5] [INFO] [1796104520.336836932] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.050 -0.004 -0.024) yaw=54.883
+[a3d_e_node-7] [INFO] [1796104520.374271887] [a3d_e_node]: #600 h[min=0.00 max=0.96 mean=0.64] theta=+0.0deg vR=0.96 cells=92/144 proc=50.0ms dist=9.0 state=NAVIGATE best=0 map=11376 gnss=[6.3 1.5] off=[-0.5 -0.2]
+[a3d_e_node-7] [INFO] [1796104520.427945671] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_04.pkl: 3423 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104520.436693287] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.042 -0.007 -0.024) yaw=54.891
+[fastlio_mapping-5] [INFO] [1796104520.537358722] [fast_lio]: bg=(-0.0001 0.0001 0.0000) ba=(-0.034 -0.010 -0.023) yaw=54.895
+[fastlio_mapping-5] [INFO] [1796104520.640337820] [fast_lio]: bg=(-0.0002 0.0001 0.0000) ba=(-0.026 -0.013 -0.023) yaw=54.906
+[fastlio_mapping-5] [INFO] [1796104520.738500450] [fast_lio]: bg=(-0.0001 0.0001 0.0000) ba=(-0.018 -0.017 -0.022) yaw=54.916
+[fastlio_mapping-5] [INFO] [1796104520.839491997] [fast_lio]: bg=(-0.0001 0.0001 0.0000) ba=(-0.011 -0.020 -0.022) yaw=54.924
+[fastlio_mapping-5] [INFO] [1796104520.937480379] [fast_lio]: bg=(-0.0001 0.0001 0.0000) ba=(-0.004 -0.024 -0.021) yaw=54.934
+[fastlio_mapping-5] [INFO] [1796104521.037052895] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.001 -0.026 -0.021) yaw=54.941
+[fastlio_mapping-5] [INFO] [1796104521.140252560] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.007 -0.029 -0.020) yaw=54.952
+[fastlio_mapping-5] [INFO] [1796104521.237892741] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.011 -0.030 -0.020) yaw=54.963
+[fastlio_mapping-5] [INFO] [1796104521.337921359] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.014 -0.031 -0.019) yaw=54.977
+[a3d_e_node-7] [INFO] [1796104521.366546120] [a3d_e_node]: #620 h[min=0.00 max=0.96 mean=0.60] theta=+0.0deg vR=0.96 cells=87/144 proc=45.5ms dist=8.9 state=NAVIGATE best=0 map=16869 gnss=[5.8 1.7] off=[-0.5 -0.3]
+[fastlio_mapping-5] [INFO] [1796104521.439558955] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.018 -0.032 -0.019) yaw=54.989
+[fastlio_mapping-5] [INFO] [1796104521.539792876] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.021 -0.033 -0.019) yaw=54.998
+[fastlio_mapping-5] [INFO] [1796104521.637984084] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.025 -0.033 -0.018) yaw=55.014
+[fastlio_mapping-5] [INFO] [1796104521.736138207] [fast_lio]: bg=(-0.0001 0.0001 -0.0000) ba=(0.028 -0.032 -0.018) yaw=55.024
+[fastlio_mapping-5] [INFO] [1796104521.836742449] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.031 -0.031 -0.018) yaw=55.032
+[fastlio_mapping-5] [INFO] [1796104521.940767025] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.033 -0.030 -0.017) yaw=55.043
+[fastlio_mapping-5] [INFO] [1796104522.028448068] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.036 -0.028 -0.017) yaw=55.052
+[fastlio_mapping-5] [INFO] [1796104522.139600420] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.039 -0.027 -0.017) yaw=55.063
+[fastlio_mapping-5] [INFO] [1796104522.239161223] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.041 -0.025 -0.016) yaw=55.072
+[fastlio_mapping-5] [INFO] [1796104522.339657177] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.024 -0.016) yaw=55.080
+[a3d_e_node-7] [INFO] [1796104522.365574967] [a3d_e_node]: #640 h[min=0.00 max=0.97 mean=0.60] theta=+0.0deg vR=0.95 cells=86/144 proc=44.4ms dist=8.8 state=NAVIGATE best=0 map=14932 gnss=[6.3 1.7] off=[-0.5 -0.4]
+[fastlio_mapping-5] [INFO] [1796104522.438350847] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.045 -0.023 -0.016) yaw=55.089
+[fastlio_mapping-5] [INFO] [1796104522.538654262] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.022 -0.016) yaw=55.100
+[fastlio_mapping-5] [INFO] [1796104522.639097724] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.048 -0.021 -0.016) yaw=55.106
+[fastlio_mapping-5] [INFO] [1796104522.738977780] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.049 -0.020 -0.016) yaw=55.116
+[fastlio_mapping-5] [INFO] [1796104522.841226481] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.050 -0.020 -0.016) yaw=55.122
+[fastlio_mapping-5] [INFO] [1796104522.942422692] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.049 -0.020 -0.016) yaw=55.463
+[fastlio_mapping-5] [INFO] [1796104523.042366122] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.048 -0.021 -0.016) yaw=56.040
+[fastlio_mapping-5] [INFO] [1796104523.141790288] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.022 -0.016) yaw=56.720
+[fastlio_mapping-5] [INFO] [1796104523.245905257] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.022 -0.016) yaw=57.434
+[fastlio_mapping-5] [INFO] [1796104523.346727437] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.046 -0.021 -0.016) yaw=57.921
+[a3d_e_node-7] [INFO] [1796104523.382439337] [a3d_e_node]: #660 h[min=0.00 max=0.95 mean=0.60] theta=+0.0deg vR=0.92 cells=84/144 proc=54.1ms dist=8.6 state=NAVIGATE best=0 map=18266 gnss=[6.4 2. ] off=[-0.5 -0.5]
+[fastlio_mapping-5] [INFO] [1796104523.447626794] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.046 -0.019 -0.016) yaw=58.103
+[fastlio_mapping-5] [INFO] [1796104523.549171522] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.046 -0.018 -0.016) yaw=58.177
+[fastlio_mapping-5] [INFO] [1796104523.647738417] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.018 -0.016) yaw=58.207
+[fastlio_mapping-5] [INFO] [1796104523.748529618] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.017 -0.016) yaw=58.224
+[fastlio_mapping-5] [INFO] [1796104523.847853881] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.047 -0.018 -0.016) yaw=58.507
+[fastlio_mapping-5] [INFO] [1796104523.949485474] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.046 -0.019 -0.016) yaw=59.107
+[fastlio_mapping-5] [INFO] [1796104524.053071438] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.045 -0.020 -0.016) yaw=59.806
+[fastlio_mapping-5] [INFO] [1796104524.154191264] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.044 -0.021 -0.016) yaw=60.543
+[fastlio_mapping-5] [INFO] [1796104524.254637561] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.022 -0.016) yaw=61.050
+[fastlio_mapping-5] [INFO] [1796104524.354216989] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.021 -0.016) yaw=61.241
+[a3d_e_node-7] [INFO] [1796104524.377612443] [a3d_e_node]: #680 h[min=0.00 max=0.96 mean=0.56] theta=+0.0deg vR=0.96 cells=81/144 proc=41.7ms dist=8.4 state=NAVIGATE best=0 map=18257 gnss=[6.6 2.6] off=[-0.4 -0.5]
+[fastlio_mapping-5] [INFO] [1796104524.452906869] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.020 -0.016) yaw=61.311
+[fastlio_mapping-5] [INFO] [1796104524.556492603] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.019 -0.016) yaw=61.334
+[fastlio_mapping-5] [INFO] [1796104524.655811294] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.044 -0.019 -0.016) yaw=61.347
+[fastlio_mapping-5] [INFO] [1796104524.757131937] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.044 -0.018 -0.016) yaw=61.359
+[fastlio_mapping-5] [INFO] [1796104524.856826908] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.044 -0.017 -0.016) yaw=61.366
+[fastlio_mapping-5] [INFO] [1796104524.961703462] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.044 -0.018 -0.016) yaw=61.633
+[fastlio_mapping-5] [INFO] [1796104525.059507093] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.043 -0.018 -0.016) yaw=62.204
+[fastlio_mapping-5] [INFO] [1796104525.168330350] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.042 -0.019 -0.017) yaw=62.886
+[fastlio_mapping-5] [INFO] [1796104525.264126146] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.041 -0.019 -0.017) yaw=63.594
+[fastlio_mapping-5] [INFO] [1796104525.367478985] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.041 -0.020 -0.017) yaw=64.310
+[a3d_e_node-7] [INFO] [1796104525.391270220] [a3d_e_node]: #700 h[min=0.00 max=0.95 mean=0.57] theta=+0.0deg vR=0.95 cells=79/144 proc=41.0ms dist=8.2 state=NAVIGATE best=0 map=16549 gnss=[7.  2.6] off=[-0.4 -0.4]
+[fastlio_mapping-5] [INFO] [1796104525.469738685] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.040 -0.019 -0.017) yaw=64.805
+[fastlio_mapping-5] [INFO] [1796104525.568698866] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.040 -0.017 -0.017) yaw=65.008
+[fastlio_mapping-5] [INFO] [1796104525.669815115] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.039 -0.015 -0.017) yaw=65.092
+[fastlio_mapping-5] [INFO] [1796104525.774178053] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.039 -0.013 -0.017) yaw=65.132
+[fastlio_mapping-5] [INFO] [1796104525.872712076] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.039 -0.011 -0.017) yaw=65.158
+[fastlio_mapping-5] [INFO] [1796104525.974841522] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.038 -0.009 -0.017) yaw=65.169
+[fastlio_mapping-5] [INFO] [1796104526.081802298] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.037 -0.008 -0.017) yaw=65.435
+[fastlio_mapping-5] [INFO] [1796104526.176416289] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.036 -0.009 -0.017) yaw=66.002
+[fastlio_mapping-5] [INFO] [1796104526.281503218] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.035 -0.009 -0.017) yaw=66.694
+[fastlio_mapping-5] [INFO] [1796104526.390072760] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.034 -0.008 -0.017) yaw=67.422
+[a3d_e_node-7] [INFO] [1796104526.411269725] [a3d_e_node]: #720 h[min=0.00 max=0.95 mean=0.45] theta=+30.0deg vR=0.86 cells=75/144 proc=41.4ms dist=8.0 state=NAVIGATE best=2 map=15109 gnss=[6.9 3. ] off=[-0.3 -0.3]
+[a3d_e_node-7] [INFO] [1796104526.455991332] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_05.pkl: 3466 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104526.486282023] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.033 -0.008 -0.017) yaw=68.310
+[fastlio_mapping-5] [INFO] [1796104526.589880369] [fast_lio]: bg=(-0.0001 0.0001 -0.0001) ba=(0.032 -0.007 -0.017) yaw=69.072
+[fastlio_mapping-5] [INFO] [1796104526.693771378] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.031 -0.005 -0.017) yaw=69.384
+[fastlio_mapping-5] [INFO] [1796104526.792929614] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.031 -0.002 -0.017) yaw=68.746
+[fastlio_mapping-5] [INFO] [1796104526.893415594] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.034 0.001 -0.017) yaw=67.303
+[fastlio_mapping-5] [INFO] [1796104526.997523530] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.035 0.003 -0.017) yaw=66.217
+[fastlio_mapping-5] [INFO] [1796104527.099026817] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.035 0.002 -0.017) yaw=66.411
+[fastlio_mapping-5] [INFO] [1796104527.194352886] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.035 0.002 -0.017) yaw=66.137
+[fastlio_mapping-5] [INFO] [1796104527.296755472] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.036 0.004 -0.016) yaw=64.858
+[fastlio_mapping-5] [INFO] [1796104527.400372845] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.037 0.007 -0.016) yaw=63.416
+[a3d_e_node-7] [INFO] [1796104527.428872923] [a3d_e_node]: #740 h[min=0.00 max=0.95 mean=0.45] theta=+30.0deg vR=0.90 cells=73/144 proc=51.5ms dist=7.9 state=NAVIGATE best=2 map=17306 gnss=[7.3 2.9] off=[-0.3 -0.2]
+[fastlio_mapping-5] [INFO] [1796104527.497890971] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.037 0.007 -0.016) yaw=62.692
+[fastlio_mapping-5] [INFO] [1796104527.596802651] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.037 0.007 -0.016) yaw=62.087
+[fastlio_mapping-5] [INFO] [1796104527.699482238] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.037 0.009 -0.016) yaw=60.779
+[fastlio_mapping-5] [INFO] [1796104527.804224113] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.036 0.011 -0.016) yaw=59.337
+[fastlio_mapping-5] [INFO] [1796104527.900776168] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.036 0.012 -0.016) yaw=57.875
+[fastlio_mapping-5] [INFO] [1796104528.002544724] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.036 0.012 -0.016) yaw=56.436
+[fastlio_mapping-5] [INFO] [1796104528.100791983] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.036 0.013 -0.016) yaw=54.907
+[fastlio_mapping-5] [INFO] [1796104528.204671502] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.035 0.013 -0.016) yaw=53.310
+[fastlio_mapping-5] [INFO] [1796104528.305304902] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.034 0.013 -0.016) yaw=51.714
+[fastlio_mapping-5] [INFO] [1796104528.404923793] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.033 0.013 -0.016) yaw=50.182
+[a3d_e_node-7] [INFO] [1796104528.429782275] [a3d_e_node]: #760 h[min=0.00 max=0.98 mean=0.64] theta=+300.0deg vR=0.91 cells=85/144 proc=45.9ms dist=7.8 state=NAVIGATE best=20 map=17915 gnss=[6.8 3.2] off=[-0.3 -0.1]
+[fastlio_mapping-5] [INFO] [1796104528.511895312] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.032 0.012 -0.016) yaw=48.539
+[fastlio_mapping-5] [INFO] [1796104528.614772085] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.031 0.012 -0.016) yaw=46.924
+[fastlio_mapping-5] [INFO] [1796104528.716375757] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.030 0.011 -0.016) yaw=45.425
+[fastlio_mapping-5] [INFO] [1796104528.815524541] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.029 0.011 -0.015) yaw=43.938
+[fastlio_mapping-5] [INFO] [1796104528.915067379] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.028 0.011 -0.015) yaw=42.455
+[fastlio_mapping-5] [INFO] [1796104529.023633316] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.027 0.010 -0.015) yaw=40.993
+[fastlio_mapping-5] [INFO] [1796104529.123330807] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.026 0.010 -0.015) yaw=39.529
+[fastlio_mapping-5] [INFO] [1796104529.221819892] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.026 0.009 -0.015) yaw=38.000
+[fastlio_mapping-5] [INFO] [1796104529.325783276] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.025 0.009 -0.015) yaw=36.522
+[fastlio_mapping-5] [INFO] [1796104529.424740738] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.024 0.009 -0.015) yaw=35.063
+[a3d_e_node-7] [INFO] [1796104529.455361000] [a3d_e_node]: #780 h[min=0.00 max=0.97 mean=0.65] theta=+315.0deg vR=0.93 cells=85/144 proc=48.2ms dist=7.8 state=NAVIGATE best=21 map=20571 gnss=[6.7 3.5] off=[-0.4  0.1]
+[fastlio_mapping-5] [INFO] [1796104529.524141999] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.024 0.009 -0.015) yaw=33.581
+[fastlio_mapping-5] [INFO] [1796104529.624998501] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.023 0.009 -0.015) yaw=32.150
+[fastlio_mapping-5] [INFO] [1796104529.723925453] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.023 0.009 -0.015) yaw=30.698
+[fastlio_mapping-5] [INFO] [1796104529.823956990] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.023 0.009 -0.015) yaw=29.257
+[fastlio_mapping-5] [INFO] [1796104529.924854640] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.009 -0.015) yaw=27.911
+[fastlio_mapping-5] [INFO] [1796104530.020508280] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.009 -0.015) yaw=26.595
+[fastlio_mapping-5] [INFO] [1796104530.128113157] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.009 -0.015) yaw=25.311
+[fastlio_mapping-5] [INFO] [1796104530.220240564] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.010 -0.015) yaw=24.032
+[fastlio_mapping-5] [INFO] [1796104530.331951587] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.010 -0.015) yaw=22.765
+[fastlio_mapping-5] [INFO] [1796104530.428555246] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.022 0.010 -0.015) yaw=21.498
+[a3d_e_node-7] [INFO] [1796104530.479813464] [a3d_e_node]: #800 h[min=0.00 max=0.96 mean=0.64] theta=+330.0deg vR=0.93 cells=92/144 proc=39.9ms dist=7.8 state=NAVIGATE best=22 map=13900 gnss=[7.2 3.4] off=[-0.5  0.2]
+[fastlio_mapping-5] [INFO] [1796104530.528684386] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=20.289
+[fastlio_mapping-5] [INFO] [1796104530.629234513] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=19.012
+[fastlio_mapping-5] [INFO] [1796104530.719300463] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=17.751
+[fastlio_mapping-5] [INFO] [1796104530.828260716] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=16.466
+[fastlio_mapping-5] [INFO] [1796104530.929212673] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=15.184
+[fastlio_mapping-5] [INFO] [1796104531.030300133] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=13.902
+[fastlio_mapping-5] [INFO] [1796104531.131421916] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=12.798
+[fastlio_mapping-5] [INFO] [1796104531.232525306] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=11.936
+[fastlio_mapping-5] [INFO] [1796104531.331628366] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=11.160
+[fastlio_mapping-5] [INFO] [1796104531.436977011] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=10.441
+[a3d_e_node-7] [INFO] [1796104531.465274751] [a3d_e_node]: #820 h[min=0.00 max=0.96 mean=0.63] theta=+345.0deg vR=0.91 cells=84/144 proc=47.4ms dist=7.6 state=NAVIGATE best=23 map=15653 gnss=[7.4 3.2] off=[-0.5  0.2]
+[fastlio_mapping-5] [INFO] [1796104531.535809891] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=9.716
+[fastlio_mapping-5] [INFO] [1796104531.635417451] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=8.994
+[fastlio_mapping-5] [INFO] [1796104531.736311024] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.016) yaw=8.283
+[fastlio_mapping-5] [INFO] [1796104531.835776990] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.017) yaw=7.580
+[fastlio_mapping-5] [INFO] [1796104531.941685243] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.009 -0.017) yaw=6.883
+[fastlio_mapping-5] [INFO] [1796104532.044288829] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.017) yaw=6.182
+[fastlio_mapping-5] [INFO] [1796104532.141447023] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.010 -0.017) yaw=5.473
+[fastlio_mapping-5] [INFO] [1796104532.239889730] [fast_lio]: bg=(-0.0001 0.0001 -0.0003) ba=(0.021 0.009 -0.017) yaw=4.769
+[fastlio_mapping-5] [INFO] [1796104532.343619141] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.021 0.009 -0.017) yaw=4.036
+[fastlio_mapping-5] [INFO] [1796104532.448747727] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.021 0.009 -0.017) yaw=3.331
+[a3d_e_node-7] [INFO] [1796104532.468585567] [a3d_e_node]: #840 h[min=0.00 max=0.97 mean=0.59] theta=+345.0deg vR=0.87 cells=83/144 proc=46.5ms dist=7.4 state=NAVIGATE best=23 map=16018 gnss=[7.5 3.5] off=[-0.6  0.2]
+[a3d_e_node-7] [INFO] [1796104532.520298781] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_06.pkl: 4441 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104532.541593458] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.021 0.009 -0.017) yaw=2.636
+[fastlio_mapping-5] [INFO] [1796104532.641659563] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=1.925
+[fastlio_mapping-5] [INFO] [1796104532.743333460] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=1.210
+[fastlio_mapping-5] [INFO] [1796104532.855609565] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=0.497
+[fastlio_mapping-5] [INFO] [1796104532.945475606] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=-0.220
+[fastlio_mapping-5] [INFO] [1796104533.044645730] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=-0.926
+[fastlio_mapping-5] [INFO] [1796104533.150122076] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.009 -0.017) yaw=-1.415
+[fastlio_mapping-5] [INFO] [1796104533.248964240] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.017) yaw=-1.628
+[fastlio_mapping-5] [INFO] [1796104533.351355632] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.711
+[fastlio_mapping-5] [INFO] [1796104533.449925378] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.745
+[a3d_e_node-7] [INFO] [1796104533.519624358] [a3d_e_node]: #860 h[min=0.00 max=0.96 mean=0.38] theta=+0.0deg vR=0.94 cells=47/144 proc=43.9ms dist=7.2 state=NAVIGATE best=0 map=15217 gnss=[8.  3.3] off=[-0.6  0.2]
+[fastlio_mapping-5] [INFO] [1796104533.554424084] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.762
+[fastlio_mapping-5] [INFO] [1796104533.656197120] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.767
+[fastlio_mapping-5] [INFO] [1796104533.757708002] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.778
+[fastlio_mapping-5] [INFO] [1796104533.861847645] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.783
+[fastlio_mapping-5] [INFO] [1796104533.957619728] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.787
+[fastlio_mapping-5] [INFO] [1796104534.056363784] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.792
+[fastlio_mapping-5] [INFO] [1796104534.155454674] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.009 -0.016) yaw=-1.794
+[fastlio_mapping-5] [INFO] [1796104534.255857856] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.008 -0.016) yaw=-1.798
+[fastlio_mapping-5] [INFO] [1796104534.356289728] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.008 -0.016) yaw=-1.796
+[fastlio_mapping-5] [INFO] [1796104534.455762487] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.800
+[a3d_e_node-7] [INFO] [1796104534.525092185] [a3d_e_node]: #880 h[min=0.00 max=0.97 mean=0.46] theta=+0.0deg vR=0.85 cells=56/144 proc=43.8ms dist=7.0 state=NAVIGATE best=0 map=15279 gnss=[7.8 3.7] off=[-0.6  0.2]
+[fastlio_mapping-5] [INFO] [1796104534.556930288] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.803
+[fastlio_mapping-5] [INFO] [1796104534.655004602] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.807
+[fastlio_mapping-5] [INFO] [1796104534.757389613] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.809
+[fastlio_mapping-5] [INFO] [1796104534.855011648] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.813
+[fastlio_mapping-5] [INFO] [1796104534.955243447] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.007 -0.016) yaw=-1.816
+[fastlio_mapping-5] [INFO] [1796104535.057982745] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.007 -0.016) yaw=-1.816
+[fastlio_mapping-5] [INFO] [1796104535.160017350] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.007 -0.016) yaw=-1.817
+[fastlio_mapping-5] [INFO] [1796104535.257677086] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.007 -0.016) yaw=-1.820
+[fastlio_mapping-5] [INFO] [1796104535.355850669] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.822
+[fastlio_mapping-5] [INFO] [1796104535.459498873] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.008 -0.016) yaw=-1.822
+[fastlio_mapping-5] [INFO] [1796104535.562326685] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.007 -0.015) yaw=-1.826
+[a3d_e_node-7] [INFO] [1796104535.597303012] [a3d_e_node]: #900 h[min=0.00 max=0.96 mean=0.46] theta=+0.0deg vR=0.92 cells=60/144 proc=58.9ms dist=6.7 state=NAVIGATE best=0 map=15295 gnss=[8.5 4. ] off=[-0.6  0.3]
+[fastlio_mapping-5] [INFO] [1796104535.656742753] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.007 -0.015) yaw=-1.829
+[fastlio_mapping-5] [INFO] [1796104535.765053258] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.007 -0.015) yaw=-1.832
+[fastlio_mapping-5] [INFO] [1796104535.867457366] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.023 0.007 -0.015) yaw=-1.829
+[fastlio_mapping-5] [INFO] [1796104535.965346789] [fast_lio]: bg=(-0.0000 0.0001 -0.0003) ba=(0.022 0.007 -0.015) yaw=-1.826
+[fastlio_mapping-5] [INFO] [1796104536.065913774] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.830
+[fastlio_mapping-5] [INFO] [1796104536.165659027] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.831
+[fastlio_mapping-5] [INFO] [1796104536.266388212] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.833
+[fastlio_mapping-5] [INFO] [1796104536.368078643] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.840
+[fastlio_mapping-5] [INFO] [1796104536.466422094] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.840
+[fastlio_mapping-5] [INFO] [1796104536.565436577] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-1.839
+[a3d_e_node-7] [INFO] [1796104536.593898261] [a3d_e_node]: #920 h[min=0.00 max=0.96 mean=0.50] theta=+0.0deg vR=0.92 cells=67/144 proc=45.9ms dist=6.4 state=NAVIGATE best=0 map=15227 gnss=[9.  3.4] off=[-0.5  0.4]
+[fastlio_mapping-5] [INFO] [1796104536.667001075] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-1.835
+[fastlio_mapping-5] [INFO] [1796104536.766755780] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-1.572
+[fastlio_mapping-5] [INFO] [1796104536.867049301] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.007 -0.015) yaw=-1.262
+[fastlio_mapping-5] [INFO] [1796104536.967630803] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-1.417
+[fastlio_mapping-5] [INFO] [1796104537.075983269] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-1.931
+[fastlio_mapping-5] [INFO] [1796104537.183401659] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.006 -0.015) yaw=-2.574
+[fastlio_mapping-5] [INFO] [1796104537.296100257] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.005 -0.015) yaw=-3.260
+[fastlio_mapping-5] [INFO] [1796104537.396312227] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.022 0.005 -0.015) yaw=-3.809
+[fastlio_mapping-5] [INFO] [1796104537.517949593] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.023 0.006 -0.015) yaw=-4.104
+[fastlio_mapping-5] [INFO] [1796104537.621376525] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.023 0.006 -0.015) yaw=-4.241
+[fastlio_mapping-5] [INFO] [1796104537.721564022] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.023 0.007 -0.015) yaw=-4.303
+[a3d_e_node-7] [INFO] [1796104537.780535996] [a3d_e_node]: #940 h[min=0.00 max=0.95 mean=0.53] theta=+0.0deg vR=0.93 cells=70/144 proc=51.0ms dist=6.0 state=NAVIGATE best=0 map=17025 gnss=[9.  3.5] off=[-0.4  0.4]
+[fastlio_mapping-5] [INFO] [1796104537.822141879] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.024 0.008 -0.015) yaw=-4.334
+[fastlio_mapping-5] [INFO] [1796104537.921560136] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.024 0.008 -0.015) yaw=-4.352
+[fastlio_mapping-5] [INFO] [1796104538.028749044] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.024 0.009 -0.015) yaw=-4.366
+[fastlio_mapping-5] [INFO] [1796104538.127451329] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.009 -0.015) yaw=-4.381
+[fastlio_mapping-5] [INFO] [1796104538.226674322] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.009 -0.015) yaw=-4.391
+[fastlio_mapping-5] [INFO] [1796104538.328908878] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.010 -0.015) yaw=-4.395
+[fastlio_mapping-5] [INFO] [1796104538.429976091] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.010 -0.015) yaw=-4.399
+[fastlio_mapping-5] [INFO] [1796104538.546135935] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.010 -0.015) yaw=-4.402
+[fastlio_mapping-5] [INFO] [1796104538.675066453] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.011 -0.015) yaw=-4.407
+[fastlio_mapping-5] [INFO] [1796104538.796713632] [fast_lio]: bg=(-0.0000 0.0001 -0.0002) ba=(0.025 0.011 -0.015) yaw=-4.413
+[fastlio_mapping-5] [INFO] [1796104538.904178032] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.011 -0.015) yaw=-4.418
+[a3d_e_node-7] [INFO] [1796104539.017528934] [a3d_e_node]: #960 h[min=0.00 max=0.97 mean=0.53] theta=+0.0deg vR=0.93 cells=74/144 proc=56.3ms dist=5.8 state=NAVIGATE best=0 map=17003 gnss=[9.2 3.4] off=[-0.5  0.4]
+[fastlio_mapping-5] [INFO] [1796104539.022668918] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.010 -0.015) yaw=-4.421
+[a3d_e_node-7] [INFO] [1796104539.078912183] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_07.pkl: 4690 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104539.134560299] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.010 -0.015) yaw=-4.427
+[fastlio_mapping-5] [INFO] [1796104539.232253174] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.009 -0.015) yaw=-4.435
+[fastlio_mapping-5] [INFO] [1796104539.332857393] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.009 -0.015) yaw=-4.442
+[fastlio_mapping-5] [INFO] [1796104539.429585895] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.009 -0.015) yaw=-4.445
+[fastlio_mapping-5] [INFO] [1796104539.530587357] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.026 0.008 -0.015) yaw=-4.448
+[fastlio_mapping-5] [INFO] [1796104539.637166317] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.008 -0.015) yaw=-4.446
+[fastlio_mapping-5] [INFO] [1796104539.740967189] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.007 -0.015) yaw=-4.444
+[fastlio_mapping-5] [INFO] [1796104539.832546376] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.007 -0.015) yaw=-4.442
+[fastlio_mapping-5] [INFO] [1796104539.934643084] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.007 -0.015) yaw=-4.444
+[fastlio_mapping-5] [INFO] [1796104540.049608356] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.006 -0.015) yaw=-4.441
+[a3d_e_node-7] [INFO] [1796104540.059726090] [a3d_e_node]: #980 h[min=0.00 max=0.97 mean=0.61] theta=+0.0deg vR=0.94 cells=76/144 proc=63.9ms dist=5.5 state=NAVIGATE best=0 map=16972 gnss=[9.6 3.2] off=[-0.4  0.4]
+[fastlio_mapping-5] [INFO] [1796104540.156193985] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.005 -0.014) yaw=-4.452
+[fastlio_mapping-5] [INFO] [1796104540.250712027] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.004 -0.014) yaw=-4.455
+[fastlio_mapping-5] [INFO] [1796104540.347989544] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.003 -0.014) yaw=-4.455
+[fastlio_mapping-5] [INFO] [1796104540.451351161] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.003 -0.014) yaw=-4.452
+[fastlio_mapping-5] [INFO] [1796104540.550928220] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.003 -0.014) yaw=-4.451
+[fastlio_mapping-5] [INFO] [1796104540.654263434] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.002 -0.014) yaw=-4.454
+[fastlio_mapping-5] [INFO] [1796104540.754481978] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.002 -0.014) yaw=-4.455
+[fastlio_mapping-5] [INFO] [1796104540.853413072] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 0.001 -0.014) yaw=-4.462
+[fastlio_mapping-5] [INFO] [1796104540.959650558] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.025 -0.000 -0.014) yaw=-4.812
+[fastlio_mapping-5] [INFO] [1796104541.055428721] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.001 -0.014) yaw=-5.097
+[a3d_e_node-7] [INFO] [1796104541.110405174] [a3d_e_node]: #1000 h[min=0.00 max=0.98 mean=0.65] theta=+0.0deg vR=0.93 cells=82/144 proc=46.3ms dist=5.3 state=NAVIGATE best=0 map=16874 gnss=[9.7 3.5] off=[-0.5  0.3]
+[fastlio_mapping-5] [INFO] [1796104541.161262913] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.001 -0.014) yaw=-5.190
+[fastlio_mapping-5] [INFO] [1796104541.257549068] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.001 -0.014) yaw=-5.218
+[fastlio_mapping-5] [INFO] [1796104541.358303339] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.002 -0.014) yaw=-5.230
+[fastlio_mapping-5] [INFO] [1796104541.457135597] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.002 -0.014) yaw=-5.234
+[fastlio_mapping-5] [INFO] [1796104541.556892262] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.003 -0.014) yaw=-5.238
+[fastlio_mapping-5] [INFO] [1796104541.657538572] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.004 -0.014) yaw=-5.242
+[fastlio_mapping-5] [INFO] [1796104541.756280104] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.004 -0.014) yaw=-5.251
+[fastlio_mapping-5] [INFO] [1796104541.857286376] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.004 -0.014) yaw=-5.251
+[fastlio_mapping-5] [INFO] [1796104541.959200819] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.024 -0.005 -0.014) yaw=-5.251
+[fastlio_mapping-5] [INFO] [1796104542.064289749] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.005 -0.014) yaw=-5.249
+[a3d_e_node-7] [INFO] [1796104542.103325738] [a3d_e_node]: #1020 h[min=0.00 max=0.98 mean=0.69] theta=+0.0deg vR=0.97 cells=87/144 proc=49.2ms dist=5.1 state=NAVIGATE best=0 map=18816 gnss=[9.8 3.8] off=[-0.5  0.4]
+[fastlio_mapping-5] [INFO] [1796104542.164780752] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.006 -0.014) yaw=-5.246
+[fastlio_mapping-5] [INFO] [1796104542.260375524] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.006 -0.014) yaw=-5.248
+[fastlio_mapping-5] [INFO] [1796104542.359801083] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.007 -0.014) yaw=-5.251
+[fastlio_mapping-5] [INFO] [1796104542.460284404] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.007 -0.014) yaw=-5.256
+[fastlio_mapping-5] [INFO] [1796104542.559614552] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.007 -0.014) yaw=-5.257
+[fastlio_mapping-5] [INFO] [1796104542.660072280] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.008 -0.014) yaw=-5.258
+[fastlio_mapping-5] [INFO] [1796104542.760818494] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.008 -0.014) yaw=-5.259
+[fastlio_mapping-5] [INFO] [1796104542.860258304] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.023 -0.008 -0.014) yaw=-5.267
+[fastlio_mapping-5] [INFO] [1796104542.969585160] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.022 -0.009 -0.014) yaw=-5.271
+[fastlio_mapping-5] [INFO] [1796104543.070448174] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.022 -0.009 -0.014) yaw=-5.274
+[a3d_e_node-7] [INFO] [1796104543.155897072] [a3d_e_node]: #1040 h[min=0.00 max=0.98 mean=0.73] theta=+345.0deg vR=0.91 cells=78/144 proc=57.0ms dist=4.9 state=NAVIGATE best=23 map=14706 gnss=[10.1  3.3] off=[-0.6  0.4]
+[fastlio_mapping-5] [INFO] [1796104543.170016175] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.022 -0.009 -0.014) yaw=-5.273
+[fastlio_mapping-5] [INFO] [1796104543.267959511] [fast_lio]: bg=(-0.0001 0.0001 -0.0002) ba=(0.022 -0.009 -0.014) yaw=-5.472
+[fastlio_mapping-5] [INFO] [1796104543.368012589] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.022 -0.010 -0.013) yaw=-5.828
+[fastlio_mapping-5] [INFO] [1796104543.466711731] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.022 -0.010 -0.013) yaw=-5.958
+[fastlio_mapping-5] [INFO] [1796104543.571948327] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.022 -0.010 -0.013) yaw=-6.004
+[fastlio_mapping-5] [INFO] [1796104543.664680266] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.022 -0.011 -0.013) yaw=-6.023
+[fastlio_mapping-5] [INFO] [1796104543.766569326] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.011 -0.013) yaw=-6.032
+[fastlio_mapping-5] [INFO] [1796104543.865816127] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.011 -0.013) yaw=-6.034
+[fastlio_mapping-5] [INFO] [1796104543.971470045] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.012 -0.013) yaw=-6.032
+[fastlio_mapping-5] [INFO] [1796104544.074682797] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.012 -0.013) yaw=-6.036
+[a3d_e_node-7] [INFO] [1796104544.154961426] [a3d_e_node]: #1060 h[min=0.00 max=0.97 mean=0.76] theta=+0.0deg vR=0.90 cells=85/144 proc=45.0ms dist=4.6 state=NAVIGATE best=0 map=16633 gnss=[10.8  3.3] off=[-0.6  0.4]
+[fastlio_mapping-5] [INFO] [1796104544.173450115] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.012 -0.013) yaw=-6.040
+[fastlio_mapping-5] [INFO] [1796104544.270840444] [fast_lio]: bg=(-0.0001 0.0000 -0.0002) ba=(0.021 -0.012 -0.013) yaw=-6.041
+[fastlio_mapping-5] [INFO] [1796104544.376070833] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.012 -0.013) yaw=-6.045
+[fastlio_mapping-5] [INFO] [1796104544.474275329] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.013 -0.013) yaw=-6.051
+[fastlio_mapping-5] [INFO] [1796104544.573046188] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.013 -0.013) yaw=-6.051
+[fastlio_mapping-5] [INFO] [1796104544.672918724] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.013 -0.013) yaw=-6.051
+[fastlio_mapping-5] [INFO] [1796104544.773574773] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.013 -0.013) yaw=-6.055
+[fastlio_mapping-5] [INFO] [1796104544.876130281] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.013 -0.013) yaw=-6.058
+[fastlio_mapping-5] [INFO] [1796104544.976744027] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.062
+[fastlio_mapping-5] [INFO] [1796104545.079927602] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.067
+[a3d_e_node-7] [INFO] [1796104545.170243540] [a3d_e_node]: #1080 h[min=0.00 max=0.97 mean=0.76] theta=+0.0deg vR=0.93 cells=85/144 proc=52.3ms dist=4.3 state=NAVIGATE best=0 map=14537 gnss=[10.9  3.4] off=[-0.6  0.4]
+[fastlio_mapping-5] [INFO] [1796104545.176295031] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.072
+[a3d_e_node-7] [INFO] [1796104545.224306823] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_08.pkl: 4387 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104545.275573408] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.073
+[fastlio_mapping-5] [INFO] [1796104545.375238056] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.072
+[fastlio_mapping-5] [INFO] [1796104545.479194121] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.074
+[fastlio_mapping-5] [INFO] [1796104545.577655446] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.014 -0.013) yaw=-6.080
+[fastlio_mapping-5] [INFO] [1796104545.681380900] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.015 -0.013) yaw=-6.084
+[fastlio_mapping-5] [INFO] [1796104545.780529778] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.015 -0.013) yaw=-6.089
+[fastlio_mapping-5] [INFO] [1796104545.883200646] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.015 -0.013) yaw=-6.095
+[fastlio_mapping-5] [INFO] [1796104545.986644562] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.015 -0.013) yaw=-6.099
+[fastlio_mapping-5] [INFO] [1796104546.084705868] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.016 -0.013) yaw=-6.102
+[fastlio_mapping-5] [INFO] [1796104546.182964859] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.016 -0.013) yaw=-6.106
+[a3d_e_node-7] [INFO] [1796104546.208171389] [a3d_e_node]: #1100 h[min=0.00 max=0.97 mean=0.76] theta=+0.0deg vR=0.87 cells=90/144 proc=50.9ms dist=4.0 state=NAVIGATE best=0 map=18678 gnss=[11.1  3.4] off=[-0.6  0.4]
+[fastlio_mapping-5] [INFO] [1796104546.284691869] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.016 -0.013) yaw=-6.106
+[fastlio_mapping-5] [INFO] [1796104546.384768330] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.016 -0.013) yaw=-6.103
+[fastlio_mapping-5] [INFO] [1796104546.487644014] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.016 -0.013) yaw=-6.103
+[fastlio_mapping-5] [INFO] [1796104546.583821772] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.017 -0.013) yaw=-6.105
+[fastlio_mapping-5] [INFO] [1796104546.685843026] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.017 -0.013) yaw=-6.110
+[fastlio_mapping-5] [INFO] [1796104546.786708577] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.018 -0.013) yaw=-6.114
+[fastlio_mapping-5] [INFO] [1796104546.887618565] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.018 -0.013) yaw=-6.119
+[fastlio_mapping-5] [INFO] [1796104546.986888376] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.019 -0.013) yaw=-6.118
+[fastlio_mapping-5] [INFO] [1796104547.089209202] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.019 -0.013) yaw=-6.120
+[fastlio_mapping-5] [INFO] [1796104547.190661526] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.020 -0.013) yaw=-6.119
+[a3d_e_node-7] [INFO] [1796104547.217363513] [a3d_e_node]: #1120 h[min=0.00 max=0.97 mean=0.76] theta=+0.0deg vR=0.84 cells=93/144 proc=47.6ms dist=3.7 state=NAVIGATE best=0 map=14443 gnss=[11.7  3.2] off=[-0.4  0.5]
+[fastlio_mapping-5] [INFO] [1796104547.290232926] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.020 -0.013) yaw=-6.120
+[fastlio_mapping-5] [INFO] [1796104547.390674821] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.020 -0.013) yaw=-6.121
+[fastlio_mapping-5] [INFO] [1796104547.489821140] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.021 -0.013) yaw=-6.323
+[fastlio_mapping-5] [INFO] [1796104547.589323276] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.022 -0.013) yaw=-6.674
+[fastlio_mapping-5] [INFO] [1796104547.689388057] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.022 -0.013) yaw=-6.841
+[fastlio_mapping-5] [INFO] [1796104547.788527380] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.022 -0.013) yaw=-6.913
+[fastlio_mapping-5] [INFO] [1796104547.890467914] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.023 -0.013) yaw=-6.940
+[fastlio_mapping-5] [INFO] [1796104547.992004785] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.023 -0.013) yaw=-6.955
+[fastlio_mapping-5] [INFO] [1796104548.092063030] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.023 -0.013) yaw=-6.959
+[fastlio_mapping-5] [INFO] [1796104548.195407435] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-6.971
+[a3d_e_node-7] [INFO] [1796104548.257595664] [a3d_e_node]: #1140 h[min=0.00 max=0.96 mean=0.79] theta=+345.0deg vR=0.84 cells=97/144 proc=50.5ms dist=3.4 state=NAVIGATE best=23 map=14400 gnss=[11.7  3.8] off=[-0.4  0.5]
+[fastlio_mapping-5] [INFO] [1796104548.296538376] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-7.289
+[fastlio_mapping-5] [INFO] [1796104548.397599097] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-7.833
+[fastlio_mapping-5] [INFO] [1796104548.499846101] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.025 -0.013) yaw=-8.490
+[fastlio_mapping-5] [INFO] [1796104548.614049963] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.025 -0.013) yaw=-9.194
+[fastlio_mapping-5] [INFO] [1796104548.697681437] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.025 -0.013) yaw=-9.864
+[fastlio_mapping-5] [INFO] [1796104548.799653432] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.026 -0.013) yaw=-10.474
+[fastlio_mapping-5] [INFO] [1796104548.903647413] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.026 -0.013) yaw=-10.772
+[fastlio_mapping-5] [INFO] [1796104549.004281040] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.025 -0.013) yaw=-10.892
+[fastlio_mapping-5] [INFO] [1796104549.110327988] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.025 -0.013) yaw=-10.948
+[fastlio_mapping-5] [INFO] [1796104549.207592203] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.025 -0.013) yaw=-10.975
+[a3d_e_node-7] [INFO] [1796104549.262046190] [a3d_e_node]: #1160 h[min=0.00 max=0.97 mean=0.80] theta=+0.0deg vR=0.87 cells=97/144 proc=48.5ms dist=3.1 state=NAVIGATE best=0 map=18597 gnss=[11.9  3.8] off=[-0.4  0.6]
+[fastlio_mapping-5] [INFO] [1796104549.307705661] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.024 -0.013) yaw=-10.990
+[fastlio_mapping-5] [INFO] [1796104549.409270069] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.024 -0.013) yaw=-10.998
+[fastlio_mapping-5] [INFO] [1796104549.512107175] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.024 -0.013) yaw=-11.177
+[fastlio_mapping-5] [INFO] [1796104549.612260414] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.023 -0.013) yaw=-11.686
+[fastlio_mapping-5] [INFO] [1796104549.713853748] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.023 -0.013) yaw=-12.334
+[fastlio_mapping-5] [INFO] [1796104549.815353581] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.023 -0.013) yaw=-12.747
+[fastlio_mapping-5] [INFO] [1796104549.918163977] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.022 -0.013) yaw=-12.879
+[fastlio_mapping-5] [INFO] [1796104550.019752847] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.022 -0.013) yaw=-12.935
+[fastlio_mapping-5] [INFO] [1796104550.124614216] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.021 -0.013) yaw=-12.962
+[fastlio_mapping-5] [INFO] [1796104550.228309439] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.021 -0.013) yaw=-12.981
+[a3d_e_node-7] [INFO] [1796104550.291430868] [a3d_e_node]: #1180 h[min=0.00 max=0.97 mean=0.82] theta=+0.0deg vR=0.87 cells=101/144 proc=49.1ms dist=2.9 state=NAVIGATE best=0 map=18671 gnss=[11.8  3.2] off=[-0.4  0.6]
+[fastlio_mapping-5] [INFO] [1796104550.324745110] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.020 -0.013) yaw=-12.992
+[fastlio_mapping-5] [INFO] [1796104550.425168141] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.021 -0.020 -0.013) yaw=-12.995
+[fastlio_mapping-5] [INFO] [1796104550.524674418] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.020 -0.013) yaw=-13.008
+[fastlio_mapping-5] [INFO] [1796104550.625671233] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.019 -0.013) yaw=-13.012
+[fastlio_mapping-5] [INFO] [1796104550.729682392] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.020 -0.013) yaw=-13.011
+[fastlio_mapping-5] [INFO] [1796104550.827858062] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.020 -0.013) yaw=-13.011
+[fastlio_mapping-5] [INFO] [1796104550.927390991] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.020 -0.013) yaw=-13.010
+[fastlio_mapping-5] [INFO] [1796104551.038338461] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.020 -0.013) yaw=-13.007
+[fastlio_mapping-5] [INFO] [1796104551.146985249] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.020 -0.013) yaw=-13.004
+[fastlio_mapping-5] [INFO] [1796104551.235789237] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.021 -0.013) yaw=-13.006
+[a3d_e_node-7] [INFO] [1796104551.290322731] [a3d_e_node]: #1200 h[min=0.76 max=0.96 mean=0.91] theta=+0.0deg vR=0.84 cells=104/144 proc=44.7ms dist=2.8 state=NAVIGATE best=0 map=14184 gnss=[12.7  3.5] off=[-0.4  0.6]
+[fastlio_mapping-5] [INFO] [1796104551.327832341] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.021 -0.013) yaw=-13.008
+[a3d_e_node-7] [INFO] [1796104551.342244519] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_09.pkl: 4172 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104551.435509795] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.022 -0.013) yaw=-13.007
+[fastlio_mapping-5] [INFO] [1796104551.527791363] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.022 -0.013) yaw=-13.006
+[fastlio_mapping-5] [INFO] [1796104551.637630098] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.022 -0.013) yaw=-13.005
+[fastlio_mapping-5] [INFO] [1796104551.734663039] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.022 -0.013) yaw=-13.006
+[fastlio_mapping-5] [INFO] [1796104551.834300105] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.023 -0.013) yaw=-13.007
+[fastlio_mapping-5] [INFO] [1796104551.949497535] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.023 -0.013) yaw=-13.351
+[fastlio_mapping-5] [INFO] [1796104552.051126214] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-13.956
+[fastlio_mapping-5] [INFO] [1796104552.157182216] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-14.366
+[fastlio_mapping-5] [INFO] [1796104552.254158524] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-14.518
+[a3d_e_node-7] [INFO] [1796104552.279277175] [a3d_e_node]: #1220 h[min=0.78 max=0.95 mean=0.90] theta=+0.0deg vR=0.82 cells=107/144 proc=45.7ms dist=2.5 state=NAVIGATE best=0 map=18579 gnss=[12.6  3.6] off=[-0.4  0.5]
+[fastlio_mapping-5] [INFO] [1796104552.354351251] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-14.572
+[fastlio_mapping-5] [INFO] [1796104552.457372530] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-14.599
+[fastlio_mapping-5] [INFO] [1796104552.558543406] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.024 -0.013) yaw=-14.617
+[fastlio_mapping-5] [INFO] [1796104552.657112278] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.024 -0.013) yaw=-14.628
+[fastlio_mapping-5] [INFO] [1796104552.762745597] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.023 -0.013) yaw=-14.640
+[fastlio_mapping-5] [INFO] [1796104552.860702836] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.023 -0.012) yaw=-14.650
+[fastlio_mapping-5] [INFO] [1796104552.967280520] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.023 -0.012) yaw=-14.657
+[fastlio_mapping-5] [INFO] [1796104553.070375191] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.022 -0.012) yaw=-14.662
+[fastlio_mapping-5] [INFO] [1796104553.177513946] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.022 -0.012) yaw=-14.668
+[fastlio_mapping-5] [INFO] [1796104553.274067914] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.022 -0.012) yaw=-14.675
+[fastlio_mapping-5] [INFO] [1796104553.375513067] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.021 -0.013) yaw=-14.682
+[a3d_e_node-7] [INFO] [1796104553.387393343] [a3d_e_node]: #1240 h[min=0.86 max=0.97 mean=0.91] theta=+0.0deg vR=0.86 cells=108/144 proc=54.6ms dist=2.2 state=NAVIGATE best=0 map=18629 gnss=[12.9  3.2] off=[-0.4  0.6]
+[fastlio_mapping-5] [INFO] [1796104553.475207891] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.021 -0.013) yaw=-14.692
+[fastlio_mapping-5] [INFO] [1796104553.576968103] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.020 -0.021 -0.013) yaw=-14.699
+[fastlio_mapping-5] [INFO] [1796104553.686334290] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.021 -0.013) yaw=-14.704
+[fastlio_mapping-5] [INFO] [1796104553.788074505] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.021 -0.013) yaw=-14.714
+[fastlio_mapping-5] [INFO] [1796104553.887945327] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.013) yaw=-14.717
+[fastlio_mapping-5] [INFO] [1796104553.989527803] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.013) yaw=-14.722
+[fastlio_mapping-5] [INFO] [1796104554.089929824] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.013) yaw=-14.724
+[fastlio_mapping-5] [INFO] [1796104554.192403947] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.012) yaw=-14.729
+[fastlio_mapping-5] [INFO] [1796104554.294049808] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.012) yaw=-14.732
+[fastlio_mapping-5] [INFO] [1796104554.385033934] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.012) yaw=-14.737
+[a3d_e_node-7] [INFO] [1796104554.451308756] [a3d_e_node]: #1260 h[min=0.87 max=0.97 mean=0.92] theta=+0.0deg vR=0.92 cells=109/144 proc=48.4ms dist=2.0 state=NAVIGATE best=0 map=18587 gnss=[13.2  3.3] off=[-0.5  0.5]
+[fastlio_mapping-5] [INFO] [1796104554.494113099] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.020 -0.012) yaw=-14.742
+[fastlio_mapping-5] [INFO] [1796104554.594443500] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.021 -0.012) yaw=-14.744
+[fastlio_mapping-5] [INFO] [1796104554.694189351] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.021 -0.012) yaw=-14.744
+[fastlio_mapping-5] [INFO] [1796104554.793059642] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.021 -0.012) yaw=-14.742
+[fastlio_mapping-5] [INFO] [1796104554.893680322] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.021 -0.012) yaw=-14.742
+[fastlio_mapping-5] [INFO] [1796104554.995496773] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.021 -0.012) yaw=-14.742
+[fastlio_mapping-5] [INFO] [1796104555.096410755] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.021 -0.012) yaw=-14.740
+[fastlio_mapping-5] [INFO] [1796104555.196458028] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.022 -0.012) yaw=-14.738
+[fastlio_mapping-5] [INFO] [1796104555.296244873] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.022 -0.012) yaw=-14.736
+[fastlio_mapping-5] [INFO] [1796104555.398750964] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.022 -0.012) yaw=-14.737
+[a3d_e_node-7] [INFO] [1796104555.437469871] [a3d_e_node]: #1280 h[min=0.84 max=0.95 mean=0.91] theta=+0.0deg vR=0.94 cells=108/144 proc=45.2ms dist=1.7 state=NAVIGATE best=0 map=18589 gnss=[13.1  3.3] off=[-0.5  0.6]
+[fastlio_mapping-5] [INFO] [1796104555.497338759] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.023 -0.012) yaw=-14.736
+[fastlio_mapping-5] [INFO] [1796104555.597081106] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.023 -0.012) yaw=-14.737
+[fastlio_mapping-5] [INFO] [1796104555.695045232] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.024 -0.012) yaw=-14.733
+[fastlio_mapping-5] [INFO] [1796104555.796759423] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.024 -0.012) yaw=-14.727
+[fastlio_mapping-5] [INFO] [1796104555.897381532] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.024 -0.012) yaw=-14.722
+[fastlio_mapping-5] [INFO] [1796104556.000011960] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.025 -0.012) yaw=-14.722
+[fastlio_mapping-5] [INFO] [1796104556.091023181] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.025 -0.012) yaw=-14.721
+[fastlio_mapping-5] [INFO] [1796104556.197969628] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.026 -0.012) yaw=-14.720
+[fastlio_mapping-5] [INFO] [1796104556.297640377] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.027 -0.012) yaw=-14.719
+[fastlio_mapping-5] [INFO] [1796104556.410782621] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.027 -0.012) yaw=-14.716
+[a3d_e_node-7] [INFO] [1796104556.459678965] [a3d_e_node]: #1300 h[min=0.83 max=0.96 mean=0.90] theta=+0.0deg vR=0.91 cells=110/144 proc=47.4ms dist=1.6 state=NAVIGATE best=0 map=20890 gnss=[13.4  3.3] off=[-0.5  0.6]
+[fastlio_mapping-5] [INFO] [1796104556.511554776] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.027 -0.012) yaw=-14.715
+[fastlio_mapping-5] [INFO] [1796104556.612343930] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.017 -0.028 -0.012) yaw=-14.717
+[fastlio_mapping-5] [INFO] [1796104556.712750515] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.028 -0.012) yaw=-14.719
+[fastlio_mapping-5] [INFO] [1796104556.811573083] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.029 -0.012) yaw=-14.722
+[fastlio_mapping-5] [INFO] [1796104556.914091551] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.029 -0.012) yaw=-14.723
+[fastlio_mapping-5] [INFO] [1796104557.015339029] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.030 -0.011) yaw=-14.725
+[fastlio_mapping-5] [INFO] [1796104557.117044032] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.030 -0.011) yaw=-14.726
+[fastlio_mapping-5] [INFO] [1796104557.214649340] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.030 -0.011) yaw=-14.726
+[fastlio_mapping-5] [INFO] [1796104557.315207826] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.030 -0.011) yaw=-14.730
+[fastlio_mapping-5] [INFO] [1796104557.414656206] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.031 -0.011) yaw=-14.735
+[a3d_e_node-7] [INFO] [1796104557.448013650] [a3d_e_node]: #1320 h[min=0.81 max=0.97 mean=0.91] theta=+0.0deg vR=0.91 cells=112/144 proc=50.3ms dist=1.3 state=NAVIGATE best=0 map=20880 gnss=[13.6  3.1] off=[-0.5  0.6]
+[a3d_e_node-7] [INFO] [1796104557.497472331] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/fastlio_eval/obst_corridor/a3de_corridor2/debug/snapshot_10.pkl: 4335 points, 24 sectors
+[fastlio_mapping-5] [INFO] [1796104557.515715319] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.031 -0.011) yaw=-14.738
+[fastlio_mapping-5] [INFO] [1796104557.617599359] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.031 -0.011) yaw=-14.739
+[fastlio_mapping-5] [INFO] [1796104557.718292829] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.031 -0.011) yaw=-14.746
+[fastlio_mapping-5] [INFO] [1796104557.816269138] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.032 -0.011) yaw=-14.752
+[fastlio_mapping-5] [INFO] [1796104557.920202001] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.032 -0.011) yaw=-15.007
+[fastlio_mapping-5] [INFO] [1796104558.022857826] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.032 -0.011) yaw=-15.565
+[fastlio_mapping-5] [INFO] [1796104558.120085161] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.032 -0.011) yaw=-16.205
+[fastlio_mapping-5] [INFO] [1796104558.222552019] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.032 -0.011) yaw=-16.894
+[fastlio_mapping-5] [INFO] [1796104558.322216954] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.033 -0.011) yaw=-17.593
+[a3d_e_node-7] [WARN] [1796104558.377976302] [a3d_e_node]: A3D-E state -> ARRIVED: 
+[fastlio_mapping-5] [INFO] [1796104558.426068443] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.033 -0.011) yaw=-18.304
+[a3d_e_node-7] [INFO] [1796104558.489535108] [a3d_e_node]: #1340 h[min=0.78 max=0.97 mean=0.90] theta=+345.0deg vR=0.94 cells=116/144 proc=48.1ms dist=1.1 state=NAVIGATE best=23 map=20874 gnss=[14.   3.2] off=[-0.6  0.8]
+[fastlio_mapping-5] [INFO] [1796104558.519709093] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.018 -0.033 -0.011) yaw=-19.042
+[fastlio_mapping-5] [INFO] [1796104558.620506307] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-19.792
+[fastlio_mapping-5] [INFO] [1796104558.724135596] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-20.526
+[fastlio_mapping-5] [INFO] [1796104558.823805197] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-21.254
+[fastlio_mapping-5] [INFO] [1796104558.920344857] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-21.906
+[fastlio_mapping-5] [INFO] [1796104559.024838225] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-22.223
+[fastlio_mapping-5] [INFO] [1796104559.132199839] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.033 -0.011) yaw=-22.334
+[fastlio_mapping-5] [INFO] [1796104559.222494565] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.018 -0.032 -0.011) yaw=-22.380
+[fastlio_mapping-5] [INFO] [1796104559.324135756] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.032 -0.011) yaw=-22.398
+[fastlio_mapping-5] [INFO] [1796104559.421395654] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.032 -0.011) yaw=-22.403
+[a3d_e_node-7] [INFO] [1796104559.495885322] [a3d_e_node]: #1360 h[min=0.84 max=0.96 mean=0.89] theta=+0.0deg vR=0.94 cells=114/144 proc=43.1ms dist=0.9 state=NAVIGATE best=0 map=14276 gnss=[14.2  2.8] off=[-0.6  0.8]
+[fastlio_mapping-5] [INFO] [1796104559.521822209] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.032 -0.011) yaw=-22.410
+[fastlio_mapping-5] [INFO] [1796104559.623433802] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.031 -0.011) yaw=-22.417
+[fastlio_mapping-5] [INFO] [1796104559.725076277] [fast_lio]: bg=(-0.0001 0.0000 -0.0001) ba=(0.019 -0.031 -0.011) yaw=-22.419
+[fastlio_mapping-5] [INFO] [1796104559.822778959] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.031 -0.011) yaw=-22.421
+[fastlio_mapping-5] [INFO] [1796104559.923770436] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.019 -0.030 -0.011) yaw=-22.427
+[fastlio_mapping-5] [INFO] [1796104560.022977453] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.030 -0.011) yaw=-22.429
+[fastlio_mapping-5] [INFO] [1796104560.122912986] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.030 -0.011) yaw=-22.430
+[fastlio_mapping-5] [INFO] [1796104560.223565516] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.029 -0.011) yaw=-22.438
+[fastlio_mapping-5] [INFO] [1796104560.327016217] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.029 -0.011) yaw=-22.678
+[fastlio_mapping-5] [INFO] [1796104560.423648537] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.028 -0.011) yaw=-23.208
+[a3d_e_node-7] [INFO] [1796104560.495276788] [a3d_e_node]: #1380 h[min=0.83 max=0.95 mean=0.91] theta=+345.0deg vR=0.88 cells=118/144 proc=42.7ms dist=0.6 state=NAVIGATE best=23 map=21379 gnss=[14.3  2.7] off=[-0.7  0.8]
+[fastlio_mapping-5] [INFO] [1796104560.522857896] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.028 -0.011) yaw=-23.823
+[fastlio_mapping-5] [INFO] [1796104560.629339860] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.028 -0.011) yaw=-24.490
+[fastlio_mapping-5] [INFO] [1796104560.727630436] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.027 -0.011) yaw=-24.964
+[fastlio_mapping-5] [INFO] [1796104560.831556401] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.020 -0.026 -0.011) yaw=-25.125
+[fastlio_mapping-5] [INFO] [1796104560.931743425] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.026 -0.011) yaw=-25.198
+[fastlio_mapping-5] [INFO] [1796104561.033014294] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.025 -0.011) yaw=-25.232
+[fastlio_mapping-5] [INFO] [1796104561.135069151] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.024 -0.011) yaw=-25.246
+[fastlio_mapping-5] [INFO] [1796104561.233275405] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.024 -0.011) yaw=-25.258
+[fastlio_mapping-5] [INFO] [1796104561.333822672] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.266
+[fastlio_mapping-5] [INFO] [1796104561.436186700] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.272
+[a3d_e_node-7] [INFO] [1796104561.520657100] [a3d_e_node]: #1400 h[min=0.84 max=0.97 mean=0.91] theta=+0.0deg vR=0.94 cells=119/144 proc=51.6ms dist=0.5 state=ARRIVED best=0 map=21584 gnss=[14.2  2.9] off=[-0.8  0.7]
+[fastlio_mapping-5] [INFO] [1796104561.531748320] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.277
+[fastlio_mapping-5] [INFO] [1796104561.630957071] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.285
+[fastlio_mapping-5] [INFO] [1796104561.731077627] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.289
+[fastlio_mapping-5] [INFO] [1796104561.830330849] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.294
+[fastlio_mapping-5] [INFO] [1796104561.935400116] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.301
+[fastlio_mapping-5] [INFO] [1796104562.038177942] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.306
+[fastlio_mapping-5] [INFO] [1796104562.138609783] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.314
+[fastlio_mapping-5] [INFO] [1796104562.243767458] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.316
+[fastlio_mapping-5] [INFO] [1796104562.343723626] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.023 -0.011) yaw=-25.318
+[fastlio_mapping-5] [INFO] [1796104562.445198571] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.024 -0.011) yaw=-25.319
+[a3d_e_node-7] [INFO] [1796104562.512236292] [a3d_e_node]: #1420 h[min=0.82 max=0.96 mean=0.91] theta=+0.0deg vR=0.94 cells=117/144 proc=37.7ms dist=0.4 state=ARRIVED best=0 map=16828 gnss=[14.7  2.4] off=[-0.8  0.7]
+[fastlio_mapping-5] [INFO] [1796104562.543103730] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.024 -0.011) yaw=-25.319
+[fastlio_mapping-5] [INFO] [1796104562.653660508] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.024 -0.011) yaw=-25.319
+[fastlio_mapping-5] [INFO] [1796104562.749885354] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.024 -0.011) yaw=-25.316
+[fastlio_mapping-5] [INFO] [1796104562.854246252] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.025 -0.011) yaw=-25.316
+[fastlio_mapping-5] [INFO] [1796104562.954734505] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.022 -0.025 -0.011) yaw=-25.315
+[fastlio_mapping-5] [INFO] [1796104563.061410914] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.025 -0.011) yaw=-25.314
+[fastlio_mapping-5] [INFO] [1796104563.165176301] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.025 -0.011) yaw=-25.316
+[fastlio_mapping-5] [INFO] [1796104563.263186161] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.025 -0.011) yaw=-25.316
+[fastlio_mapping-5] [INFO] [1796104563.363355528] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.026 -0.011) yaw=-25.315
+[fastlio_mapping-5] [INFO] [1796104563.464897897] [fast_lio]: bg=(-0.0001 0.0000 -0.0000) ba=(0.021 -0.026 -0.011) yaw=-25.314
+[fastlio_mapping-5] catch sig %d2
+[livox_clean-4] [INFO] [1796104563.480759702] [rclcpp]: signal_handler(signum=2)
+[parameter_bridge-3] [INFO] [1796104563.480769705] [rclcpp]: signal_handler(signum=2)
+[static_transform_publisher-6] [INFO] [1796104563.480993133] [rclcpp]: signal_handler(signum=2)
+[robot_state_publisher-2] [INFO] [1796104563.481378308] [rclcpp]: signal_handler(signum=2)
+[lower_bridge-9] [ERROR] [1796104563.484369769] [lower_bridge]: send failed: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[lower_bridge-9] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[INFO] [gz-1]: process has finished cleanly [pid 24240]
+[lower_emulator-8] Traceback (most recent call last):
+[lower_emulator-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator", line 6, in <module>
+[lower_emulator-8]     main()
+[lower_emulator-8]     ~~~~^^
+[lower_emulator-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_emulator.py", line 286, in main
+[lower_emulator-8]     rclpy.spin(node)
+[lower_emulator-8]     ~~~~~~~~~~^^^^^^
+[lower_emulator-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[lower_emulator-8]     executor.spin_once()
+[lower_emulator-8]     ~~~~~~~~~~~~~~~~~~^^
+[lower_emulator-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[lower_emulator-8]     self._spin_once_impl(timeout_sec)
+[lower_emulator-8]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[lower_emulator-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[lower_emulator-8]     handler, entity, node = self.wait_for_ready_callbacks(
+[lower_emulator-8]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[lower_emulator-8]         timeout_sec, None, wait_condition)
+[lower_emulator-8]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_emulator-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[lower_emulator-8]     return next(self._cb_iter)
+[lower_emulator-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 889, in _wait_for_ready_callbacks
+[lower_emulator-8]     raise ExternalShutdownException()
+[lower_emulator-8] rclpy.executors.ExternalShutdownException
+[lower_bridge-9] Traceback (most recent call last):
+[lower_bridge-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge", line 6, in <module>
+[lower_bridge-9]     main()
+[lower_bridge-9]     ~~~~^^
+[lower_bridge-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 425, in main
+[lower_bridge-9]     rclpy.spin(node)
+[lower_bridge-9]     ~~~~~~~~~~^^^^^^
+[lower_bridge-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[lower_bridge-9]     executor.spin_once()
+[lower_bridge-9]     ~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[lower_bridge-9]     self._spin_once_impl(timeout_sec)
+[lower_bridge-9]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[lower_bridge-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[lower_bridge-9]     handler, entity, node = self.wait_for_ready_callbacks(
+[lower_bridge-9]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[lower_bridge-9]         timeout_sec, None, wait_condition)
+[lower_bridge-9]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_bridge-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[lower_bridge-9]     return next(self._cb_iter)
+[lower_bridge-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 861, in _wait_for_ready_callbacks
+[lower_bridge-9]     wait_set = _rclpy.WaitSet(
+[lower_bridge-9]         entity_count.num_subscriptions,
+[lower_bridge-9]     ...<4 lines>...
+[lower_bridge-9]         entity_count.num_events,
+[lower_bridge-9]         self._context.handle)
+[lower_bridge-9] rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:110
+[INFO] [static_transform_publisher-6]: process has finished cleanly [pid 24245]
+[INFO] [livox_clean-4]: process has finished cleanly [pid 24243]
+[a3d_e_node-7] Traceback (most recent call last):
+[a3d_e_node-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node", line 6, in <module>
+[a3d_e_node-7]     main()
+[a3d_e_node-7]     ~~~~^^
+[a3d_e_node-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_e_node.py", line 311, in main
+[a3d_e_node-7]     spin(node)
+[a3d_e_node-7]     ~~~~^^^^^^
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[a3d_e_node-7]     executor.spin_once()
+[a3d_e_node-7]     ~~~~~~~~~~~~~~~~~~^^
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[a3d_e_node-7]     self._spin_once_impl(timeout_sec)
+[a3d_e_node-7]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1025, in _spin_once_impl
+[a3d_e_node-7]     raise exception
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 351, in _execute_coroutine_step
+[a3d_e_node-7]     result = coro.send(None)
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 683, in handler
+[a3d_e_node-7]     await call_coroutine()
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 535, in _execute
+[a3d_e_node-7]     await await_or_execute(tmr.callback)
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 139, in await_or_execute
+[a3d_e_node-7]     return callback(*args)
+[a3d_e_node-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 449, in _control_step
+[a3d_e_node-7]     self._drive(result, dist)
+[a3d_e_node-7]     ~~~~~~~~~~~^^^^^^^^^^^^^^
+[a3d_e_node-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 612, in _drive
+[a3d_e_node-7]     self._publish_motion(cmd)
+[a3d_e_node-7]     ~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 490, in _publish_motion
+[a3d_e_node-7]     self.motion_pub.publish(cmd)
+[a3d_e_node-7]     ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/publisher.py", line 67, in publish
+[a3d_e_node-7]     self.__publisher.publish(msg)
+[a3d_e_node-7]     ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-7] rclpy._rclpy_pybind11.RCLError: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 24241]
+[fastlio_mapping-5] Rebuild thread terminated normally
+[INFO] [fastlio_mapping-5]: process has finished cleanly [pid 24244]
+[ERROR] [lower_bridge-9]: process has died [pid 24248, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge --ros-args -r __node:=lower_bridge --params-file /tmp/launch_params_9fraksa1'].
+[ERROR] [lower_emulator-8]: process has died [pid 24247, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator --ros-args -r __node:=lower_emulator --params-file /tmp/launch_params_d3v_d5k2'].
+[ERROR] [a3d_e_node-7]: process has died [pid 24246, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node --ros-args -r __node:=a3d_e_node --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_params.yaml --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_e_params.yaml --params-file /tmp/launch_params_4klj5r0j'].
+[ERROR] [parameter_bridge-3]: process has died [pid 24242, exit code -11, cmd '/opt/ros/lyrical/lib/ros_gz_bridge/parameter_bridge --ros-args --params-file /tmp/launch_params_69wm0nbm'].

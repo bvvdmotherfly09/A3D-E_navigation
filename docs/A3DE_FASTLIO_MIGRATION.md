@@ -3,6 +3,10 @@
 > 目标：删掉 A3D/A3D-E 侧全部混合里程计（轮式 `/odom` twist + IMU 航向 + 高度 ICP +
 > GNSS 门控），把定位与局部点云图统一换成 **FAST-LIO2 紧耦合 iEKF**；FAST-LIO
 > 不建全图，只维护**机器人 15 m 半径球内**的点云；A3D 只消费 LIO 位姿与局部图。
+>
+> **2026-12-01 调试状态**：纯 LIO 在平坦少特征世界会漂移；当前版本增加了可选的
+> GNSS 目标校正 / iEKF 位置轻推，并关闭了纯旋转扫描。实际参数、结果与未完成项见
+> **[A3DE_FASTLIO_HANDOVER.md](A3DE_FASTLIO_HANDOVER.md)**。
 
 ---
 
@@ -14,7 +18,7 @@
 | 局部图 | `LocalMap` 2.5D 高程栅格（0.15 m / R=15 m / 距离窗 10 m） | **FAST-LIO ikd-Tree，15 m 球**，发布 `/lio/local_map` |
 | A3D 输入 | 原始点云 + 地图融合 + 自身水平化 | `/lio/local_map`（已重力对齐）+ `map→base_link` |
 | 里程计代码 | `local_map.py`、`odom_*`、`a3d_odom`、`odom_gate`、GNSS 融合 | **全部删除** |
-| 建图范围 | 15 m 滚动栅格 | 15 m 球；`Build()` 重建同时释放旧节点，内存有界 |
+| 建图范围 | 15 m 滚动栅格 | 发布 15 m 球；树受 `Delete_Point_Boxes` 约束（当前关闭），不再对活树 `Build()` |
 | 实测 LIO 精度 | — | 40 s 直行+转向：位置 **4–9 cm**，航向 **<0.5°** |
 | 冒烟任务 | — | `obst_boulder` A3D-E **ARRIVED 0.36 m / 75.5 s** |
 
@@ -65,10 +69,12 @@ vendored 到 `src/fast_lio/`（含 `ikd-Tree`、`IKFoM_toolkit`）。相对上�
      `state.grav`，用最小旋转把重力转到 `−Z`，只作用于**输出**（odom / TF /
      map cloud），内部 ikd-Tree 仍在 LIO 世界系，距离裁剪不受影响。
 5. **15 m 球代替全图**
-   - `rebuild_local_map()`：每移动 0.5 m 或 2 s，flatten ikd-Tree，保留
-     `‖p−pos‖ ≤ 15.5 m` 的点，`Build(kept)`（旧节点释放）。
+   - 最初实现是每 0.5 m/2 s flatten+`Build()` 重建 15 m 球，但 `Build()` 与
+     ikd-Tree 的内部重建线程冲突，会抛 `Father ptr incompatible` 并崩溃。
+   - 现实现：ikd-Tree 只用 `Delete_Point_Boxes` 裁立方体（`prune_tree_enable`
+     当前为 false，树随运行增长）；另维护世界系 `local_map_cloud`，每秒按
+     `‖p−pos‖ ≤ 15.5 m` 裁剪并 0.2 m 体素化。
    - `publish_local_map()`：再按 `≤15.0 m` 过滤后发布 `/lio/local_map`（map 系）。
-   - 插入时丢弃 >15.5 m 的点；不再累计 `pcl_wait_pub` 全图。
 6. **话题/坐标系参数化**
    - `lio.map_frame`（默认 `map`）、`lio.body_frame`（默认 `lio_body`）；
    - 输出 `/lio/odometry`、`/lio/local_map`、`/lio/cloud_registered(_body)`、
@@ -137,8 +143,8 @@ r_min: 0.6          # 原来的 1.0 m 在 LIO 3D 图上会留下 1 m 近场盲�
 warmup_frames: 60   # 给 LIO 约 3 s 初始化
 ```
 A3D-E 的算法参数**保持原值**（`d2_enabled: false`、`detect_grace_frames: 1200`）。
-LIO 位姿已经足够可靠，后续可以把 D2 打开作为“物理卡死”的兜底，但这属于算法
-调整，本次迁移没有改。
+当前调试版已把 D2 打开（`d2_enabled: true`、`detect_grace_frames: 200`），
+用于“规划端认为自由、车顶住墙角”的物理卡死。
 
 ---
 
@@ -167,7 +173,7 @@ ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=8 goal_y:=0
 | LIO 精度 | 仿真直行 0.2 m/s 15 s + 原地 0.5 rad/s 4 s + 直行 10 s，对比 `/odom_true` | 位置 0.04–0.09 m，航向 <0.5°（转向瞬间 <3.5°） |
 | 局部图 | `/lio/local_map` 频率/半径 | 5 Hz，≤15 m，约 1.5–2.3 万点 |
 | 规划 | A3D 单帧 | 35–105 ms（N=24，~2–3 k 点，受 VM 负载影响） |
-| 任务 | `obst_boulder` A3D-E | 两次观测到 **ARRIVED**（0.132 m / 57.4 s、0.361 m / 75.5 s）；参数迭代中 D2/grace 略有差异。VM 高负载时复跑会绕远（控制环被拖到 5–10 Hz），见 §8 |
+| 任务 | 见 HANDOVER §5 | boulder/corridor/field ARRIVED（真值 0.48–1.05 m）；course/slalom 仍 STALLED，原因见 HANDOVER §6 |
 
 ---
 

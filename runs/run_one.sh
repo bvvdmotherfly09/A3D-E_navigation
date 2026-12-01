@@ -23,10 +23,11 @@ GOAL_X_OVERRIDE=${7:-}
 GOAL_Y_OVERRIDE=${8:-}
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OUT_BASE="${OUT_BASE:-${ROOT}/runs}"
 if [[ -n "${TAG}" ]]; then
-  OUT="${ROOT}/runs/${MAP}/${ARM}_${TAG}"
+  OUT="${OUT_BASE}/${MAP}/${ARM}_${TAG}"
 else
-  OUT="${ROOT}/runs/${MAP}/${ARM}"
+  OUT="${OUT_BASE}/${MAP}/${ARM}"
 fi
 mkdir -p "${OUT}" "${ROOT}/.run_home"
 
@@ -77,7 +78,7 @@ export RCUTILS_LOGGING_BUFFERED_STREAM=0
 # a stale instance of this world.
 "${ROOT}/runs/kill_stack.sh" >/dev/null 2>&1
 pkill -f "gz sim.*${WORLD}" >/dev/null 2>&1
-rm -rf "${OUT:?}/run.csv" "${OUT:?}/escape.csv" "${OUT:?}/debug" "${OUT:?}/figs" "${OUT:?}/ros_log"
+rm -rf "${OUT:?}/run.csv" "${OUT:?}/escape.csv" "${OUT:?}/debug" "${OUT:?}/figs" "${OUT:?}/ros_log" "${OUT:?}/truth.csv"
 mkdir -p "${ROS_LOG_DIR}"
 
 ARGS=(
@@ -86,7 +87,7 @@ ARGS=(
   "drive_mode:=angle" "control_mode:=direct"
   "startup_spin:=false" "startup_spin_deg:=0.0"
   "log_csv:=${OUT}/run.csv"
-  "debug_dir:=${OUT}/debug" "dump_every:=250" "dump_max:=40"
+  "debug_dir:=${OUT}/debug" "dump_every:=${DUMP_EVERY:-250}" "dump_max:=40"
 )
 if [[ "${ARM}" == a3de ]]; then
   ARGS+=("escape_selector:=sa" "escape_csv:=${OUT}/escape.csv"
@@ -101,6 +102,15 @@ START=$(date +%s)
 setsid ros2 launch a3d_nav "${LAUNCH}" "${ARGS[@]}" \
   > "${OUT}/console.log" 2>&1 &
 LPID=$!
+
+TRUTH_LOG="${TRUTH_LOG:-}"
+TPID=""
+if [[ -n "${TRUTH_LOG}" ]]; then
+  rm -f "${TRUTH_LOG}"
+  python3 "${ROOT}/runs/truth_log.py" "${TRUTH_LOG}" \
+    > "${OUT}/truth_log.log" 2>&1 &
+  TPID=$!
+fi
 
 # Orchestration-only watchdog (not part of the protocol, recorded in meta.txt):
 #   * stop once the algorithm declares a terminal state (ARRIVED / FAILED /
@@ -143,6 +153,11 @@ if kill -0 "${LPID}" 2>/dev/null; then
 fi
 wait "${LPID}" 2>/dev/null
 RC=$?
+if [[ -n "${TPID}" ]]; then
+  kill -INT "${TPID}" 2>/dev/null
+  sleep 1
+  kill -9 "${TPID}" 2>/dev/null
+fi
 
 END=$(date +%s)
 # Only this run's own processes: the process group was killed above, and a
@@ -168,6 +183,9 @@ sleep 3
   echo "path_so_far_m=$(python3 "${ROOT}/runs/moved.py" "${OUT}/run.csv" 2>/dev/null || echo 0)"
   echo "csv_rows=$(( $(wc -l < "${OUT}/run.csv" 2>/dev/null || echo 0) ))"
   echo "snapshots=$(( $(ls "${OUT}/debug"/snapshot_*.pkl 2>/dev/null | wc -l) ))"
+  if [[ -n "${TRUTH_LOG}" && -f "${TRUTH_LOG}" ]]; then
+    echo "truth_rows=$(( $(wc -l < "${TRUTH_LOG}") ))"
+  fi
   if [[ -f "${OUT}/escape.csv" ]]; then
     echo "escape_rows=$(wc -l < "${OUT}/escape.csv")"
   else

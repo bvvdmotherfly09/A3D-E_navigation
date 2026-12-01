@@ -33,7 +33,7 @@ from geometry_msgs.msg import Point, PoseStamped, Twist
 from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, DurabilityPolicy, HistoryPolicy
 from rclpy.time import Time
-from sensor_msgs.msg import PointCloud2
+from sensor_msgs.msg import NavSatFix, PointCloud2
 from std_msgs.msg import Bool, Float32, String
 from tf2_ros import Buffer, TransformListener
 from visualization_msgs.msg import Marker, MarkerArray
@@ -81,6 +81,16 @@ class A3DNode(Node):
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
         self.map_timeout = float(
             self.declare_parameter('map_timeout', 1.0).value)
+        # Optional absolute goal geometry: LIO drifts on featureless planes, so
+        # a smoothed GNSS position corrects only the goal bearing/distance.
+        # The local map and the pose used for the map transform stay LIO.
+        self.use_gnss_goal = bool(
+            self.declare_parameter('use_gnss_goal', True).value)
+        self.gnss_topic = self.declare_parameter('gnss_topic', '/gnss/fix').value
+        self.gnss_offset = np.zeros(2)
+        self.gnss_xy = None
+        self.gnss_stamp = 0.0
+        self.gnss_origin = None
 
         # ---- task -----------------------------------------------------------
         self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
@@ -216,6 +226,8 @@ class A3DNode(Node):
         self.create_subscription(PointCloud2, self.local_map_topic,
                                  self.on_local_map, sensor_qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
+        if self.use_gnss_goal:
+            self.create_subscription(NavSatFix, self.gnss_topic, self.on_gnss, 20)
         spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(Bool, '/a3d/startup_spin_done',
                                  self.on_spin_done, spin_qos)
@@ -259,6 +271,29 @@ class A3DNode(Node):
         self.latest_map_world = pts
         self.latest = (None, stamp)
         self.latest_wall = time.monotonic()
+
+    def on_gnss(self, msg: NavSatFix) -> None:
+        if not math.isfinite(msg.latitude) or not math.isfinite(msg.longitude):
+            return
+        if self.gnss_origin is None:
+            self.gnss_origin = (msg.latitude, msg.longitude)
+        lat0, lon0 = self.gnss_origin
+        # Local ENU around the first fix; Gazebo +x is east, +y is north.
+        # Degrees -> metres (do NOT call radians() here: the difference is in
+        # degrees already, and 111320 m is the length of one degree).
+        east = (msg.longitude - lon0) * 111320.0 * math.cos(math.radians(lat0))
+        north = (msg.latitude - lat0) * 110540.0
+        if self.gnss_xy is None:
+            self.gnss_xy = np.array([east, north])
+        else:
+            # 10 Hz -> ~0.6 s smoothing; the raw sigma is ~0.9 m.
+            self.gnss_xy = 0.85 * self.gnss_xy + 0.15 * np.array([east, north])
+        self.gnss_stamp = time.monotonic()
+        if not getattr(self, '_gnss_logged', False):
+            self._gnss_logged = True
+            self.get_logger().info(
+                f'GNSS first fix lat={msg.latitude:.7f} lon={msg.longitude:.7f} '
+                f'enu=({east:.2f},{north:.2f})')
 
     def on_goal(self, msg: PoseStamped) -> None:
         self.goal_x = msg.pose.position.x
@@ -308,8 +343,19 @@ class A3DNode(Node):
 
         t_proc = time.perf_counter()
         x, y, z, yaw = (float(v) for v in pose)
-        dx = self.goal_x - x
-        dy = self.goal_y - y
+        # Goal geometry in the absolute (GNSS) frame.  The local map and yaw
+        # remain FAST-LIO: only the goal bearing/distance get the drift offset.
+        gx, gy = x, y
+        if self.use_gnss_goal and self.gnss_xy is not None                 and time.monotonic() - self.gnss_stamp < 0.5:
+            err = self.gnss_xy - np.array([x, y])
+            if not np.any(self.gnss_offset):
+                self.gnss_offset = err.copy()
+            else:
+                self.gnss_offset = 0.98 * self.gnss_offset + 0.02 * err
+            gx += float(self.gnss_offset[0])
+            gy += float(self.gnss_offset[1])
+        dx = self.goal_x - gx
+        dy = self.goal_y - gy
         dist = math.hypot(dx, dy)
         bearing = wrap_angle(math.atan2(dy, dx) - yaw)
 
@@ -420,7 +466,9 @@ class A3DNode(Node):
                 f'vR={result.v_ratio:.2f} '
                 f'cells={result.n_valid_cells}/{result.counts.size} '
                 f'proc={self.proc_ms:.1f}ms dist={dist:.1f} state={self.state} '
-                f'best={result.best_path} map={len(self.latest_map_world)}')
+                f'best={result.best_path} map={len(self.latest_map_world)} '
+                f'gnss={None if self.gnss_xy is None else np.round(self.gnss_xy, 1)} '
+                f'off={np.round(self.gnss_offset, 1)}')
 
     def evaluate_planning(self, points: np.ndarray, bearing: float):
         """A3D baseline planning hook.  A3D-E overrides this in a subclass."""

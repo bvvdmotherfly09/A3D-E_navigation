@@ -29,6 +29,10 @@ add_executable(fastlio_mapping
   include/ikd-Tree/ikd_Tree.cpp
 )
 
+# laserMapping.cpp instantiates the IKFoM templates; -O3 needs ~2.2 GB of RAM
+# and is killed on the 4 GB VM.  -O2 keeps the LIO real-time and builds reliably.
+set_source_files_properties(src/laserMapping.cpp PROPERTIES COMPILE_OPTIONS "-O2")
+
 target_include_directories(fastlio_mapping PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
