@@ -11,6 +11,8 @@ YAML = os.path.join(HERE, "..", "config", "robot.yaml")
 REQUIRED = [
     "local_map_topic", "map_frame", "base_frame", "drive_mode",
     "v_max", "v_min", "scan_enabled", "scan_rate", "log_csv",
+    "control_rate_hz", "pose_predict", "pose_update_hz",
+    "predict_v_scale", "predict_w_scale", "predict_max_correction",
 ]
 
 
@@ -40,6 +42,18 @@ def test_no_simulation_leftovers():
     assert params["startup_spin"] is False, "the node-level scan replaces it"
     assert params["v_max"] <= 0.29, "track limit is ~0.298 m/s at 1.9 rps"
     assert params["v_min"] < params["v_max"]
+
+
+def test_pose_decoupling_is_configured():
+    params = _params()["/**"]["ros__parameters"]
+    assert params["pose_predict"] is True
+    assert 4.0 <= params["control_rate_hz"] <= 20.0
+    # fr2 must be able to give at least two control frames per LIO frame
+    assert params["control_rate_hz"] >= 10.0, "fr2 must not be below the LIO rate"
+    assert params["pose_update_hz"] >= 0.0
+    assert params["predict_v_scale"] > 0.0
+    assert params["predict_w_scale"] > 0.0
+    assert 0.0 < params["predict_max_correction"] <= 0.5
 
 
 def test_scan_is_configured_for_a_full_turn():

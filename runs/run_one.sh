@@ -88,6 +88,13 @@ ARGS=(
   "startup_spin:=false" "startup_spin_deg:=0.0"
   "pose_predict:=${POSE_PREDICT:-true}" "pose_update_hz:=${POSE_UPDATE_HZ:-0.0}"
   "control_rate_hz:=${CONTROL_HZ:-16.0}"
+  "predict_v_scale:=${PREDICT_V_SCALE:-1.0}"
+  "predict_w_scale:=${PREDICT_W_SCALE:-1.0}"
+  "sim_speed_scale:=${SIM_SPEED_SCALE:-1.0}"
+  "sim_yaw_scale:=${SIM_YAW_SCALE:-1.0}"
+  "sim_cmd_delay:=${SIM_CMD_DELAY:-0.0}"
+  "sim_v_deadband:=${SIM_V_DEADBAND:-0.0}"
+  "sim_w_deadband:=${SIM_W_DEADBAND:-0.0}"
   "log_csv:=${OUT}/run.csv"
   "debug_dir:=${OUT}/debug" "dump_every:=${DUMP_EVERY:-250}" "dump_max:=40"
 )

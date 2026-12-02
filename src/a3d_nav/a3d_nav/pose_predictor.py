@@ -25,6 +25,7 @@ class PredictorParams:
     w_scale: float = 1.0          # track yaw-rate scale (calibration)
     reset_blend: float = 1.0      # 1.0 = hard overwrite at every anchor
     pose_rate_hz: float = 0.0     # anchor throttle; 0 = accept every LIO frame
+    max_correction: float = 0.10  # [m] cap one anchor correction; 0 = unlimited
 
 
 class PosePredictor:
@@ -49,6 +50,7 @@ class PosePredictor:
         self.pred_err_mean = 0.0
         self.pred_err_max = 0.0
         self.jumps = 0              # anchors beyond max_reset_jump
+        self.clamped = 0            # anchors limited by max_correction
         self._n_err = 0
 
     # ------------------------------------------------------------------ state
@@ -92,20 +94,32 @@ class PosePredictor:
 
     def reset(self, x: float, y: float, yaw: float, stamp: float,
               wall: float | None = None, max_jump: float = 3.0) -> float:
-        """Overwrite the state with a LIO anchor; returns the reset error [m]."""
+        """Pull the state towards a LIO anchor; returns the pre-reset error [m].
+
+        Normal anchors differ by a few cm and are applied at once.  A rare LIO
+        jump (e.g. after a stall/burst, measured 24 cm) is limited to
+        ``max_correction`` per anchor so the planner does not see a teleport.
+        """
         err = 0.0
+        dx = float(x) - self.x
+        dy = float(y) - self.y
         if self.valid:
-            err = math.hypot(float(x) - self.x, float(y) - self.y)
+            err = math.hypot(dx, dy)
             self.pred_err = err
             self.pred_err_max = max(self.pred_err_max, err)
             self._n_err += 1
             self.pred_err_mean += (err - self.pred_err_mean) / self._n_err
             if err > max_jump:
                 self.jumps += 1
+            cap = float(self.p.max_correction)
+            if cap > 0.0 and err > cap:
+                dx *= cap / err
+                dy *= cap / err
+                self.clamped += 1
 
         blend = 1.0 if not self.valid else max(0.0, min(1.0, self.p.reset_blend))
-        self.x += blend * (float(x) - self.x)
-        self.y += blend * (float(y) - self.y)
+        self.x += blend * dx
+        self.y += blend * dy
         self.yaw = wrap_angle(self.yaw + blend * wrap_angle(float(yaw) - self.yaw))
 
         self.valid = True
@@ -129,4 +143,5 @@ class PosePredictor:
             'pred_err_mean_m': round(self.pred_err_mean, 3),
             'pred_err_max_m': round(self.pred_err_max, 3),
             'jumps': self.jumps,
+            'clamped': self.clamped,
         }

@@ -133,9 +133,16 @@ colcon test --packages-select a3de_deploy && colcon test-result --verbose
 
 ## 5. 上电自检
 
+preflight / bench 直接打开 UART（`--port /dev/a3de_lower`），所以 **必须让
+`lower_bridge` 先别启动**：用 `dry_run:=true` 起 LIO + A3D，再跑自检。
+
 ```bash
-ros2 run a3de_deploy a3de_preflight            # 不驱动车轮
-ros2 run a3de_deploy a3de_preflight --drive    # 最后一项会让车原地转 3 s
+# 终端 1：只起算法，不接串口
+ros2 launch a3de_deploy a3de_robot.launch.py dry_run:=true goal_x:=8
+
+# 终端 2：自检（不驱动车轮）；--drive 会让车原地转 3 s
+ros2 run a3de_deploy a3de_preflight --port /dev/a3de_lower
+ros2 run a3de_deploy a3de_preflight --drive
 ```
 
 ```
@@ -143,7 +150,10 @@ ros2 run a3de_deploy a3de_preflight --drive    # 最后一项会让车原地转 
 [PASS] imu    200 Hz, |a|=9.79
 [PASS] cloud  10.0 Hz
 [PASS] lio    odom 10.0 Hz, map 5.0 Hz
-[PASS] tf     ok
+[PASS] tf     map->base_link ok
+[PASS] planner NAVIGATE, fr1=10.0 Hz, pred_err=2 cm, map=18432
+[PASS] time   -18 ms (stamp vs system clock)
+[PASS] gnss   10.0 Hz, status=0
 [PASS] lower  STATUS state=idle yaw=0.0 ready=1 ...
 ================================================
 RESULT: PASS
@@ -153,9 +163,12 @@ RESULT: PASS
 | --- | --- | --- |
 | `imu` | ≥150 Hz，`\|a\|`≈9.8 | 驱动是否发布 `/livox/imu`；雷达供电 |
 | `cloud` | ≥7 Hz | `xfer_format` 是否为 1；话题名是否 `cloud_topic` |
-| `lio` | odom ≥8 Hz、局部图 ≥3 Hz、协方差非零 | FAST-LIO 是否完成初始化/更新 |
-| `tf` | `base_link ← livox_frame` | 驱动的 `frame_id`；是否有人发 TF |
-| `lower` | `?` 2 s 内回 `STATUS`/`READY` | 串口线序、波特率、`/dev/a3de_lower` |
+| `lio` | odom ≥5 Hz（目标 10）、局部图 ≥3 Hz、协方差非零 | FAST-LIO 是否完成初始化/更新；CPU 是否过载 |
+| `tf` | `map → base_link` 可查；`lio_body` 可选 | FAST-LIO 是否在发 TF；静态外参 |
+| `planner` | `/a3d/status` 有、`pose_predict` 开、`fr1≥2 Hz`、`pred_err<50 cm` | A3D 是否在跑；LIO 是否出图；递推比例是否需要标定 |
+| `time` | LIO 时间戳与系统钟差 <0.5 s | 雷达/驱动是否用未同步的 LiDAR 时间；NTP |
+| `gnss` | `/gnss/fix` ≥5 Hz 且 status≥0 | 天线、串口/网口、`use_gnss_goal` |
+| `lower` | `?` 2 s 内回 `STATUS`/`READY`（直接串口） | 串口线序、波特率、`/dev/a3de_lower`；bridge 是否占着端口 |
 | `drive` | 3 s 内 yaw 变化 >10° | 下位机是否接受 `V`；否则用 `control_mode:=actions` |
 
 退出码 0/1，可直接给 systemd 用。
@@ -164,10 +177,10 @@ RESULT: PASS
 
 ## 6. 首次标定（**上新传感器/换车必做**）
 
-### 6.1 转向增益 `w_scale`
+### 6.1 转向增益 `predict_w_scale`
 
 ```bash
-ros2 run a3de_deploy a3de_bench_turn
+ros2 run a3de_deploy a3de_bench_turn --pose-topic /lio/odometry
 ```
 
 它在原地分别给 `w=+0.2 / +0.4 / −0.4 rad/s` 各 4 s，用 **IMU** 测实际角速度：
@@ -177,25 +190,26 @@ ros2 run a3de_deploy a3de_bench_turn
 | spin w=0.40 | +0.40 | -0.19/+0.19 | +0.402 | 1.00 |
 ```
 
-- `gain ≈ 1.00`：把 `w_scale: 1.0` 留在 `robot.yaml`；
-- 若 `gain = 1.25`（下位机少转 20%），两种改法二选一：
-  1. `robot.yaml` 里 `w_scale: 1.25`（补偿到**里程计**，不改变 A3D 的指令）；
-  2. 或在 A3D 侧调小 `lookahead` / 提高 `turn_in_place_angle`。
+- `gain ≈ 1.00`：`predict_w_scale: 1.0` 留在 `robot.yaml`；
+- 若 `gain = 1.25`（实车比指令多转 25%）：`robot.yaml` 里
+  `predict_w_scale: 1.25`。它只作用于**锚点之间的递推**，不改变 A3D 的指令，
+  也不影响 LIO 的绝对位姿；每个 LIO 帧都会把误差清掉。
 
 > **为什么必须先在实车上测**：仿真里这一项曾经是 **2.00**（`steering_efficiency=0.5`
 > 把 `B/η` 算进了指令换算），导致所有实验都在"转两倍"的车体上跑；改成 1.0 后
 > 仿真偏航增益才回到 1.00。实车若把 `V` 当履带 rps 用，理论上也是 1.00，但**打滑、
 > 履带张紧、地面材质都会改变它**，必须实测。
 
-### 6.2 前进尺度 `v_scale`
+### 6.2 前进尺度 `predict_v_scale`
 
-找 2 m 直线，发固定 `V` 或 `v=0.20 m/s` 跑 10 s，量实际位移：
+`bench_turn` 在转向测试后会自动跑 4 s 直线（`v=0.15 m/s`）并从 `/lio/odometry`
+量位移，直接给出 `predict_v_scale`。也可以人工用 2 m 直线复核：
 
 ```
-v_scale = 2.0 m / 10 s / 0.20 m/s = 1.0
+predict_v_scale = 实测位移 / (v_cmd × 时间)
 ```
 
-打滑的地面（草地、沙地）会明显小于 1。写入 `robot.yaml` 的 `v_scale`。
+打滑的地面（草地、沙地）会明显小于 1。写入 `robot.yaml` 的 `predict_v_scale`。
 
 ### 6.3 IMU 零偏
 

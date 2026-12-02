@@ -109,6 +109,10 @@ def generate_launch_description() -> LaunchDescription:
                     LaunchConfiguration('pose_predict'), value_type=bool),
                 'pose_update_hz': ParameterValue(
                     LaunchConfiguration('pose_update_hz'), value_type=float),
+                'predict_v_scale': ParameterValue(
+                    LaunchConfiguration('predict_v_scale'), value_type=float),
+                'predict_w_scale': ParameterValue(
+                    LaunchConfiguration('predict_w_scale'), value_type=float),
                 'a3d_voxel': ParameterValue(
                     LaunchConfiguration('a3d_voxel'), value_type=float),
                 'warmup_frames': ParameterValue(
@@ -127,6 +131,16 @@ def generate_launch_description() -> LaunchDescription:
         parameters=[{
             'forward_speed': ParameterValue(LaunchConfiguration('lower_speed'),
                                             value_type=float),
+            'speed_scale': ParameterValue(
+                LaunchConfiguration('sim_speed_scale'), value_type=float),
+            'yaw_scale': ParameterValue(
+                LaunchConfiguration('sim_yaw_scale'), value_type=float),
+            'cmd_delay': ParameterValue(
+                LaunchConfiguration('sim_cmd_delay'), value_type=float),
+            'v_deadband': ParameterValue(
+                LaunchConfiguration('sim_v_deadband'), value_type=float),
+            'w_deadband': ParameterValue(
+                LaunchConfiguration('sim_w_deadband'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                            value_type=bool),
         }],
@@ -196,6 +210,20 @@ def generate_launch_description() -> LaunchDescription:
                               description='dead-reckon the pose between LIO anchors'),
         DeclareLaunchArgument('pose_update_hz', default_value='0.0',
                               description='fr1 cap for LIO anchors; 0 = every frame'),
+        DeclareLaunchArgument('predict_v_scale', default_value='1.0',
+                              description='track forward scale for dead reckoning'),
+        DeclareLaunchArgument('predict_w_scale', default_value='1.0',
+                              description='track yaw-rate scale for dead reckoning'),
+        DeclareLaunchArgument('sim_speed_scale', default_value='1.0',
+                              description='emulator: forward slip scale'),
+        DeclareLaunchArgument('sim_yaw_scale', default_value='1.0',
+                              description='emulator: turn-efficiency scale'),
+        DeclareLaunchArgument('sim_cmd_delay', default_value='0.0',
+                              description='emulator: command latency [s]'),
+        DeclareLaunchArgument('sim_v_deadband', default_value='0.0',
+                              description='emulator: forward dead-band [m/s]'),
+        DeclareLaunchArgument('sim_w_deadband', default_value='0.0',
+                              description='emulator: yaw dead-band [rad/s]'),
         DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
         DeclareLaunchArgument('warmup_frames', default_value='60'),
         DeclareLaunchArgument('lio_config', default_value=os.path.join(

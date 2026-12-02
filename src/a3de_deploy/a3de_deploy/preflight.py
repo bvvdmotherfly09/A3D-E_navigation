@@ -19,6 +19,7 @@ Exit code 0 only if every requested check passes, so it can gate systemd.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 import time
@@ -29,18 +30,24 @@ from nav_msgs.msg import Odometry
 from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
-from sensor_msgs.msg import Imu, PointCloud2
+from sensor_msgs.msg import Imu, NavSatFix, PointCloud2
 from std_msgs.msg import String
 from tf2_ros import Buffer, TransformListener
 
 
 class Preflight(Node):
-    def __init__(self, cloud_topic: str) -> None:
+    def __init__(self, cloud_topic: str, link=None) -> None:
         super().__init__('a3de_preflight')
         self.cloud_topic = cloud_topic
+        self.link = link          # LowerLink (bench) or None (ROS /lower/cmd)
+        self.status = None
+        self.gnss = None
+        self.odom_stamp = None
+        self.wall_at_odom = None
         self.rates = {}
         self.last = {}
         self.counts = {}
+        self.n = {}               # per-topic message counter (direct rate)
         self.imu = None
         self.cloud_ok = None
         self.odom = None
@@ -56,6 +63,8 @@ class Preflight(Node):
         self.create_subscription(Odometry, '/lio/odometry', self._odom, 20)
         self.create_subscription(PointCloud2, '/lio/local_map', self._local_map, qos)
         self.create_subscription(String, '/lower/reply', self._reply, 50)
+        self.create_subscription(String, '/a3d/status', self._status, 20)
+        self.create_subscription(NavSatFix, '/gnss/fix', self._gnss, 10)
         self.cmd = self.create_publisher(String, '/lower/cmd', 10)
         self.twist = self.create_publisher(Twist, '/a3d/motion_setpoint', 10)
         self.tf = Buffer()
@@ -66,6 +75,12 @@ class Preflight(Node):
     # ------------------------------------------------------------- plumbing
     def now(self) -> float:
         return time.monotonic()
+
+    def measure(self, key: str, dur: float = 2.0) -> float:
+        """Count messages for `dur` s; robust to a loaded machine."""
+        n0 = self.n.get(key, 0)
+        self.spin(dur)
+        return (self.n.get(key, 0) - n0) / dur
 
     def _rate_tick(self) -> None:
         t = self.now()
@@ -84,19 +99,36 @@ class Preflight(Node):
 
     def _imu(self, msg: Imu) -> None:
         self._bump('imu')
+        self.n['imu'] = self.n.get('imu', 0) + 1
         self.imu = msg
 
     def _cloud(self, msg: PointCloud2) -> None:
         self._bump('cloud')
+        self.n['cloud'] = self.n.get('cloud', 0) + 1
         self.cloud_ok = int(msg.width) * int(msg.height) > 0 and bool(msg.header.frame_id)
 
     def _odom(self, msg: Odometry) -> None:
         self._bump('lio_odom')
+        self.n['lio_odom'] = self.n.get('lio_odom', 0) + 1
         self.odom = msg
+        self.odom_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.wall_at_odom = time.time()
 
     def _local_map(self, msg: PointCloud2) -> None:
         self._bump('lio_map')
+        self.n['lio_map'] = self.n.get('lio_map', 0) + 1
         self.local_map_ok = int(msg.width) * int(msg.height) > 0
+
+    def _status(self, msg: String) -> None:
+        try:
+            self.status = json.loads(msg.data)
+        except ValueError:
+            self.status = None
+
+    def _gnss(self, msg: NavSatFix) -> None:
+        self._bump('gnss')
+        self.n['gnss'] = self.n.get('gnss', 0) + 1
+        self.gnss = msg
 
     def _reply(self, msg: String) -> None:
         self.replies.append(msg.data.strip())
@@ -110,7 +142,7 @@ class Preflight(Node):
 
     # --------------------------------------------------------------- checks
     def check_imu(self):
-        rate = self.rates.get('imu', 0.0)
+        rate = self.measure('imu', 2.0)
         if rate < 150.0 or self.imu is None:
             return False, f'{rate:.0f} Hz (<150)'
         a = self.imu.linear_acceleration
@@ -120,7 +152,7 @@ class Preflight(Node):
         return True, f'{rate:.0f} Hz, |a|={na:.2f}'
 
     def check_cloud(self):
-        rate = self.rates.get('cloud', 0.0)
+        rate = self.measure('cloud', 2.0)
         if rate < 7.0:
             return False, f'{rate:.1f} Hz (<7) on {self.cloud_topic}'
         if not self.cloud_ok:
@@ -128,9 +160,11 @@ class Preflight(Node):
         return True, f'{rate:.1f} Hz'
 
     def check_lio(self):
-        rate = self.rates.get('lio_odom', 0.0)
-        if rate < 8.0 or self.odom is None:
-            return False, f'{rate:.1f} Hz (<8) on /lio/odometry'
+        rate = self.measure('lio_odom', 2.0)
+        # 10 Hz is the target; the planner tolerates a few dropped frames, so
+        # only a hard floor fails the gate (a loaded VM can sit at 7-8 Hz).
+        if rate < 5.0 or self.odom is None:
+            return False, f'{rate:.1f} Hz (<5) on /lio/odometry'
         p = self.odom.pose.pose.position
         q = self.odom.pose.pose.orientation
         if any(math.isnan(v) for v in (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
@@ -140,7 +174,7 @@ class Preflight(Node):
         cov = self.odom.pose.covariance
         if abs(cov[0]) + abs(cov[7]) + abs(cov[14]) < 1e-12:
             return False, 'LIO covariance is zero (no update?)'
-        map_rate = self.rates.get('lio_map', 0.0)
+        map_rate = self.measure('lio_map', 2.0)
         if map_rate < 3.0 or not self.local_map_ok:
             return False, f'local map {map_rate:.1f} Hz / empty'
         return True, f'odom {rate:.1f} Hz, map {map_rate:.1f} Hz'
@@ -148,20 +182,24 @@ class Preflight(Node):
     def check_tf(self):
         if not self.tf.can_transform('map', 'base_link', rclpy.time.Time()):
             return False, 'map -> base_link missing (FAST-LIO not publishing?)'
-        missing = []
-        for child in ('livox_frame', 'imu_link'):
+        # The deploy launch publishes lio_body -> base_link itself; the Livox
+        # driver's sensor frames are informational only.
+        extra = []
+        for child in ('lio_body', 'livox_frame'):
             if not self.tf.can_transform('base_link', child, rclpy.time.Time()):
-                missing.append(child)
-        # imu_link is often fused with livox_frame; only complain if both miss
-        if len(missing) == 2:
-            return False, 'base_link <- ' + ', '.join(missing)
-        return True, 'ok' if not missing else f'partial ({", ".join(missing)})'
+                extra.append(child)
+        return True, 'ok' if not extra else f'map->base_link ok ({"/".join(extra)} absent)'
 
     def check_lower(self):
         self.replies.clear()
         for _ in range(3):
-            self.cmd.publish(String(data='?'))
-            self.spin(0.7)
+            if self.link is not None:
+                self.link.send('?')
+                time.sleep(0.5)
+                self.replies.extend(self.link.poll())
+            else:
+                self.cmd.publish(String(data='?'))
+                self.spin(0.7)
         got = [r for r in self.replies if r.upper().startswith(('STATUS', 'READY'))]
         if not got:
             return False, 'no STATUS/READY on /lower/reply'
@@ -176,15 +214,61 @@ class Preflight(Node):
         msg.angular.z = 0.2
         end = self.now() + 3.0
         while self.now() < end:
-            self.twist.publish(msg)
-            self.spin(0.05)
-        self.twist.publish(Twist())
+            if self.link is not None:
+                self.link.send('V,-0.500,0.500')   # ~0.2 rad/s spin
+                self.spin(0.05)
+            else:
+                self.twist.publish(msg)
+                self.spin(0.05)
+        if self.link is not None:
+            self.link.send('S')
+        else:
+            self.twist.publish(Twist())
         self.spin(0.5)
         yaw1 = self._yaw()
         d = abs(math.degrees((yaw1 - yaw0 + math.pi) % (2 * math.pi) - math.pi))
         if d < 10.0:
             return False, f'yaw changed only {d:.1f} deg'
         return True, f'{d:.0f} deg in 3 s (~{math.radians(d) / 3.0:.2f} rad/s)'
+
+    def check_planner(self):
+        st = self.status
+        if st is None:
+            return False, 'no /a3d/status (a3d_e_node not running?)'
+        if not st.get('pose_predict', False):
+            return False, 'pose_predict is disabled in the running node'
+        fr1 = float(st.get('fr1_hz', 0.0))
+        if fr1 < 2.0:
+            return False, f'LIO anchor rate {fr1:.1f} Hz (<2)'
+        if fr1 > 12.5:
+            return False, f'LIO anchor rate {fr1:.1f} Hz (>12.5; clock mix-up?)'
+        perr = float(st.get('pred_err_m', 0.0))
+        if perr > 0.5:
+            return False, f'dead-reckoning error {perr * 100:.0f} cm (>50)'
+        mp = int(st.get('map_points', 0))
+        if mp < 200:
+            return False, f'local map only {mp} points'
+        return True, (f'{st.get("state")}, fr1={fr1:.1f} Hz, '
+                      f'pred_err={perr * 100:.0f} cm, map={mp}')
+
+    def check_time_sync(self):
+        """The anchor-age compensation assumes sensor time ~= system time."""
+        self.spin(0.3)                       # refresh the odometry callback
+        if self.odom_stamp is None or self.wall_at_odom is None:
+            return False, 'no /lio/odometry stamp'
+        age = self.wall_at_odom - self.odom_stamp
+        if abs(age) > 0.5:
+            return False, f'odometry stamp is {age:+.2f} s from the system clock'
+        return True, f'{age * 1000:+.0f} ms (stamp vs system clock)'
+
+    def check_gnss(self):
+        rate = self.measure('gnss', 2.0)
+        if self.gnss is None or rate < 5.0:
+            return False, f'{rate:.1f} Hz (<5) on /gnss/fix'
+        st = getattr(self.gnss.status, 'status', -1)
+        if st < 0:
+            return False, f'no fix (status={st})'
+        return True, f'{rate:.1f} Hz, status={st}'
 
     def _yaw(self):
         # The Livox IMU does not provide orientation; use FAST-LIO's yaw.
@@ -200,16 +284,37 @@ def main() -> int:
     ap.add_argument('--cloud-topic', default='/livox/lidar')
     ap.add_argument('--drive', action='store_true',
                     help='also command a 3 s spin (wheels will move!)')
+    ap.add_argument('--port', default='/dev/a3de_lower',
+                    help='lower UART; the bridge must not be running')
+    ap.add_argument('--baud', type=int, default=115200)
     ap.add_argument('--skip-lower', action='store_true')
+    ap.add_argument('--skip-gnss', action='store_true')
+    ap.add_argument('--skip-time', action='store_true',
+                    help='simulation only: /clock is sim time, not system time')
     args = ap.parse_args()
 
+    link = None
+    if not args.skip_lower and args.port:
+        try:
+            from a3de_deploy.serial_link import LowerLink
+            link = LowerLink(args.port, args.baud)
+            print(f'lower link: {args.port}@{args.baud} (direct)')
+        except Exception as exc:  # noqa: BLE001
+            print(f'lower link: cannot open {args.port}: {exc}; '
+                  f'falling back to /lower/cmd (simulation only)')
+
     rclpy.init()
-    node = Preflight(args.cloud_topic)
+    node = Preflight(args.cloud_topic, link)
     print('================ A3D-E preflight ================')
     node.spin(4.0)                      # let the rate estimators settle
 
     checks = [('imu', node.check_imu), ('cloud', node.check_cloud),
-              ('lio', node.check_lio), ('tf', node.check_tf)]
+              ('lio', node.check_lio), ('tf', node.check_tf),
+              ('planner', node.check_planner)]
+    if not args.skip_time:
+        checks.append(('time', node.check_time_sync))
+    if not args.skip_gnss:
+        checks.append(('gnss', node.check_gnss))
     if not args.skip_lower:
         checks.append(('lower', node.check_lower))
     if args.drive:
@@ -225,6 +330,12 @@ def main() -> int:
         failed += 0 if ok else 1
     print('================================================')
     print('RESULT:', 'PASS' if failed == 0 else f'FAIL ({failed} check(s))')
+    if link is not None:
+        try:
+            link.send('S')
+            link.close()
+        except Exception:  # noqa: BLE001
+            pass
     node.destroy_node()
     try:
         rclpy.shutdown()

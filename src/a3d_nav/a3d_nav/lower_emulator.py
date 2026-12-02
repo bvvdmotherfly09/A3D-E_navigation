@@ -23,6 +23,7 @@ requested track speed.
 """
 
 import math
+from collections import deque
 
 import rclpy
 from geometry_msgs.msg import Twist, Vector3
@@ -69,6 +70,16 @@ class LowerEmulator(Node):
         self.track_gauge = float(self.declare_parameter('track_gauge', 0.15).value)
         self.direct_timeout = float(self.declare_parameter('direct_timeout', 60.0).value)
 
+        # ---- real-vehicle imperfections (deployment testing) -------------
+        # These default to 'ideal' and are only used by runs/deploy/ fault
+        # injection: they model track slip, turn-efficiency error, UART/board
+        # latency and the command dead-band of the real chassis.
+        self.speed_scale = float(self.declare_parameter('speed_scale', 1.0).value)
+        self.yaw_scale = float(self.declare_parameter('yaw_scale', 1.0).value)
+        self.cmd_delay = float(self.declare_parameter('cmd_delay', 0.0).value)
+        self.v_deadband = float(self.declare_parameter('v_deadband', 0.0).value)
+        self.w_deadband = float(self.declare_parameter('w_deadband', 0.0).value)
+
         self.ready = False
         self.ready_at = None
         self.last_ready = 0.0
@@ -91,6 +102,7 @@ class LowerEmulator(Node):
         self.yaw_raw = 0.0
         self.yaw_valid = False
         self.last_yaw_sample = 0.0
+        self._delay_q = deque()      # (due_sim, v, w) when cmd_delay > 0
 
         self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_vel_topic, 10)
         self.reply_pub = self.create_publisher(String, self.reply_topic, 10)
@@ -102,7 +114,9 @@ class LowerEmulator(Node):
             f'lower emulator: v={self.forward_speed:.2f}m/s '
             f'turn={self.turn_min_rate:.2f}-{self.turn_max_rate:.2f}rad/s '
             f'tol={self.turn_tol_deg:.1f}deg yaw@{self.yaw_rate_hz:.0f}Hz '
-            f'cmd={self.cmd_topic}')
+            f'cmd={self.cmd_topic} fault={self.speed_scale:.2f}/'
+            f'{self.yaw_scale:.2f}/{self.cmd_delay:.2f}s/'
+            f'{self.v_deadband:.2f}/{self.w_deadband:.2f}')
 
     # ------------------------------------------------------------------ helpers
     def now_s(self) -> float:
@@ -254,10 +268,27 @@ class LowerEmulator(Node):
             else:
                 vl = self.direct_left * 2.0 * math.pi * self.wheel_radius
                 vr = self.direct_right * 2.0 * math.pi * self.wheel_radius
+                v_cmd = 0.5 * (vl + vr)
+                w_cmd = (vr - vl) / self.track_gauge
+                # real chassis: slip scales forward, turn efficiency scales yaw,
+                # the firmware ignores sub-dead-band commands, and the UART +
+                # speed-loop add a transport delay.
+                v_cmd *= self.speed_scale
+                w_cmd *= self.yaw_scale
+                if abs(v_cmd) < self.v_deadband:
+                    v_cmd = 0.0
+                if abs(w_cmd) < self.w_deadband:
+                    w_cmd = 0.0
+                if self.cmd_delay > 0.0:
+                    # replay the command from `cmd_delay` seconds ago
+                    self._delay_q.append((now, v_cmd, w_cmd))
+                    cut = now - self.cmd_delay
+                    while self._delay_q and self._delay_q[0][0] < cut:
+                        _, v_cmd, w_cmd = self._delay_q.popleft()
                 self.zero_latched = False
                 self.cmd_vel_pub.publish(Twist(
-                    linear=Vector3(x=0.5 * (vl + vr)),
-                    angular=Vector3(z=(vr - vl) / self.track_gauge)))
+                    linear=Vector3(x=v_cmd),
+                    angular=Vector3(z=w_cmd)))
         elif self.state == 'turn':
             err = wrap_angle(self.target_yaw - self.yaw)
             w = clamp(self.turn_kp * err, -self.turn_max_rate, self.turn_max_rate)

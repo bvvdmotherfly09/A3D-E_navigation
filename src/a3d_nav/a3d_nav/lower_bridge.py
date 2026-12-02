@@ -170,6 +170,7 @@ class LowerBridge(Node):
         self.zero_since = None
         self.stopped = True
         self.last_log = 0.0
+        self.last_query = 0.0
         self.cmd_count = 0
         self.spin_remaining = 0.0
         self.spin_started = False
@@ -264,6 +265,14 @@ class LowerBridge(Node):
                 self.spin_active = False
                 self._finish_spin()
         elif upper.startswith('STATUS'):
+            # A STATUS with ready=1 proves the board is up even if the bridge
+            # opened the port after the READY burst (README: 'send ? instead').
+            if 'ready=1' in line.lower() and not self.ready:
+                self.get_logger().info(f'lower ready via STATUS: {line[:40]}')
+                self.ready = True
+                if not self.spin_started:
+                    self.spin_started = True
+                    self._finish_spin()
             self.get_logger().debug(f'<- {line}')
         else:
             self.get_logger().debug(f'<- {line}')
@@ -323,6 +332,14 @@ class LowerBridge(Node):
         for line in self.transport.poll():
             self._handle_reply(line)
         if not self.ready:
+            # The board may have finished its READY burst before we opened the
+            # port; poll STATUS until it answers ready=1.
+            if now - self.last_query > 3.0:
+                self.last_query = now
+                try:
+                    self.transport.send('?')
+                except Exception:  # noqa: BLE001 - serial unplug
+                    pass
             return
 
         # The startup spin is a single long action per chunk; do not let the

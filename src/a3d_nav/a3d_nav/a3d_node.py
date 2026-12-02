@@ -107,6 +107,8 @@ class A3DNode(Node):
                 self.declare_parameter('predict_reset_blend', 1.0).value),
             pose_rate_hz=float(
                 self.declare_parameter('pose_update_hz', 0.0).value),
+            max_correction=float(
+                self.declare_parameter('predict_max_correction', 0.10).value),
         ))
         self._last_tick = time.monotonic()
         self._last_cmd_v = 0.0
@@ -851,6 +853,7 @@ class A3DNode(Node):
                 'predict_v_scale': self.predictor.p.v_scale,
                 'predict_w_scale': self.predictor.p.w_scale,
                 'predict_reset_blend': self.predictor.p.reset_blend,
+                'predict_max_correction': self.predictor.p.max_correction,
             },
             'goal': [self.goal_x, self.goal_y],
         }

@@ -45,7 +45,7 @@ def test_dt_cap():
 
 
 def test_hard_reset_overwrites():
-    pp = make()
+    pp = make(max_correction=0.0)      # no cap: test the raw overwrite
     pp.reset(0.0, 0.0, 0.0, stamp=0.0)
     pp.predict(0.1, 0.3, 0.0)
     err = pp.reset(5.0, -2.0, 1.0, stamp=0.1, wall=0.1)
@@ -55,7 +55,7 @@ def test_hard_reset_overwrites():
 
 
 def test_soft_reset_blend():
-    pp = make(reset_blend=0.5)
+    pp = make(reset_blend=0.5, max_correction=0.0)
     pp.reset(0.0, 0.0, 0.0, stamp=0.0)
     pp.reset(2.0, 0.0, 0.0, stamp=0.1)
     assert pp.pose()[0] == pytest.approx(1.0)
@@ -107,3 +107,22 @@ def test_disabled_does_not_move():
     pp.reset(0.0, 0.0, 0.0, stamp=0.0)
     pp.predict(0.5, 1.0, 1.0)
     assert pp.pose() == pytest.approx((0.0, 0.0, 0.0), abs=1e-12)
+
+
+def test_correction_cap():
+    pp = make(max_correction=0.10)
+    pp.reset(0.0, 0.0, 0.0, stamp=0.0)
+    err = pp.reset(1.0, 0.0, 0.0, stamp=0.1)       # 1 m LIO jump
+    assert err == pytest.approx(1.0, abs=1e-9)      # diagnostic keeps the real gap
+    assert pp.pose()[0] == pytest.approx(0.10, abs=1e-9)
+    assert pp.clamped == 1
+    pp.reset(1.0, 0.0, 0.0, stamp=0.2)              # converges at 10 cm/anchor
+    assert pp.pose()[0] == pytest.approx(0.20, abs=1e-9)
+
+
+def test_small_correction_not_capped():
+    pp = make(max_correction=0.10)
+    pp.reset(0.0, 0.0, 0.0, stamp=0.0)
+    pp.reset(0.03, 0.0, 0.0, stamp=0.1)
+    assert pp.pose()[0] == pytest.approx(0.03, abs=1e-9)
+    assert pp.clamped == 0

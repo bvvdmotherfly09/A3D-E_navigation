@@ -52,6 +52,12 @@ def generate_launch_description() -> LaunchDescription:
           'direct = V,<l>,<r> track rps (needs the newer firmware); '
           'actions = F/B/L/R small steps (works on the stock firmware)'),
         a('lio_config', os.path.join(lio_share, 'config', 'lio_robot.yaml')),
+        a('pose_predict', 'true', 'dead-reckon the pose between LIO anchors'),
+        a('pose_update_hz', '0.0', 'fr1 cap; 0 = every LIO frame'),
+        a('predict_v_scale', '1.0', 'track forward scale (calibrated)'),
+        a('predict_w_scale', '1.0', 'track yaw-rate scale (calibrated)'),
+        a('predict_max_correction', '0.10',
+          'max pose correction per LIO anchor [m]'),
     ]
 
     lio = Node(
@@ -97,6 +103,16 @@ def generate_launch_description() -> LaunchDescription:
                 'startup_spin': ParameterValue(LaunchConfiguration('startup_spin'),
                                                value_type=bool),
                 'scan_enabled': ParameterValue(LaunchConfiguration('scan'), value_type=bool),
+                'pose_predict': ParameterValue(
+                    LaunchConfiguration('pose_predict'), value_type=bool),
+                'pose_update_hz': ParameterValue(
+                    LaunchConfiguration('pose_update_hz'), value_type=float),
+                'predict_v_scale': ParameterValue(
+                    LaunchConfiguration('predict_v_scale'), value_type=float),
+                'predict_w_scale': ParameterValue(
+                    LaunchConfiguration('predict_w_scale'), value_type=float),
+                'predict_max_correction': ParameterValue(
+                    LaunchConfiguration('predict_max_correction'), value_type=float),
             },
         ],
     )

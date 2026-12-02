@@ -55,8 +55,9 @@ def yaw_of(q) -> float:
 
 
 class Bench(Node):
-    def __init__(self, pose_topic: str | None) -> None:
+    def __init__(self, pose_topic: str | None, link=None) -> None:
         super().__init__('a3de_bench_turn')
+        self.link = link
         self.imu = []
         self.pose = []
         self.pose_xy = None
@@ -85,13 +86,19 @@ class Bench(Node):
         while rclpy.ok() and self.now() < end:
             rclpy.spin_once(self, timeout_sec=0.02)
 
+    def send_line(self, line: str) -> None:
+        if self.link is not None:
+            self.link.send(line)
+        else:
+            self.low.publish(String(data=line))
+
     def send(self, v: float, w: float) -> tuple[float, float]:
         vl = v - 0.5 * w * GAUGE
         vr = v + 0.5 * w * GAUGE
         k = 2.0 * math.pi * WHEEL_R
         sl = max(-MAX_RPS_L, min(MAX_RPS_L, vl / k))
         sr = max(-MAX_RPS_R, min(MAX_RPS_R, vr / k))
-        self.low.publish(String(data=f'V,{sl:.3f},{sr:.3f}'))
+        self.send_line(f'V,{sl:.3f},{sr:.3f}')
         return sl, sr
 
     def run(self) -> int:
@@ -104,7 +111,7 @@ class Bench(Node):
         print('|---|---:|---|---:|---:|')
         gains = []
         for label, w, dur in CASES:
-            self.low.publish(String(data='S'))
+            self.send_line('S')
             self.spin(SETTLE)
             self.imu.clear()
             self.pose.clear()
@@ -114,7 +121,7 @@ class Bench(Node):
             while self.now() < t_end:
                 self.send(0.0, w)
                 self.spin(0.05)
-            self.low.publish(String(data='S'))
+            self.send_line('S')
             self.spin(0.4)
             m = self.measure(dur)
             if m is None:
@@ -127,10 +134,38 @@ class Bench(Node):
                   f'{wm:+.3f} | {gain:.2f} |')
         if gains:
             g = sum(gains) / len(gains)
-            print(f'\nmean |gain| = {abs(g):.2f}  ->  put w_scale: {g:.2f} '
-                  f'in config/robot.yaml')
-            if self.pose:
-                print('pose source present: forward gain can be measured the same way')
+            print(f'\nmean |gain| = {abs(g):.2f}  ->  put predict_w_scale: '
+                  f'{abs(g):.2f} in config/robot.yaml')
+            print('(predict_w_scale is the factor A3D applies to its commanded '
+                  'yaw rate between LIO anchors)')
+
+        # ---- forward scale for the dead-reckoning predictor ----------------
+        if self.pose:
+            self.send_line('S')
+            self.spin(SETTLE)
+            self.pose.clear()
+            v_cmd = 0.15
+            print('\n| forward | cmd v | v_measured | gain |')
+            print('|---|---:|---:|---:|')
+            self.send(v_cmd, 0.0)
+            t_end = self.now() + 4.0
+            while self.now() < t_end:
+                self.send(v_cmd, 0.0)
+                self.spin(0.05)
+            self.send_line('S')
+            self.spin(0.4)
+            m = self.measure(4.0)
+            if m is not None:
+                v_meas = m[1]
+                print(f'| V=1.0 | {v_cmd:.2f} | {v_meas:.3f} | '
+                      f'{v_meas / v_cmd:.2f} |')
+                print(f'\n-> put predict_v_scale: {v_meas / v_cmd:.2f} '
+                      f'in config/robot.yaml')
+            else:
+                print('| V=1.0 | no pose data | — | — |')
+        else:
+            print('\nforward scale not measured (run with --pose-topic '
+                  '/lio/odometry on the vehicle)')
         return 0
 
     def measure(self, dur: float):
@@ -172,15 +207,31 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--pose-topic', default='/lio/odometry',
                     help='FAST-LIO odometry for the yaw/speed cross-check')
+    ap.add_argument('--port', default='/dev/a3de_lower',
+                    help='lower UART; the bridge must not be running')
+    ap.add_argument('--baud', type=int, default=115200)
     args = ap.parse_args()
+
+    link = None
+    if args.port:
+        try:
+            from a3de_deploy.serial_link import LowerLink
+            link = LowerLink(args.port, args.baud)
+            print(f'lower link: {args.port}@{args.baud} (direct)')
+        except Exception as exc:  # noqa: BLE001
+            print(f'lower link: cannot open {args.port}: {exc}; '
+                  f'falling back to /lower/cmd (simulation only)')
+
     rclpy.init()
-    node = Bench(args.pose_topic)
+    node = Bench(args.pose_topic, link)
     try:
         rc = node.run()
     except (KeyboardInterrupt, ExternalShutdownException):
         rc = 130
     finally:
-        node.low.publish(String(data='S'))
+        node.send_line('S')
+        if link is not None:
+            link.close()
         node.destroy_node()
         rclpy.shutdown()
     return rc

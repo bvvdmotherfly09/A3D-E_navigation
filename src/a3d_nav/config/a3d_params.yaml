@@ -90,6 +90,7 @@
     predict_v_scale: 1.0    # track forward scale calibration
     predict_w_scale: 1.0    # track yaw-rate scale calibration
     predict_reset_blend: 1.0  # 1.0 = hard overwrite at every anchor
+    predict_max_correction: 0.10  # [m] cap one anchor correction (LIO jumps)
 
     # output
     log_csv: ~/.ros/a3d_run.csv
