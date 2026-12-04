@@ -71,6 +71,8 @@ def generate_launch_description() -> LaunchDescription:
         a('auto_align', 'false',
           'optional: bootstrap map->ENU yaw after 5 m; set initial_psi '
           'or enable after a straight calibration run'),
+        a('update_psi', 'false',
+          'experimental: let GNSS update map->ENU yaw after enough turning'),
         a('enu_log_csv', '~/.ros/a3de/enu.csv', 'ENU EKF diagnostic CSV'),
     ]
 
@@ -162,6 +164,8 @@ def generate_launch_description() -> LaunchDescription:
                 LaunchConfiguration('initial_psi'), value_type=float),
             'auto_align': ParameterValue(
                 LaunchConfiguration('auto_align'), value_type=bool),
+            'update_psi': ParameterValue(
+                LaunchConfiguration('update_psi'), value_type=bool),
             'log_csv': LaunchConfiguration('enu_log_csv'),
             'use_sim_time': False,
         }],

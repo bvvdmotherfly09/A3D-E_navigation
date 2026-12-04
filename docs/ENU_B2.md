@@ -36,6 +36,11 @@
 同时乘同一个 `T_enu_map`；`map_to_level_body()` 得到的车体系点云与在 `map`
 系里完全一致。改变的是目标、到达判定和 A3D-E 的逃逸相位所在的全局参考系。
 
+**TF 时间戳必须原子**：`enu→map` 用产生它的那帧 LIO 时间戳发布，不能用
+`now`。否则 A3D 查 `enu→base_link` 时会把“旧的 enu→map”和“新的 LIO 位姿”拼在
+一起；LIO 一漂移，A3D 看到的 ENU 位姿会和 `/odom_enu` 差出几米（course 实测
+过）。
+
 ---
 
 ## 2. 坐标系与状态
@@ -85,8 +90,9 @@ d² = yᵀ S⁻¹ y
 - GNSS 更新频率默认 **1 Hz**，不是原始 10 Hz；10 Hz fix 只用来刷新最新值。
 - `R` 优先用 `NavSatFix.position_covariance`；为 0 时用 `gnss_sigma`（默认 1.2 m
   仿真 / 1.5 m 实车）。
-- `allow_yaw`：只有最近 10 s 累计转角 ≥20° 时，才允许 GNSS 更新 `ψ`；直线段
-  冻结 `ψ`，否则位置新息的互协方差会让噪声慢慢旋转全局系（实车/仿真都验证过）。
+- `allow_yaw`：默认 `update_psi=false`，`ψ` 完全冻结在 `initial_psi/auto_align`
+  的值；即使打开，也要求最近 10 s **净转角** ≥20°。位置新息的互协方差会让噪声
+  慢慢旋转全局系；实测在 course 上让 GNSS 自由更新 ψ 会偏到 -25°，故默认关闭。
 
 ### 2.3 10 m 跳变与重锚
 
@@ -145,7 +151,8 @@ FAST-LIO 的 `gnss_aid_enable` 已关闭，避免与 enu_bridge 双重修正。
 | `gnss_update_hz` | 1.0 | 1.0 | 低频消费 |
 | `initial_psi` | 0.0 | 0.0 | map→ENU 初始旋转 |
 | `initial_yaw_sigma_deg` | 10 | 10 | 初始 ψ 不确定度 |
-| `auto_align` | `false` | `false` | 5 m 后强制拟合 ψ；仿真 map≈ENU 时不需要 |
+| `auto_align` | `false` | `false` | 5 m 后拟合一次 ψ；仿真 map≈ENU 时不需要 |
+| `update_psi` | `false` | `false` | 实验项：足够转弯后让 GNSS 更新 ψ；默认冻结更稳 |
 | `reanchor_time` | 10 s | 10 s | 重锚 probation |
 | `reanchor_dist` | 2 m | 2 m | 重锚所需真实位移 |
 
@@ -169,6 +176,10 @@ FAST-LIO 的 `gnss_aid_enable` 已关闭，避免与 enu_bridge 双重修正。
    人工干预。
 5. **GNSS 失锁**：`health=DEGRADED`，EKF 继续用 LIO 增量递推，误差随时间增长；
    恢复后经门控/重锚收敛。
+6. **`a3d_course` 坡面仍是 LIO 的短板**：ENU 层能把目标/到达切到全局系，但
+   FAST-LIO 在坡面可能一次漂 6–10 m；此时 GNSS 新息超过门控，EKF 先按 LIO
+   递推，10 s 后才重锚。field/corridor 这类平地任务已验证到达；course 需要
+   更强的 LIO/回环或更激进的退化检测，不是单靠 ENU 层能解决的。
 
 ---
 

@@ -139,6 +139,10 @@ class EnuBridge(Node):
             self.declare_parameter('initial_psi', 0.0).value)
         self.auto_align = bool(
             self.declare_parameter('auto_align', True).value)
+        # GNSS position alone only weakly observes the map->ENU yaw.  Keep it
+        # fixed by default; enable only for experiments with enough excitation.
+        self.update_psi = bool(
+            self.declare_parameter('update_psi', False).value)
         self.auto_align_min_dist = float(
             self.declare_parameter('auto_align_min_dist', 5.0).value)
         self.auto_align_min_pairs = int(
@@ -369,7 +373,7 @@ class EnuBridge(Node):
             if not self.ekf.initialized:
                 self._init_from_gnss(now)
             if self.ekf.initialized:
-                self._publish_all(now, x, y, yaw, z, 0.0)
+                self._publish_all(now, x, y, yaw, z, stamp)
             return
 
         lx, ly, lz, lyaw, lstamp = self.last_lio
@@ -379,7 +383,7 @@ class EnuBridge(Node):
             # update if it is due, because the fix path is independent.
             if self.ekf.initialized:
                 self._maybe_gnss_update(now)
-                self._publish_all(now, x, y, yaw, z, 0.0)
+                self._publish_all(now, x, y, yaw, z, stamp)
             return
 
         dx = x - lx
@@ -391,7 +395,7 @@ class EnuBridge(Node):
             if not self.ekf.initialized:
                 return
             # the first delta was consumed by initialisation
-            self._publish_all(now, x, y, yaw, z, 0.0)
+            self._publish_all(now, x, y, yaw, z, stamp)
             return
 
         if not self.ekf.predict(dx, dy, dpsi, dt):
@@ -405,7 +409,7 @@ class EnuBridge(Node):
             self._maybe_gnss_update(now)
             self._maybe_reanchor(x, y, now)
 
-        self._publish_all(now, x, y, yaw, z, dt)
+        self._publish_all(now, x, y, yaw, z, stamp)
 
     def _maybe_gnss_update(self, now: float) -> None:
         if not self._gnss_usable(now) or self.gnss_latest is None:
@@ -415,7 +419,7 @@ class EnuBridge(Node):
             return
         stamp, e, n, sigma, _cxx, _cyy = self.gnss_latest
         d2, ok = self.ekf.update_gnss(
-            e, n, sigma, allow_yaw=self._yaw_excited(now))
+            e, n, sigma, allow_yaw=self.update_psi and self._yaw_excited(now))
         self.last_d2 = d2
         self.last_gnss_update = now
         if ok:
@@ -453,22 +457,25 @@ class EnuBridge(Node):
                 and moved >= self.reanchor_dist
                 and self.ekf.reject_streak > 0):
             _stamp, e, n, _sigma, _cxx, _cyy = self.gnss_latest
+            streak = self.ekf.reject_streak
             self.ekf.reanchor(e, n)
             self.last_accept_time = now
             self.last_accept_pose = ((self.last_lio[0], self.last_lio[1])
                                      if self.last_lio is not None else None)
             self.reanchor_until = now + 5.0
             self.get_logger().warning(
-                f'GNSS re-anchor after {self.ekf.reject_streak} rejects: '
+                f'GNSS re-anchor after {streak} rejects: '
                 f'E={e:.2f} N={n:.2f}')
 
     # ---------------------------------------------------------------- outputs
     def _publish_all(self, now: float, x: float, y: float, yaw: float,
-                     z: float, dt: float) -> None:
+                     z: float, stamp: float) -> None:
         psi, tx, ty = self.ekf.transform_map_pose(x, y, yaw)
         yaw_enu = wrap_angle(yaw + psi)
         self.t_map = (psi, tx, ty)
-        self._publish_tf(now, psi, tx, ty)
+        # Use the LIO stamp, not wall/sim "now": enu->map and map->base_link
+        # must share a timestamp so tf2 composes an atomic global pose.
+        self._publish_tf(now, psi, tx, ty, stamp)
         self._publish_odom(now, z, yaw_enu)
         self._publish_align(now, x, y, yaw, yaw_enu)
         if self.csv_writer is not None:
@@ -482,9 +489,19 @@ class EnuBridge(Node):
                 int(self.ekf.accept_count > 0), self.ekf.reject_streak,
                 self.health, f'{x:.3f}', f'{y:.3f}', f'{math.degrees(yaw):.2f}'])
 
-    def _publish_tf(self, now: float, psi: float, tx: float, ty: float) -> None:
+    def _publish_tf(self, now: float, psi: float, tx: float, ty: float,
+                    stamp: float) -> None:
         tr = TransformStamped()
-        tr.header.stamp = self.get_clock().now().to_msg()
+        if stamp > 0.0:
+            sec = int(math.floor(stamp))
+            nsec = int(round((stamp - sec) * 1e9))
+            if nsec >= 1000000000:
+                sec += 1
+                nsec -= 1000000000
+            tr.header.stamp.sec = sec
+            tr.header.stamp.nanosec = nsec
+        else:
+            tr.header.stamp = self.get_clock().now().to_msg()
         tr.header.frame_id = self.enu_frame
         tr.child_frame_id = self.lio_map_frame
         tr.transform.translation.x = float(tx)

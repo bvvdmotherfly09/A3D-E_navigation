@@ -34,8 +34,8 @@ from .gnss_align import wrap_angle
 @dataclass
 class EnuEkfParams:
     # Process noise: how much we distrust the LIO increment.
-    sigma_trans: float = 0.02          # [m] constant part per LIO frame
-    sigma_trans_rel: float = 0.01      # fraction of the travelled distance
+    sigma_trans: float = 0.05          # [m] constant part per LIO frame
+    sigma_trans_rel: float = 0.02      # fraction of the travelled distance
     sigma_yaw_deg: float = 0.02        # [deg] per frame: slow map-frame drift
     # Measurement noise fallback when NavSatFix has no covariance.
     sigma_gnss: float = 1.50           # [m]

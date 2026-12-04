@@ -157,6 +157,8 @@ def generate_launch_description() -> LaunchDescription:
                 LaunchConfiguration('initial_psi'), value_type=float),
             'auto_align': ParameterValue(
                 LaunchConfiguration('auto_align'), value_type=bool),
+            'update_psi': ParameterValue(
+                LaunchConfiguration('update_psi'), value_type=bool),
             'auto_align_min_dist': 5.0,
             'reanchor_time': 10.0,
             'reanchor_dist': 2.0,
@@ -284,6 +286,8 @@ def generate_launch_description() -> LaunchDescription:
                               description='initial map->ENU yaw [rad]; auto_align refines it'),
         DeclareLaunchArgument('auto_align', default_value='false',
                               description='optional: bootstrap map->ENU yaw after 5 m; off in sim because map==ENU'),
+        DeclareLaunchArgument('update_psi', default_value='false',
+                              description='experimental: let GNSS update psi after enough turning'),
         DeclareLaunchArgument('enu_log_csv', default_value='',
                               description='optional ENU EKF diagnostic CSV'),
         DeclareLaunchArgument('lio_config', default_value=os.path.join(
