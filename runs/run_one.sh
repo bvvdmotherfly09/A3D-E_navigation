@@ -88,6 +88,8 @@ ARGS=(
   "startup_spin:=false" "startup_spin_deg:=0.0"
   "pose_predict:=${POSE_PREDICT:-true}" "pose_update_hz:=${POSE_UPDATE_HZ:-0.0}"
   "control_rate_hz:=${CONTROL_HZ:-16.0}"
+  "scan_enabled:=${SCAN_ENABLED:-false}" "scan_rate:=${SCAN_RATE:-0.6}"
+  "scan_timeout:=${SCAN_TIMEOUT:-45.0}"
   "predict_v_scale:=${PREDICT_V_SCALE:-1.0}"
   "predict_w_scale:=${PREDICT_W_SCALE:-1.0}"
   "sim_speed_scale:=${SIM_SPEED_SCALE:-1.0}"

@@ -121,6 +121,12 @@ def generate_launch_description() -> LaunchDescription:
                 'map_frame': 'enu',
                 'local_map_topic': '/enu/local_map',
                 'use_gnss_goal': False,
+                'scan_enabled': ParameterValue(
+                    LaunchConfiguration('scan_enabled'), value_type=bool),
+                'scan_rate': ParameterValue(
+                    LaunchConfiguration('scan_rate'), value_type=float),
+                'scan_timeout': ParameterValue(
+                    LaunchConfiguration('scan_timeout'), value_type=float),
             },
         ],
     )
@@ -288,6 +294,12 @@ def generate_launch_description() -> LaunchDescription:
                               description='optional: bootstrap map->ENU yaw after 5 m; off in sim because map==ENU'),
         DeclareLaunchArgument('update_psi', default_value='false',
                               description='experimental: let GNSS update psi after enough turning'),
+        DeclareLaunchArgument('scan_enabled', default_value='false',
+                              description='in-place 360 deg scan before navigation'),
+        DeclareLaunchArgument('scan_rate', default_value='0.6',
+                              description='scan turn rate [rad/s]'),
+        DeclareLaunchArgument('scan_timeout', default_value='45.0',
+                              description='scan timeout [s]'),
         DeclareLaunchArgument('enu_log_csv', default_value='',
                               description='optional ENU EKF diagnostic CSV'),
         DeclareLaunchArgument('lio_config', default_value=os.path.join(
