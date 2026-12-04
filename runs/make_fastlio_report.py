@@ -299,8 +299,10 @@ def fig_keyframes(run_dir, out, n=3):
         cloud = s.get("cloud", np.empty((0, 3)))
         if len(cloud):
             c = cloud
-            ax.scatter(c[:, 0], c[:, 1], c[:, 2], c=c[:, 2], cmap="viridis",
-                       s=2.0, alpha=0.55, linewidths=0)
+            # grey cloud (by height) so the TFSH colours (h) stay readable
+            ax.scatter(c[:, 0], c[:, 1], c[:, 2], c=c[:, 2], cmap="Blues",
+                       vmin=-0.3, vmax=1.5, s=9.0, alpha=0.85,
+                       linewidths=0, depthshade=False)
         h = s.get("h", np.zeros(0))
         angles = s.get("angles", np.zeros(0))
         if len(h) and len(angles) == len(h):
@@ -329,6 +331,55 @@ def fig_keyframes(run_dir, out, n=3):
                      f"d={float(s.get('dist', 0)):.1f} m  {st}"
                      + (f" / {esc}" if esc else ""), fontsize=9)
     fig.suptitle(f"{name}: local map + sector TFSH + chosen path", fontsize=12)
+    fig.tight_layout()
+    fig.savefig(out, dpi=180)
+    plt.close(fig)
+
+
+# --------------------------------------------------------------------------- #
+def fig_tfsf(run_dir, out, n=3):
+    """Polar TFSH / TFSF of the key frames (clearer than the 3D rays)."""
+    snaps = load_snapshots(run_dir)
+    if not snaps:
+        return
+    idxs = [0, len(snaps) // 2, len(snaps) - 1] if len(snaps) > n else list(range(len(snaps)))
+    esc = [i for i, s in enumerate(snaps)
+           if s.get("escape", {}).get("mode") == "ESCAPE"]
+    idxs = (idxs + esc[:1])[:n]
+    m = meta(run_dir)
+    name = world_name(run_dir, m)
+    fig = plt.figure(figsize=(5.0 * len(idxs), 4.8))
+    cmap = plt.get_cmap("RdYlGn")
+    for k, i in enumerate(idxs):
+        s = snaps[i]
+        ax = fig.add_subplot(1, len(idxs), k + 1, projection="polar")
+        h = np.asarray(s.get("h", []), dtype=float)
+        ang = np.asarray(s.get("angles", []), dtype=float)
+        if len(h) and len(ang) == len(h):
+            ax.bar(ang, h, width=1.9 * np.pi / len(h),
+                   color=[cmap(float(np.clip(v, 0, 1))) for v in h],
+                   alpha=0.85, edgecolor="none", label="TFSH h_i")
+            att = np.asarray(s.get("attraction", []), dtype=float)
+            if len(att) == len(ang) and np.isfinite(att).any():
+                a = att / max(np.nanmax(att), 1e-9)
+                ax.plot(ang, a, color="k", lw=1.2, label="TFSF (norm.)")
+        gb = float(s.get("goal_bearing", 0.0))
+        ax.plot([gb, gb], [0, 1.05], color="#1565c0", ls="--", lw=1.4,
+                label="goal bearing")
+        th = float(s.get("theta", 0.0))
+        ax.plot([th, th], [0, 1.05], color="#d50000", lw=3.0, label="chosen")
+        ax.set_ylim(0, 1.05)
+        ax.set_theta_zero_location("E")
+        ax.set_theta_direction(1)
+        ax.set_rticks([0.25, 0.5, 0.75, 1.0])
+        ax.tick_params(labelsize=7)
+        ax.set_title(f"#{i} t={float(s.get('stamp', 0)):.0f}s "
+                     f"d={float(s.get('dist', 0)):.1f}m {s.get('state', '')}",
+                     fontsize=9, pad=14)
+        if k == 0:
+            ax.legend(loc="lower left", bbox_to_anchor=(-0.15, -0.12), fontsize=7)
+    fig.suptitle(f"{name}: A3D TFSH (24 sectors) + TFSF and chosen heading",
+                 fontsize=12)
     fig.tight_layout()
     fig.savefig(out, dpi=180)
     plt.close(fig)
@@ -400,11 +451,18 @@ def main():
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     for run_dir in args.run:
-        name = os.path.relpath(run_dir, os.path.join(ROOT, "runs", "fastlio_eval"))
+        base = os.path.join(ROOT, "runs", "fastlio_eval")
+        if os.path.commonpath([os.path.abspath(run_dir), base]) == base:
+            name = os.path.relpath(run_dir, base)
+        else:  # e.g. runs/latest_eval/<map>/<arm>
+            name = (os.path.basename(os.path.dirname(run_dir.rstrip('/')))
+                    + "/" + os.path.basename(run_dir.rstrip('/')))
         tag = name.replace("/", "_")
         fig_traj3d(run_dir, os.path.join(args.out, f"traj3d_{tag}.png"))
         fig_keyframes(run_dir, os.path.join(args.out, f"keyframes_{tag}.png"),
                       n=args.nkeys)
+        fig_tfsf(run_dir, os.path.join(args.out, f"tfsf_{tag}.png"),
+                 n=args.nkeys)
         print("wrote", tag)
     fig_summary(args.run, os.path.join(args.out, "summary.png"))
     lines = ["# FAST-LIO A3D-E runs", "",
