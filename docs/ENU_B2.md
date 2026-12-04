@@ -178,12 +178,23 @@ FAST-LIO 的 `gnss_aid_enable` 已关闭，避免与 enu_bridge 双重修正。
    恢复后经门控/重锚收敛。
 6. **`a3d_course` 坡面仍是 LIO 的短板**：ENU 层能把目标/到达切到全局系，但
    FAST-LIO 在坡面可能一次漂 6–10 m；此时 GNSS 新息超过门控，EKF 先按 LIO
-   递推，10 s 后才重锚。field/corridor 这类平地任务已验证到达；course 需要
+   递推，10 s 后才重锚。field/slalom 这类平地任务已验证到达；course 需要
    更强的 LIO/回环或更激进的退化检测，不是单靠 ENU 层能解决的。
 
 ---
 
-## 7. 验证
+## 7. 验证结果（2026-12-04，ENU B2）
+
+| 场景 | 结果 | 真值终点误差 | 说明 |
+| --- | --- | ---: | --- |
+| `obst_field` (14,0) | **ARRIVED** 68.4 s | **0.33 m** | 平地，ENU 位姿与真值全程 <0.3 m |
+| `obst_slalom3` (16,0) | **ARRIVED** 75.2 s | **0.30 m** | 平面急转，LIO 单独跑曾漂 30 m；ENU 层拉回 |
+| `a3d_course` (22,0) | STALLED @120 s | — | 坡面 LIO 漂 6–10 m，GNSS 新息超门控，10 s 后重锚；仍待 LIO/回环改进 |
+
+`obst_field` 与 `obst_slalom3` 的 `/gnss/align` 全程 `GOOD`，`d2` 大多 <2；
+`a3d_course` 出现 `DEGRADED/REANCHOR`，属于 LIO 坡面退化的已知边界。
+
+## 8. 命令
 
 ```bash
 # 单元测试（无 ROS）
