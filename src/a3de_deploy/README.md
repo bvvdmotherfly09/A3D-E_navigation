@@ -4,6 +4,12 @@
 launch、实车参数、**FAST-LIO2 紧耦合里程计与 15 m 局部图**、上电自检、车上转向
 标定、systemd/udev 资产。
 
+> **ENU（2026-12-04）**：实车/A3D 现在直接在 **GNSS ENU** 下规划。
+> `enu_bridge`（`a3d_nav`）用 FAST-LIO 帧间增量 + 低频门控 GNSS 估计 ENU 位姿，
+> 发布 `TF enu→map`、`/odom_enu`、`/enu/local_map`；FAST-LIO 的 `gnss_aid`
+> 已关闭。`goal_x/goal_y` 是 **ENU 坐标**，不再是 FAST-LIO `map` 系相对量。
+> 设计、参数与限制见 **[../docs/ENU_B2.md](../docs/ENU_B2.md)**。
+>
 > **V2（2026-11-30）**：`odom_relay.py` / `odom_math.py` / `a3de_odom` 已删除。
 > 位姿与局部图来自 `fast_lio`：`/lio/odometry`、`/lio/local_map`、TF
 > `map→lio_body→base_link`。下方提到"指令级里程计/`/odom`"的段落是 V1 历史，
@@ -233,12 +239,19 @@ ros2 launch a3de_deploy a3de_robot.launch.py control_mode:=actions
 
 # 记录（另开）
 ros2 bag record -o ~/.ros/bags/$(date +%H%M) \
-  /livox/lidar /livox/imu /lio/odometry /lio/local_map /a3d/motion_setpoint /a3d/status /a3d_e/status
+  /livox/lidar /livox/imu /lio/odometry /lio/local_map /gnss/fix \
+  /odom_enu /enu/local_map /gnss/align \
+  /a3d/motion_setpoint /a3d/status /a3d_e/status
 ```
 
 | 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `goal_x` / `goal_y` | 8 / 0 | **map 系**下的目标（不是经纬度） |
+| `goal_x` / `goal_y` | 8 / 0 | **ENU** 下的目标（不是经纬度） |
+| `gnss_ref_mode` | `first` | `first`=首个 fix 为 ENU 原点；`fixed`=用 `gnss_ref_lat/lon` |
+| `gnss_sigma` | 1.5 | 无 covariance 时的 GNSS 水平 σ [m] |
+| `gnss_update_hz` | 1.0 | GNSS/EKF 低频更新 |
+| `initial_psi` | 0.0 | map→ENU 初始旋转 [rad] |
+| `auto_align` | false | 可选：5 m 后拟合 ψ |
 | `port` | `/dev/a3de_lower` | UART1 |
 | `v_max` | 0.26 | 上限 0.298，别顶满 |
 | `cloud_topic` | `/livox/lidar` | 驱动 `xfer_format:=1` 的 PointCloud2 |
@@ -298,7 +311,7 @@ systemctl stop a3de            # 停（会先发 S 停车）
 | 车不动但 `/a3d/motion_setpoint` 有输出 | 固件不支持 `V` → 改 `control_mode:=actions`；或 bridge 没收到 `READY`（看 `ros2 topic echo /lower/reply`） |
 | 原地转但方向相反 | `V` 的左右 rps 顺序与固件约定相反：把 `lower_bridge` 的 `max_rps_left/right` 对调或串口线序检查 |
 | 走一段后偏离 | `w_scale`/`v_scale` 未标定；IMU 零偏；地面打滑 |
-| 一开始就往墙上撞 | `goal_x/goal_y` 用了仿真坐标；实车目标是 odom 系下的相对量 |
+| 一开始就往墙上撞 | `goal_x/goal_y` 用了仿真坐标；实车目标是 ENU 坐标，检查 `gnss_ref_mode/initial_psi` |
 | `/lio/odometry` 跳变 | 检查是否残留旧的 bridge/odom 发布者（`./runs/kill_stack.sh`） |
 | 启动扫描转不完 | `scan_timeout=60` 内没转够 360°：提高下位机 `V` 转向能力或 `scan_rate` |
 | A3D 频繁 ESCAPE | `vp_progress_radius/frames` 对慢速车太紧（已放宽到 1.0 m/10 s）；或 `w_scale` 没标定导致绕圈 |
@@ -309,11 +322,11 @@ systemctl stop a3de            # 停（会先发 S 停车）
 
 按重要性排序，接口都已经隔离好，替换时不需要动 A3D 算法：
 
-1. **GNSS/绝对航向**。`goal_x/goal_y` 现在是 FAST-LIO `map` 系相对量。要"给经纬度
-   就去"，需要一个 `map->ENU` 的定位源（robot_localization + GNSS，或 RTK 双天线）。
-   A3D 只用到"目标方位"，把这层加在 `on_goal` 之前即可。
-2. **长距离 LIO 漂移**。当前是 15 m 局部图 + iEKF，没有回环；几十米后会有累积漂移。
-   长距离任务需要 GNSS/RTK 重锚或回环重定位，把 `map` 拉回。
+1. **初始 map→ENU 航向**。单点 GNSS 无法在静止时测航向；默认用 `initial_psi`
+   （把车摆在已知朝向），或直行/转弯后用 `auto_align:=true` 估。上车前先看
+   `/gnss/align` 的 `health=GOOD`、`d2` 大多 <9。
+2. **全局建图/回环**。ENU 里程计已把长程漂移压到米级，但没有全局图/回环；
+   后续可用 `/odom_enu` 拼关键帧局部图，再在位姿图上做回环。
 3. **下位机电流/堵转反馈**。D2（位置停滞）默认关闭就是因为它分不清"卡住"和"慢"；
    有电流后可以打开并加"机械卡阻 → 直接 ABORT"的判据。
 

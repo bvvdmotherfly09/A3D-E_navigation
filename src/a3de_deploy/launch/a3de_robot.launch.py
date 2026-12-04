@@ -3,7 +3,8 @@
 
 Nodes started:
   * fast_lio      tight-coupled LiDAR-inertial odometry + 15 m local map
-  * a3d_e_node    the planner + escape layer (from a3d_nav)
+  * enu_bridge    LIO increments + gated GNSS -> ENU pose/TF + ENU local map
+  * a3d_e_node    the planner + escape layer (from a3d_nav), map_frame=enu
   * lower_bridge  setpoint -> UART1 action protocol (transport=serial)
 
 The Livox driver is NOT started here on purpose: install
@@ -38,8 +39,8 @@ def generate_launch_description() -> LaunchDescription:
                                      description=description)
 
     args = [
-        a('goal_x', '8.0', 'goal x in the map frame [m]'),
-        a('goal_y', '0.0', 'goal y in the map frame [m]'),
+        a('goal_x', '8.0', 'goal x in ENU [m]'),
+        a('goal_y', '0.0', 'goal y in ENU [m]'),
         a('port', '/dev/a3de_lower', 'UART1 device (udev symlink)'),
         a('baud', '115200'),
         a('v_max', '0.26', 'cruise speed, must stay below ~0.29 m/s'),
@@ -58,6 +59,19 @@ def generate_launch_description() -> LaunchDescription:
         a('predict_w_scale', '1.0', 'track yaw-rate scale (calibrated)'),
         a('predict_max_correction', '0.10',
           'max pose correction per LIO anchor [m]'),
+        a('gnss_ref_mode', 'first',
+          'first = first fix as ENU origin; fixed = gnss_ref_lat/lon'),
+        a('gnss_ref_lat', '0.0', 'ENU origin latitude (fixed mode)'),
+        a('gnss_ref_lon', '0.0', 'ENU origin longitude (fixed mode)'),
+        a('gnss_sigma', '1.5', 'fallback GNSS horizontal sigma [m]'),
+        a('gnss_update_hz', '1.0', 'low-rate GNSS/EKF update [Hz]'),
+        a('initial_psi', '0.0',
+          'initial map->ENU yaw [rad]; set from a known heading '
+          '(e.g. robot facing ENU +x) or estimate with auto_align'),
+        a('auto_align', 'false',
+          'optional: bootstrap map->ENU yaw after 5 m; set initial_psi '
+          'or enable after a straight calibration run'),
+        a('enu_log_csv', '~/.ros/a3de/enu.csv', 'ENU EKF diagnostic CSV'),
     ]
 
     lio = Node(
@@ -113,8 +127,44 @@ def generate_launch_description() -> LaunchDescription:
                     LaunchConfiguration('predict_w_scale'), value_type=float),
                 'predict_max_correction': ParameterValue(
                     LaunchConfiguration('predict_max_correction'), value_type=float),
+                'map_frame': 'enu',
+                'local_map_topic': '/enu/local_map',
+                'use_gnss_goal': False,
             },
         ],
+    )
+
+    enu = Node(
+        package='a3d_nav',
+        executable='enu_bridge',
+        name='enu_bridge',
+        output='screen',
+        parameters=[{
+            'lio_map_frame': 'map',
+            'enu_frame': 'enu',
+            'base_frame': 'base_link',
+            'gnss_topic': '/gnss/fix',
+            'lio_local_map_topic': '/lio/local_map',
+            'enu_local_map_topic': '/enu/local_map',
+            'odom_topic': '/odom_enu',
+            'rate_hz': 10.0,
+            'map_rate_hz': 5.0,
+            'gnss_update_hz': ParameterValue(
+                LaunchConfiguration('gnss_update_hz'), value_type=float),
+            'gnss_ref_mode': LaunchConfiguration('gnss_ref_mode'),
+            'gnss_ref_lat': ParameterValue(
+                LaunchConfiguration('gnss_ref_lat'), value_type=float),
+            'gnss_ref_lon': ParameterValue(
+                LaunchConfiguration('gnss_ref_lon'), value_type=float),
+            'gnss_sigma': ParameterValue(
+                LaunchConfiguration('gnss_sigma'), value_type=float),
+            'initial_psi': ParameterValue(
+                LaunchConfiguration('initial_psi'), value_type=float),
+            'auto_align': ParameterValue(
+                LaunchConfiguration('auto_align'), value_type=bool),
+            'log_csv': LaunchConfiguration('enu_log_csv'),
+            'use_sim_time': False,
+        }],
     )
 
     bridge = Node(
@@ -133,4 +183,4 @@ def generate_launch_description() -> LaunchDescription:
         condition=UnlessCondition(LaunchConfiguration('dry_run')),
     )
 
-    return LaunchDescription(args + [lio, lio_to_base, a3d, bridge])
+    return LaunchDescription(args + [lio, lio_to_base, enu, a3d, bridge])

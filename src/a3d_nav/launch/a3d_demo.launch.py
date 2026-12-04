@@ -116,8 +116,54 @@ def generate_launch_description() -> LaunchDescription:
                     LaunchConfiguration('warmup_frames'), value_type=int),
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool),
+                # The ENU bridge owns the global frame and GNSS.  A3D plans
+                # directly in ENU against the ENU goal given by the operator.
+                'map_frame': 'enu',
+                'local_map_topic': '/enu/local_map',
+                'use_gnss_goal': False,
             },
         ],
+    )
+
+
+    # ENU bridge: LIO increments + gated GNSS -> ENU pose/TF and ENU 15 m map.
+    # A3D/A3D-E are configured with map_frame:=enu and /enu/local_map.
+    enu = Node(
+        package='a3d_nav',
+        executable='enu_bridge',
+        name='enu_bridge',
+        output='screen',
+        parameters=[{
+            'lio_map_frame': 'map',
+            'enu_frame': 'enu',
+            'base_frame': 'base_link',
+            'gnss_topic': '/gnss/fix',
+            'lio_local_map_topic': '/lio/local_map',
+            'enu_local_map_topic': '/enu/local_map',
+            'odom_topic': '/odom_enu',
+            'rate_hz': 10.0,
+            'map_rate_hz': 5.0,
+            'gnss_update_hz': ParameterValue(
+                LaunchConfiguration('gnss_update_hz'), value_type=float),
+            'gnss_ref_mode': LaunchConfiguration('gnss_ref_mode'),
+            'gnss_ref_lat': ParameterValue(
+                LaunchConfiguration('gnss_ref_lat'), value_type=float),
+            'gnss_ref_lon': ParameterValue(
+                LaunchConfiguration('gnss_ref_lon'), value_type=float),
+            'gnss_sigma': ParameterValue(
+                LaunchConfiguration('gnss_sigma'), value_type=float),
+            'gnss_gate_chi2': 9.21,
+            'initial_psi': ParameterValue(
+                LaunchConfiguration('initial_psi'), value_type=float),
+            'auto_align': ParameterValue(
+                LaunchConfiguration('auto_align'), value_type=bool),
+            'auto_align_min_dist': 5.0,
+            'reanchor_time': 10.0,
+            'reanchor_dist': 2.0,
+            'log_csv': LaunchConfiguration('enu_log_csv'),
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
+                                           value_type=bool),
+        }],
     )
 
     lower_emulator = Node(
@@ -222,7 +268,24 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('sim_w_deadband', default_value='0.0',
                               description='emulator: yaw dead-band [rad/s]'),
         DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
-        DeclareLaunchArgument('warmup_frames', default_value='60'),
+        DeclareLaunchArgument('warmup_frames', default_value='60',
+                              description='ENU bridge settles before A3D plans'),
+        DeclareLaunchArgument('gnss_ref_mode', default_value='fixed',
+                              description='fixed = use gnss_ref_lat/lon; first = first fix'),
+        DeclareLaunchArgument('gnss_ref_lat', default_value='39.9042',
+                              description='ENU origin latitude (sim world reference)'),
+        DeclareLaunchArgument('gnss_ref_lon', default_value='116.4074',
+                              description='ENU origin longitude (sim world reference)'),
+        DeclareLaunchArgument('gnss_sigma', default_value='1.2',
+                              description='fallback GNSS horizontal sigma [m]'),
+        DeclareLaunchArgument('gnss_update_hz', default_value='1.0',
+                              description='low-rate GNSS/EKF update [Hz]'),
+        DeclareLaunchArgument('initial_psi', default_value='0.0',
+                              description='initial map->ENU yaw [rad]; auto_align refines it'),
+        DeclareLaunchArgument('auto_align', default_value='false',
+                              description='optional: bootstrap map->ENU yaw after 5 m; off in sim because map==ENU'),
+        DeclareLaunchArgument('enu_log_csv', default_value='',
+                              description='optional ENU EKF diagnostic CSV'),
         DeclareLaunchArgument('lio_config', default_value=os.path.join(
             lio_share, 'config', 'lio_sim.yaml')),
         DeclareLaunchArgument('drive_mode', default_value='angle'),
@@ -247,6 +310,7 @@ def generate_launch_description() -> LaunchDescription:
         sim,
         lio,
         lio_to_base,
+        enu,
         a3d,
         lower_emulator,
         lower_bridge,

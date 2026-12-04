@@ -1,5 +1,11 @@
 # 履带式地面机器人 Gazebo 仿真环境
 
+> **ENU 全局层（2026-12-04，分支 `feat/enu-b2`）**：A3D/A3D-E 现在直接在
+> **GNSS ENU** 下规划。`enu_bridge` 用 FAST-LIO 帧间增量做预测、低频门控
+> GNSS 做位置观测，输出 `TF enu→map`、`/odom_enu` 与 `/enu/local_map`；
+> FAST-LIO 的 `gnss_aid` 已关闭，GNSS 只被消费一次。参数、限制与验证见
+> **[docs/ENU_B2.md](docs/ENU_B2.md)**。
+
 ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机器人仿真，
 包含 **Livox Mid-360 激光雷达 + 雷达内置 IMU + GNSS** 三类虚拟传感器，以及
 160 m × 160 m 的起伏地形。

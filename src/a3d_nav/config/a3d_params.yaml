@@ -9,14 +9,15 @@
 # a3d_e_params.yaml).
 /**:
   ros__parameters:
-    # ---- FAST-LIO interface ---------------------------------------------
-    local_map_topic: /lio/local_map   # 15 m sphere, map frame
-    map_frame: map
+    # ---- ENU global frame -------------------------------------------------
+    # The ENU bridge (enu_bridge) re-expresses FAST-LIO's pose and 15 m map in
+    # the GNSS ENU frame.  A3D/A3D-E therefore plan directly in ENU; GNSS is
+    # consumed once, by the bridge, not here.
+    local_map_topic: /enu/local_map   # 15 m sphere, ENU frame
+    map_frame: enu
     base_frame: base_link
     map_timeout: 1.0                  # [s] no local map -> do not plan
-    # LIO drifts on featureless flat ground; GNSS corrects only the goal
-    # bearing/distance (the local map and yaw stay FAST-LIO).
-    use_gnss_goal: true
+    use_gnss_goal: false              # ENU bridge owns GNSS
     gnss_topic: /gnss/fix
 
     # task

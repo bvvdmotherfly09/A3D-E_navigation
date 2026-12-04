@@ -96,6 +96,7 @@ ARGS=(
   "sim_v_deadband:=${SIM_V_DEADBAND:-0.0}"
   "sim_w_deadband:=${SIM_W_DEADBAND:-0.0}"
   "log_csv:=${OUT}/run.csv"
+  "enu_log_csv:=${OUT}/enu.csv"
   "debug_dir:=${OUT}/debug" "dump_every:=${DUMP_EVERY:-250}" "dump_max:=40"
 )
 if [[ "${ARM}" == a3de ]]; then

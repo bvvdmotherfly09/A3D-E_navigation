@@ -30,6 +30,7 @@ install(PROGRAMS
   scripts/plot_a3d_debug
   scripts/lower_bridge
   scripts/lower_emulator
+  scripts/enu_bridge
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -51,6 +52,16 @@ if(BUILD_TESTING)
     TIMEOUT 120
   )
   ament_add_pytest_test(test_pose_predictor test/test_pose_predictor.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_gnss_align test/test_gnss_align.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_enu_kf test/test_enu_kf.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120

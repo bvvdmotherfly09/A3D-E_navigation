@@ -12,11 +12,14 @@
   ros__parameters:
     use_sim_time: false
 
-    # ---- FAST-LIO interface -------------------------------------------
-    local_map_topic: /lio/local_map
-    map_frame: map
+    # ---- ENU global frame ---------------------------------------------
+    # enu_bridge (a3d_nav) turns FAST-LIO's map pose + 15 m map into ENU and
+    # consumes GNSS there.  A3D/A3D-E plan in ENU.
+    local_map_topic: /enu/local_map
+    map_frame: enu
     base_frame: base_link
     map_timeout: 1.0
+    use_gnss_goal: false
 
     # ---- chassis limits (measured no-load: left 2.0 / right 1.9 rps) ---
     # 2*pi*0.025*1.9 = 0.298 m/s; cruise 0.26 leaves margin for slip.

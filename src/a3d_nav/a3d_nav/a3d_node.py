@@ -338,7 +338,7 @@ class A3DNode(Node):
             tr = self.tf_buffer.lookup_transform(
                 self.map_frame, self.base_frame, Time())
         except Exception as exc:  # noqa: BLE001
-            self.get_logger().warn(
+            self.get_logger().warning(
                 f'TF {self.map_frame}<-{self.base_frame} unavailable: {exc}',
                 throttle_duration_sec=2.0)
             return None

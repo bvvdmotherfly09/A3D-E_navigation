@@ -7,6 +7,11 @@
 > **2026-12-01 调试状态**：纯 LIO 在平坦少特征世界会漂移；当前版本增加了可选的
 > GNSS 目标校正 / iEKF 位置轻推，并关闭了纯旋转扫描。实际参数、结果与未完成项见
 > **[A3DE_FASTLIO_HANDOVER.md](A3DE_FASTLIO_HANDOVER.md)**。
+>
+> **2026-12-04 ENU（B2）**：A3D/A3D-E 已切到 GNSS ENU 全局系。`enu_bridge` 以
+> FAST-LIO 帧间增量做预测、低频门控 GNSS 做观测，输出 `TF enu→map`、
+> `/odom_enu`、`/enu/local_map`；FAST-LIO 侧 `gnss_aid_enable` 关闭。本文下方
+> 的 `map` 系数据流是 V2 早期记录，当前以 **[ENU_B2.md](ENU_B2.md)** 为准。
 
 ---
 

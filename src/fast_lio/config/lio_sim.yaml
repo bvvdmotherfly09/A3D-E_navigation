@@ -50,7 +50,7 @@
       body_frame: lio_body
       local_map_radius: 15.0   # [m] published/used local map sphere
       prune_tree_enable: false # A/B: false keeps the tree unbounded (bounded by run length)
-      gnss_aid_enable: true    # nudge the iEKF position with smoothed GNSS
+      gnss_aid_enable: false    # ENU bridge owns GNSS (single source of truth)
       gnss_topic: /gnss/fix
       gnss_gain: 0.05
       rebuild_dist: 0.5        # [m] travel before the sphere is rebuilt
