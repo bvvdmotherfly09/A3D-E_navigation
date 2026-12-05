@@ -1,0 +1,86 @@
+# 板上实车覆盖层（在 a3d_params.yaml + a3d_e_params.yaml 之后加载）
+#
+# 键名必须是 `/**`：launch_ros 会把 per-run 覆盖写进一个 "/**" 文件，
+# rclpy 里"精确节点名块"优先级高于通配块，写成 `a3d_e_node:` 会静默压掉所有
+# launch 参数（Host 的 robot.yaml 里也专门写了这条坑）。
+#
+# 只放"与 Host 的 robot.yaml 不同"或"板上必须显式确认"的项，其余沿用上游。
+/**:
+  ros__parameters:
+    use_sim_time: false
+
+    # ---- LIO 接口 ------------------------------------------------------
+    local_map_topic: /lio/local_map   # 15 m 球，map 系，重力对齐
+    map_frame: map
+    base_frame: base_link
+    # 局部图断流门限。上游默认 1.0 s（仿真 5 Hz 稳定）。本机实测板上
+    # /lio/local_map 名义 5 Hz，实际 p50=258 ms 但 p95=2.2 s、max=2.75 s
+    # （3.5–5 万点/帧，重建/裁剪时会出现长间隔）。1.0 s 会让 A3D 大部分时间
+    # 直接 return、根本不发指令。取 3.0 s：0.26 m/s 下只等效 0.8 m 地图滞后。
+    map_timeout: 3.0
+
+    # GNSS：目标方位/距离用 GNSS 校正（PC 页面的「前往目标」就是 GNSS 经纬度
+    # 换算过来的），局部图与 yaw 仍然由 LIO 负责。
+    use_gnss_goal: true
+    gnss_topic: /gnss/fix
+    # 板上 GNSS **固定 1 Hz**（硬件能力，不可提频）。上游把"GNSS 算不算新鲜"的
+    # 窗口硬编码成 0.5 s，1 Hz 下目标方位/距离校正会每半秒"生效/失效"来回跳。
+    # 本值配合 apply_host_patches.sh 的补丁 2（把 0.5 s 参数化）使用：
+    # 3.0 s > 1 s 间隔 → 稳态下始终生效；GNSS 真断了 3 s 后自动退出。
+    gnss_hold: 3.0
+
+    # ---- 起点安全 ------------------------------------------------------
+    # 目标先给成原点（= 上电位姿）：即便上游没有 require_goal，车也只会"原地不动"。
+    # 真正的"没目标不许走"由 a3d_board_io/pc_telemetry.py 的门控实现。
+    goal_x: 0.0
+    goal_y: 0.0
+    goal_tolerance: 0.5
+
+    # ---- 稳定域（实车非对称，安全边界）--------------------------------
+    r_min: 0.6          # LIO 的 3D 图保留 0.4–1.0 m 近场；1.0 m 会留盲区
+    r_max: 6.0
+    min_points: 4       # 0.2 m 体素图在 6 m 处每 1×0.57 m 格约 5 点
+    flatness_threshold: 0.92
+    min_path_cells: 2
+    require_near_cell: false
+    max_cell_height_range: 0.45
+
+    # ---- 底盘（与本机实测一致：满载约 0.26 m/s）-----------------------
+    drive_mode: angle
+    v_max: 0.26
+    v_min: 0.16
+    max_yaw_rate: 0.6
+    turn_in_place_angle: 1.1
+    lookahead: 1.0
+
+    # ---- 起步 / 扫描：**全部关掉原地自转** ----------------------------
+    # LIO 对纯旋转是退化的（Host 文档 §2.4；本机实测 115 s 内造假位移 58.8 m）。
+    startup_spin: false       # 桥那边同时传 startup_spin_deg:=0.0
+    scan_enabled: false       # 待评估分支 feat/enu-b2（scan 速率实验）再考虑
+    scan_before_escape: false
+
+    # ---- 位姿解耦（fr1 = LIO 锚点 10 Hz，fr2 = 控制 16 Hz）------------
+    control_rate_hz: 16.0
+    pose_predict: true
+    pose_update_hz: 0.0
+    predict_max_dt: 0.25
+    predict_v_scale: 1.0      # 用 preflight/bench 标定后回填
+    predict_w_scale: 1.0
+    predict_reset_blend: 1.0
+    predict_max_correction: 0.10
+
+    # ---- A3D-E 脱困 ----------------------------------------------------
+    escape_enabled: true
+    escape_selector: sa
+    # 实车比仿真慢：给逃逸更多墙钟时间再 ABORT
+    max_escape_time: 420.0
+    vp_progress_frames: 200
+    vp_progress_radius: 1.0
+    d2_enabled: true
+    detect_grace_frames: 200
+
+    # ---- 日志 ----------------------------------------------------------
+    log_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_run.csv
+    escape_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_escape.csv
+    debug_period: 40
+    debug_dir: ''

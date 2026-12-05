@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>a3d_board_io</name>
+  <version>0.1.0</version>
+  <description>
+    板端 glue：把 Host_Computer（FAST-LIO2 + A3D-E）的话题契约适配成
+    板上 PC 侧（web_ui.py / a3d_pc_win.py / livox_bridge_tx.py）期望的那一套。
+    不含任何导航算法。
+  </description>
+  <maintainer email="a3de@example.com">A3DE</maintainer>
+  <license>BSD-3-Clause</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <buildtool_depend>ament_cmake_python</buildtool_depend>
+
+  <depend>rclpy</depend>
+  <depend>std_msgs</depend>
+  <depend>std_srvs</depend>
+  <depend>geometry_msgs</depend>
+  <depend>nav_msgs</depend>
+  <depend>sensor_msgs</depend>
+  <depend>python3-numpy</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

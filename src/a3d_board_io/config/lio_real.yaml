@@ -1,0 +1,74 @@
+# FAST-LIO2 参数：A3D-E 实车（LubanCat-4 / RK3588 / ROS 2 Humble）
+#
+# 相对 Host_Computer 的 `src/fast_lio/config/lio_robot.yaml` 只改了 3 处（见文件内 ★）：
+#   ★1 imu_topic -> /livox/imu_si（加速度已由 a3d_imu_si 从 g 换成 m/s^2）
+#   ★2 gnss_gain 保持 0.05，但把 1 Hz 的含义写清楚（见文件内注释）
+#   ★3 prune_tree_enable 保持 true，并加注释说明内存平台期要 10 min 长跑复核
+# 其余逐字保留 Host 的值。
+/**:
+  ros__parameters:
+    common:
+      lid_topic: /livox/lidar         # 板上 Livox 驱动的 PointCloud2（实测 20064 点/帧）
+      imu_topic: /livox/imu_si        # ★1 见 a3d_board_io/imu_si.py
+      time_sync_en: false
+      time_offset_lidar_to_imu: 0.0
+
+    preprocess:
+      lidar_type: 5            # default_handler（x y z intensity；tag/line/timestamp 被忽略）
+      scan_line: 32
+      blind: 0.35
+      max_range: 20.0          # 略大于 15 m 图窗口
+      timestamp_unit: 3
+      scan_rate: 10
+
+    mapping:
+      acc_cov: 0.10
+      gyr_cov: 0.001           # 平面场景 yaw 是唯一可观量
+      b_acc_cov: 1.0e-9
+      b_gyr_cov: 1.0e-9
+      fov_degree: 360.0
+      det_range: 20.0
+      extrinsic_est_en: false  # Mid-360 的 IMU 在雷达内部
+      extrinsic_T: [0.0, 0.0, 0.0]
+      extrinsic_R: [1.0, 0.0, 0.0,
+                    0.0, 1.0, 0.0,
+                    0.0, 0.0, 1.0]
+
+    publish:
+      path_en: false
+      effect_map_en: false
+      map_en: false
+      local_map_en: true
+      local_map_hz: 5.0
+      scan_publish_en: true
+      dense_publish_en: false
+      scan_bodyframe_pub_en: true
+
+    lio:
+      map_frame: map
+      body_frame: lio_body
+      local_map_radius: 15.0
+      prune_tree_enable: true   # ★3 内存靠它兜底；RSS 平台期要长跑实测
+      gnss_aid_enable: true
+      gnss_topic: /gnss/fix
+      # ★2 板上 GNSS 固定 1 Hz（**硬件能力，不可提频**：实测相邻 fix 间隔 0.53–1.00 s）。
+      # fast_lio 的轻推条件是 |lidar_end_time - gnss_stamp| < 0.5 s（laserMapping.cpp:1179），
+      # 在 1 Hz 下约 50% 的扫描能吃到修正，每次 gain=0.05 → 等效时间常数 ~4 s。
+      # 保持上游 0.05：调大（0.10–0.15）会跟得快，但每个 fix 之后的跳变更明显。
+      gnss_gain: 0.05
+      rebuild_dist: 0.5
+      rebuild_period: 2.0
+
+    filter_size_corner: 0.20
+    filter_size_surf: 0.20
+    filter_size_map: 0.20
+    cube_side_length: 200.0
+    point_filter_num: 1
+    max_iteration: 4
+    feature_extract_enable: false
+    runtime_pos_log_enable: false
+    map_file_path: ""
+
+    pcd_save:
+      pcd_save_en: false
+      interval: -1
