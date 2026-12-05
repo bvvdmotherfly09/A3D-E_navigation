@@ -396,6 +396,96 @@ Mid-360 的 IMU 只提供角速度与加速度，**没有姿态解算**。任何
   READY（见 `HOST_UART.md`）。被启动预检 / 上一次运行 / 串口助手发过命令后它就
   再也不主动发，桥会永远 `ready=False`（实测：预检发 `?` 之后整套起不来）。
 
+### 四·十一、启动自转不再"一个 ERR 就宣布完成"（2026-11-30 改）
+
+⚠ **这不是 11-29 那条"分块 180→90"能解决的**：11-30 实测 **`L,90` 也被回 `ERR`**，
+而旧代码 `_handle_reply` 里 `ERR` 直接 `_finish_spin()` ——
+桥立刻 `publish /a3d/startup_spin_done`，A3D 就在**一张初始地图都没建**的情况下开跑：
+
+```
+[INFO] spin: L,90.0 (remaining 270.0 deg)
+[WARN] lower reply: ERR
+[INFO] startup spin done; A3D navigation may start      ← 车其实一转没转
+```
+
+现在是四层兜底：
+
+| 层 | 行为 | 参数 |
+|---|---|---|
+| 1 | 发第一段前先等一拍，让底盘从 `S`/STOP 里站稳 | `startup_spin_settle`（默认 0.3 s）|
+| 2 | 某段回 `ERR`/超时 → **原地重试同一段**（不扣角度）| `startup_spin_err_retry`（默认 2 次）|
+| 3 | 重试耗尽 → 退回 **`V,<l>,<r>` 开环**把剩余角度转完 | `startup_spin_fallback: direct`（默认）|
+| 4 | 退路也没走成 → 照常放行，但**显式告警只转了多少度** | `startup_spin_fallback: none` 可关掉退路 |
+
+另外 `spin_remaining` 改成**收到 `DONE` 才扣减**（以前是发送前就扣，一段失败角度就白扣）。
+
+日志对照：
+
+```
+startup spin: 360 deg in 90 deg chunks（先等 0.3s 让底盘稳定）
+spin: L,90 (remaining 360 deg)
+startup spin done: 360/360 deg; A3D navigation may start          ← 正常
+```
+
+失败时看得见（不再静默）：
+
+```
+启动自转一段失败（ERR）→ 重试 1/2，剩余 360°
+启动自转 L/R 指令连续失败（ERR）→ 改用 V 直控原地转完剩余 360° @ 0.60 rad/s
+spin(direct): 360° @ 0.60 rad/s ≈ 10.5s
+startup spin done: 360/360 deg; A3D navigation may start
+```
+
+```
+startup spin done (PARTIAL): 90/360 deg; A3D navigation may start, but the 360 map seed is incomplete
+```
+
+> `run_a3d.sh` 判断桥就绪用的是 `grep "navigation may start"`，两种结果都保留了这个子串，
+> 所以脚本不受影响。但看到 `PARTIAL` 就说明**初始全景不完整，可选方向会明显变少**，
+> 那种情况下去查下位机为什么不接受 `L/R` 指令（用 `slave_uart_test.py` 手发 `L,90` 试）。
+
+#### 下位机固件核对（2026-11-30，`origin/Slave_Computer` @ `f3a7528`）
+
+拉取了下位机分支最新说明书（`HOST_UART.md` / `MOTOR_LIMITS.md` / README），
+并在本板做了**只读探测**（只发 `T` / `V,0,0` / `?` / `S`，履带全程不动）：
+
+```
+TX 'T'      → TELEM l=-0.000 r=+0.000 sl=+0.000 sr=+0.000 lp=-159 rp=33
+TX 'V,0,0'  → OK V 0.000 0.000
+TX 'V,0'    → ERR
+TX '?'      → STATUS state=0 yaw=27.1 ready=1 yawv=1 age=0 dirv=0
+TX 'S'      → OK STOP
+```
+
+- ✅ **板上固件已支持 `V,<l>,<r>`（rps）与 `T`（`TELEM` 遥测）**，轮速反馈可用。
+- ⚠ **`ERR` 只表示"命令格式错误"**（固件 `host_parse_line()` 里仅 3 处 `printf("ERR")`，
+  全是解析失败）。`L,<deg>` 的解析是"取不到数就当 90°、再 `min(360)`"，
+  **不存在让 `L,90` 回 `ERR` 的分支** —— 所以 11-30 那次 `L,90 → ERR` 多半是旧固件或半截行，
+  不是"角度太大"。**B2 的重试/退路现在是纯安全网，正常不该触发。**
+- 低速注意：反馈量化 ≈0.05 rps，起步阈值 0.04 rps，**建议可靠最小 0.10 rps**
+  （≈15.7 mm/s）；`0.04~0.10 rps` 是间歇粘滑区，**做轮速里程时这一段必须丢弃**。
+- 左右不一致：饱和区左比右快 5%~7% → 直行会缓慢偏航，轮速支路需要**左右两个 scale**。
+- `V` 模式 **60 s 无新指令自动停车**（回 `DONE V TIMEOUT`）；本桥的节流是 ≤0.2 s，安全。
+- `V,1.0,-1.0` = 左前右后 = 原地顺时针；B2 退路发的 `V,-a,+a` = 左转，与 `L` 同向 ✔。
+
+### 四·十二、清空地图不再改变位姿和目标距离（2026-11-30 改）
+
+以前 `/a3d/clear_map` 和「自愈清图」都会把 A3D 的内部位姿打成 `(0,0)`
+（`local_map.clear()` 原地清零 + `self.pose`/`self.map.pose` 是同一个 ndarray +
+"先清图再取位姿"的取值顺序错误）。实测后果：
+
+```
+t=51.24  state=RECOVER  pose=(-9.481,-8.090)  dist= 4.051   ← 已开到离目标 4 m
+t=51.37  state=RECOVER  pose=( 0.000, 0.000)  dist=15.358   ← = |goal|，目标被"瞬移"
+```
+
+11-30 已修：**清图只清格子，位姿原样保留**。
+
+- 日志现在带位姿回显：`自愈清图：16469 个 cell（位姿保持 (-9.48, -8.09)）`
+- **不要再把"点清空地图"当成"重定位"用** —— 它不会移动位姿、不会移动目标；
+  搬车/换场地之后请用 GNSS 重锚（`/odom/status` 里的 `gnss.reanchors`）或重启 A3D。
+- 回归测试：`src/a3d_nav/test/test_pose_clear.py`（8 项）。
+
 ---
 
 ## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）
