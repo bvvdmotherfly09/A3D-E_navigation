@@ -32,13 +32,51 @@ while [ $# -gt 0 ]; do
   esac; shift
 done
 
-if [ "$STOP" = "1" ]; then
-  for n in a3d_e_node a3d_node fastlio_mapping a3d_pc_telemetry a3d_imu_si \
-           a3d_gnss_fix gnss_fix lower_bridge livox_ros_drive static_transfor web_ui; do
+# 停止全部：**不能只 pkill -x <节点名>** —— 这些节点是以
+# `python3 .../a3d_e_node` 形式启动的，进程名是 python3，-x 匹配不到，
+# 而且 `ros2 run` 只是个壳，kill 壳带不走真正的节点（本机实测踩过）。
+stop_all() {
+  for n in a3d_e_node a3d_node fastlio_mapping lower_bridge lower_emulator \
+           a3d_gnss_fix gnss_fix; do
     pkill -x "$n" 2>/dev/null
   done
-  pkill -f livox_bridge_tx 2>/dev/null
-  sleep 2; echo "已停止 A3DE 全部进程"; exit 0
+  # 方括号技巧：让这条 pkill 不会把自己（命令行里含同名字符串）也杀掉
+  for pat in "a3d_nav/lib/a3d_nav/a3d_e_nod[e]" \
+             "a3d_nav/lib/a3d_nav/a3d_nod[e]" \
+             "a3d_nav/lib/a3d_nav/lower_bridg[e]" \
+             "a3d_board_io/lib/a3d_board_io/a3d_pc_telemetr[y]" \
+             "a3d_board_io/lib/a3d_board_io/a3d_imu_s[i]" \
+             "a3d_board_io/lib/a3d_board_io/a3d_gnss_fi[x]" \
+             "livox_ros_driver2/lib/[^ ]*livox_ros_drive[r]" \
+             "tf2_ros/static_transform_publishe[r]" \
+             "a3d_bringup/livox_bridge_t[x]" \
+             "web_ui.p[y]"; do
+    pkill -f "$pat" 2>/dev/null
+  done
+  # 兜底：还挂在本工作区安装树上的残留节点。
+  # 注意排除自己和祖先进程 —— 否则 `pkill -f host_stack/install/` 会把
+  # 正在执行本脚本的 shell（命令行里可能带这个路径）一起杀掉。
+  local me=$$ ppid=$PPID p
+  for p in $(pgrep -f "host_stack/instal[l]/" 2>/dev/null); do
+    [ "$p" = "$me" ] && continue
+    [ "$p" = "$ppid" ] && continue
+    kill "$p" 2>/dev/null
+  done
+  sleep 2
+  local left=0
+  for p in $(pgrep -f "host_stack/instal[l]/" 2>/dev/null); do
+    [ "$p" = "$me" ] && continue
+    [ "$p" = "$ppid" ] && continue
+    left=$((left+1))
+    kill -9 "$p" 2>/dev/null
+  done
+  [ "$left" -gt 0 ] && echo "   ! 强制结束了 $left 个残留进程"
+}
+
+if [ "$STOP" = "1" ]; then
+  stop_all
+  echo "已停止 A3DE 全部进程"
+  exit 0
 fi
 
 source "$HERE/env_a3de.sh"
@@ -53,9 +91,7 @@ st(){ local n=$1; shift; "$@" > "$L/$n.log" 2>&1 & local p=$!; PIDS+=($p);
       echo "   $n (pid $p) → $L/$n.log"; }
 temp(){ echo "   SoC=$(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))°C"; }
 trap 'echo; echo "停止全部…"; for p in "${PIDS[@]}"; do kill $p 2>/dev/null; done;
-  for n in a3d_e_node fastlio_mapping a3d_pc_telemetry a3d_imu_si a3d_gnss_fix \
-           lower_bridge livox_ros_drive; do pkill -x $n 2>/dev/null; done
-  pkill -f livox_bridge_tx 2>/dev/null; echo 已停止; exit 0' INT TERM
+  stop_all; echo 已停止; exit 0' INT TERM
 
 # ---------------------------------------------------------------- 0. 预检
 say "0. 预检"
