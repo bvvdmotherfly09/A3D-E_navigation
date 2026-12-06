@@ -20,7 +20,9 @@
                          （a3d_pc_win.py 的 24 相位面板要求这个布局）
     /a3d/ssmap           LIO 15 m 局部图转发（bag 地图回放 / 离线分析用）
     /odom, /odom/status  bag 话题表与「定位健康度」用
-    /a3d/clear_map       Trigger 服务（LIO 下没有可清的栅格，如实回话）
+    /a3d/clear_map       Trigger 服务 = "复位"：重启 fast_lio + a3d_e_node，
+                         以当前位姿为新原点，并**作废旧目标**（必须重新下发）。
+                         LIO 的 ikd-Tree 没有"清空"接口，搬迁后只能重来一份。
     /a3d/motion_setpoint 安全门控后的转发：
                          未收到目标 / 停机闩锁 / LIO 断流 → 发零速，
                          等价于原来的 `require_goal` + `WAIT_GOAL`
@@ -30,6 +32,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import time
 
 import rclpy
@@ -78,6 +81,32 @@ class PcTelemetry(Node):
         self.sector_hz = float(self.declare_parameter('sector_hz', 2.0).value)
         self.require_goal = bool(
             self.declare_parameter('require_goal', True).value)
+        # ---- 复位（PC「清空地图」按钮）：LIO 没有清空接口，只能重启重来 ----
+        # map_reset_mode: restart  = 重启 fast_lio + a3d_e_node（推荐）
+        #                 none     = 旧行为，只回一句"不能清"（不推荐）
+        self.map_reset_mode = str(
+            self.declare_parameter('map_reset_mode', 'restart').value).lower()
+        # 注意：**不能按进程名杀**。fastlio_mapping 是真二进制（名字对得上），
+        # 但 a3d_e_node 是 python 脚本、进程名是 python3。所以按"安装路径"匹配；
+        # 方括号是防自杀技巧（让 pkill 的 pattern 不会匹配到含同名字符串的 shell）。
+        self.restart_patterns = [t.strip() for t in str(self.declare_parameter(
+            'restart_patterns',
+            'fast_lio/lib/fast_lio/fastlio_mappin[g],'
+            'a3d_nav/lib/a3d_nav/a3d_e_nod[e]').value).split(',') if t.strip()]
+        self.reset_grace = float(
+            self.declare_parameter('reset_grace', 12.0).value)
+        # LIO 掉线自愈：曾经正常过、之后断流超过这么久 → 自动重启一次
+        self.lio_autorestart = bool(
+            self.declare_parameter('lio_autorestart', True).value)
+        self.lio_restart_after = float(
+            self.declare_parameter('lio_restart_after', 15.0).value)
+        self.lio_restart_max = int(
+            self.declare_parameter('lio_restart_max', 5).value)
+        self._resetting_until = 0.0
+        self._lio_ever_ok = False
+        self._auto_restarts = 0
+        self.reset_count = 0
+        self.last_reset_reason = ''
         # LIO 发散保护：局部图只有 15 m，位姿跑到 200 m 外一定是 EKF 跑飞了
         # （本机实测过一次：在 bag 的运动段初始化 LIO，位姿直接到 1.4e4 m）。
         self.max_pose_radius = float(
@@ -173,15 +202,70 @@ class PcTelemetry(Node):
         self.gnss_fix = msg
 
     def on_clear_map(self, request, response):  # noqa: ARG002
-        """LIO 的 ikd-Tree 没有"清空"接口，如实告诉页面怎么做。"""
-        response.success = False
+        """PC 的「清空地图」= 复位：重启 LIO + A3D-E，以当前位姿为新原点。
+
+        LIO 的地图在 ikd-Tree 里，没有"清掉一部分"的接口；搬运/挪车之后唯一
+        正确的做法是重来一份。这里顺带把 A3D-E 也重启，因为它的 ESCAPE 状态机
+        里存着旧坐标系下的虚拟目标点 —— 只重启 LIO 的话，车会朝那个已经不存在的
+        点冲过去（实测过）。
+        """
+        if self.map_reset_mode != 'restart':
+            response.success = False
+            response.message = json.dumps({
+                'ok': False,
+                'reason': 'lio_no_grid',
+                'msg': ('LIO 模式没有可清的栅格（map_reset_mode=none）。'
+                        '需要归零请重启 fast_lio。'),
+            }, ensure_ascii=False)
+            return response
+
+        killed = self._request_reset('PC「清空地图」')
+        response.success = True
         response.message = json.dumps({
-            'ok': False,
-            'reason': 'lio_no_grid',
-            'msg': ('LIO 模式没有可清的栅格：地图在 fast_lio 的 ikd-Tree 里。'
-                    '搬运后请重启 fast_lio（或整机重启），不要指望清图。'),
+            'ok': True,
+            'reason': '',
+            'action': 'lio_restart',
+            'killed': killed,
+            'msg': (f'已复位：已请求重启 LIO + A3D-E（{len(self.restart_patterns)} 个目标）。'
+                    f'约 {self.reset_grace:.0f} s 后地图以**当前位姿**为新原点，'
+                    f'旧目标已作废 —— 请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。'),
         }, ensure_ascii=False)
         return response
+
+    # ---------------------------------------------------------------- reset
+    def _request_reset(self, why: str) -> list:
+        """杀掉 LIO + A3D-E，由 run_a3de.sh 的看护循环把它们拉起来。"""
+        now = time.monotonic()
+        self.goal = None                     # 旧目标在新坐标系里没有意义
+        self.goal_stamp = now
+        self._resetting_until = now + self.reset_grace
+        self.pose_jump_m = 0.0
+        self._last_pose_xy = None
+        self.reset_count += 1
+        self.last_reset_reason = why
+        killed = []
+        for pat in self.restart_patterns:
+            try:
+                rc = subprocess.run(['pkill', '-f', pat],
+                                    capture_output=True, timeout=5).returncode
+            except Exception:            # noqa: BLE001
+                rc = -1
+            killed.append(f'{pat}:{"ok" if rc == 0 else "miss"}')
+        # SIGTERM 对**冻住/死锁**的进程无效（SIGSTOP 状态下的进程要等 SIGCONT 才处理
+        # 待决信号）。LIO 卡死正是要自救的典型场景，所以补一轮 SIGKILL。
+        time.sleep(0.8)
+        for pat in self.restart_patterns:
+            try:
+                rc2 = subprocess.run(['pkill', '-9', '-f', pat],
+                                     capture_output=True, timeout=5).returncode
+            except Exception:            # noqa: BLE001
+                rc2 = -1
+            if rc2 == 0:                 # 0 = 还真有幸存者，被 SIGKILL 了
+                killed.append(f'{pat}:KILL')
+        self.get_logger().warning(
+            f'复位（{why}）：{" ".join(killed)}；{self.reset_grace:.0f} s 内只发零速，'
+            f'之后需要重新下发目标')
+        return killed
 
     # ------------------------------------------------------------ safety gate
     def _estop_active(self) -> bool:
@@ -202,6 +286,8 @@ class PcTelemetry(Node):
 
     def _blocked_reason(self) -> str:
         now = time.monotonic()
+        if now < self._resetting_until:
+            return 'resetting'
         if self.require_goal and self.goal is None:
             return 'no_goal'
         if self._estop_active():
@@ -249,6 +335,8 @@ class PcTelemetry(Node):
         payload['goal_received'] = self.goal is not None
         payload['lio_ok'] = (time.monotonic() - self.pose_stamp) < self.lio_timeout
         payload['pose_jump_m'] = round(self.pose_jump_m, 2)
+        payload['reset_count'] = int(self.reset_count)
+        payload['resetting'] = time.monotonic() < self._resetting_until
         payload['gate'] = self._blocked_reason()
         if self.escape_status:
             payload['escape_mode'] = self.escape_status.get('mode')
@@ -291,7 +379,28 @@ class PcTelemetry(Node):
         }
         self.odom_status_pub.publish(String(data=json.dumps(payload, ensure_ascii=False)))
 
+    def _check_lio_health(self) -> None:
+        """LIO 曾经好过、之后长时间断流 → 自动复位一次（户外够不着板子时救命）。"""
+        now = time.monotonic()
+        fresh = self.pose_stamp and (now - self.pose_stamp) < self.lio_timeout
+        if fresh:
+            self._lio_ever_ok = True
+            return
+        if not (self.lio_autorestart and self._lio_ever_ok):
+            return
+        if now < self._resetting_until:
+            return                                  # 正在复位中
+        if self.pose_stamp and (now - self.pose_stamp) < self.lio_restart_after:
+            return                                  # 还没到阈值
+        if self._auto_restarts >= self.lio_restart_max:
+            return
+        self._auto_restarts += 1
+        self._lio_ever_ok = False
+        self._request_reset(
+            f'LIO 断流 {(now - self.pose_stamp):.0f}s（自动 #{self._auto_restarts}）')
+
     def tick(self) -> None:
+        self._check_lio_health()
         self._gate_and_forward()
         self.publish_status()
         self.publish_sectors()

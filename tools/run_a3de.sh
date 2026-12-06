@@ -89,6 +89,15 @@ warn(){ printf '   \033[33m!\033[0m %s\n' "$*"; }
 PIDS=()
 st(){ local n=$1; shift; "$@" > "$L/$n.log" 2>&1 & local p=$!; PIDS+=($p);
       echo "   $n (pid $p) → $L/$n.log"; }
+# 看护循环：进程退出后 3 s 自动拉起。
+# PC 的「清空地图」= pkill fastlio_mapping + a3d_e_node，靠这里复活（复位功能的前提）。
+st_sup(){ local n=$1; shift
+  st "$n" bash -c 'while :; do
+      "$@" 
+      echo "[watchdog $(date +%H:%M:%S)] 进程退出（code $?），3 s 后重启" 
+      sleep 3
+    done' _ "$@"
+}
 temp(){ echo "   SoC=$(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))°C"; }
 trap 'echo; echo "停止全部…"; for p in "${PIDS[@]}"; do kill $p 2>/dev/null; done;
   stop_all; echo 已停止; exit 0' INT TERM
@@ -142,7 +151,7 @@ for cand in "$(ros2 pkg prefix fast_lio 2>/dev/null)/share/fast_lio/config/lio_r
   [ -r "$cand" ] && { LIO_CFG="$cand"; break; }
 done
 [ -r "${LIO_CFG:-}" ] || bad "找不到 lio_real.yaml（a3d_board_io 没编译？）"
-st lio ros2 run fast_lio fastlio_mapping --ros-args --params-file "$LIO_CFG"
+st_sup lio ros2 run fast_lio fastlio_mapping --ros-args --params-file "$LIO_CFG"
 for i in $(seq 1 40); do grep -q "Initialize the map kdtree" "$L/lio.log" 2>/dev/null && break; sleep 1; done
 if grep -q "Initialize the map kdtree" "$L/lio.log"; then
   ok "LIO 已初始化"; grep -E "IMU Initial Done|aligned to gravity" "$L/lio.log" | tail -2 | sed 's/^/      /'
@@ -192,7 +201,7 @@ for f in "$SHARE/config/a3d_params.yaml" "$SHARE/config/a3d_e_params.yaml" "$OVL
   [ -r "$f" ] && PARAMS+=(--params-file "$f") || warn "缺参数文件 $f"
 done
 # 两条 remap：把名字让给 a3d_pc_telemetry（PC 侧零改动的关键）
-st a3d ros2 run a3d_nav a3d_e_node --ros-args "${PARAMS[@]}" \
+st_sup a3d ros2 run a3d_nav a3d_e_node --ros-args "${PARAMS[@]}" \
    -r /a3d/status:=/a3d/status_raw \
    -r /a3d/motion_setpoint:=/a3d/motion_setpoint_raw \
    -p use_sim_time:=false -p startup_spin:=false -p scan_enabled:=false

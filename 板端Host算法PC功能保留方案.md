@@ -220,6 +220,13 @@ FAST-LIO 的 IMU 初始化只接受同时满足 `|‖a‖−9.81|<0.8` 且 **`|�
 | `.estop` 存在 | PC「停止」/`POST /estop` 在 `--no-chassis` 模式下**只写文件**（`web_ui.mission_stop()`），没有这层就点不停 |
 | `/lio/odometry` 断流 > 1 s | LIO 挂了不能再按旧计划走 |
 | `a3d` 指令断流 > 0.5 s | 规划器挂了 |
+| 复位窗口（12 s） | 点「清空地图」或自动兜底后，等 LIO+A3D 重新起来 |
+
+另外两层保护（都是"户外够不到板子"的场景）：
+- **看护循环**：`run_a3de.sh` 用 `st_sup` 起 `fast_lio` 和 `a3d_e_node`，进程退出后 3 s 自动拉起
+  —— 这是"复位"能生效的前提。
+- **LIO 掉线自愈**：遥测层发现 LIO 曾经好过、之后断流 >15 s，自动复位（最多 5 次）；
+  SIGTERM 对冻住的进程无效，所以补 `SIGKILL` 兜底（实测 PID 5071→5232）。
 
 实测（`tools/a3de_selftest/test_safety_gate.py`，合成指令）：
 
@@ -307,15 +314,31 @@ rm -f .estop                   # 解除停机闩锁（或用 PC 页面「启动�
 `env_a3de.sh` 刻意**不 source** `ws_lio` / `a3de_host`，避免同名包互相遮蔽；
 `run_a3de.sh --check` 会打印 `ros2 pkg prefix` 的实际解析结果。
 
-### 6.3 自检工具
+### 6.3 自检工具（CI 可跑，不需要硬件）
 
 ```bash
-# 安全门控单测（合成指令，不需要雷达/底盘/LIO）
-python3 $REPO/tools/a3de_selftest/test_safety_gate.py
+# ① 安全门控单测：合成 /a3d/status_raw + /a3d/motion_setpoint_raw + /lio/odometry
+WS=~/work_space_A3DE/host_stack bash tools/a3de_selftest/run_gate.sh
+#   → 4/4 PASS：无目标→零速 / 有目标→透传 v=0.2,w=0.1 / 闩锁→零速 / 解除→恢复
 
-# 端到端契约自检（bag 回放驱动整条链路，无硬件）
-WS=~/work_space_A3DE/host_stack bash $REPO/tools/a3de_selftest/run_e2e.sh
+# ② 端到端契约自检：bag 回放驱动整条链路（LIO→A3D-E→适配层）
+WS=~/work_space_A3DE/host_stack BAG=~/work_space_A3DE/bags/<name>/bag \
+  bash tools/a3de_selftest/run_e2e.sh
+#   → 11/11 PASS
 ```
+
+**②里的"热身"是必须的**：`fake_static_scene.py` 先灌一段合成静止场景
+（地面点云 10 Hz + 静止 IMU 200 Hz，时间戳从 bag 首帧往前排 8 s），
+把 FAST-LIO 的静止初始化喂过去，再切真实 bag。两个原因：
+1. LIO 的初始化门限 `|ω|<0.05 rad/s` 在板上 bag 里通过率只有 0–27%（见 §3.6），
+   直接放 bag 能不能初始化是彩票；
+2. 合成数据的时间戳必须与 bag **单调衔接**，否则切过去时时间倒流，LIO 时间线乱掉、
+   直接不出位姿（本机踩过）。
+
+②断言的 11 项**全是 PC 侧契约**（`/a3d/status` 的 goal/x/y/yaw、`/a3d/sectors` 27 元素、
+`/odom`、`/a3d/ssmap`、no_goal/estop 门控、目标到达后门控解除），
+**不含**"A3D 在某个 bag 上是否真的算出非零指令" —— 那是算法行为，随 bag 段而变，
+由①的合成指令覆盖。
 
 ## 7. 现场必须做的 6 件事
 
@@ -354,7 +377,7 @@ WS=~/work_space_A3DE/host_stack bash $REPO/tools/a3de_selftest/run_e2e.sh
 | LIO 在**平坦少特征**地面 x/y 弱可观 | 长距离可能漂（Host 仿真 1–30 m；本机 bag 无法评估，见 §10）| GNSS 轻推（`gnss_gain`）+ 目标方位校正；Step 0 先量 |
 | **纯旋转**对 LIO 退化 | 启动自转/自愈转圈会造假位移（本机实测 115 s 造 58.8 m）| 已禁用 `startup_spin`/`scan_enabled`/桥自转 |
 | 无全局地图 / 重定位 | 重启后 `map` 原点是当前位姿 | 目标必须相对"上电位姿"给；搬运后重启 |
-| 「清空地图」不可用 | LIO 的 ikd-Tree 没有清空接口 | 重启 `fast_lio`；glue 已如实回话 |
+| 「清空地图」不可"只清一部分" | LIO 的地图在 ikd-Tree 里，没有部分清空接口 | 已把按钮做成**复位**：重启 `fast_lio`+`a3d_e_node`、以当前位姿为新原点、作废旧目标（PC 侧全程可操作，详见《A3DE 启动与 PC 连接手册》§5.3）|
 | GNSS 固定 1 Hz（硬件）| 绝对位置观测稀疏：LIO 轻推呈脉冲式、目标校正的平滑时间常数 ~6 s；单段航程不宜过长 | 已用 `gnss_hold: 3.0` 消除跳变（补丁 2）；单次上电作业距离建议 ≤50 m，搬车/换场地后重启 `fast_lio` |
 | `ikd-Tree` 内存增长 | 长跑 RSS 涨（Host 实测 ~13 MB/min，>30 m 行驶才到平台期）| `prune_tree_enable: true` + 10 min 复核；必要时 `local_map_radius` 15→12 |
 | `/lio/local_map` 有 2–3 s 的长间隔 | 地图短暂陈旧；`map_timeout` 太紧会让 A3D 停算 | 已设 `map_timeout: 3.0`；必要时 `lio.rebuild_period` 2.0→1.0 |

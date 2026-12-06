@@ -357,7 +357,41 @@ PC 会换算成本次上电位姿为原点的米，POST `/goto?x=&y=` → 板端
 安全设计：适配层是 `/a3d/motion_setpoint` 的**唯一发布者**，`.estop` 存在就只发零速；
 底盘桥每 200 ms 查一次闩锁。**两道都生效**（1 Hz 实测：点急停后串口立刻 `OK STOP`）。
 
-### 5.3 录 bag
+### 5.3 搬运 / 挪车之后：点「清空地图」= **复位**
+
+LIO 的地图在 `fast_lio` 的 ikd-Tree 里，**没有"清掉一部分"的接口**；而且搬运之后
+旧地图和旧目标全都没有意义了。所以板上把这个按钮做成了**复位**：
+
+> **PC「清空地图」= 重启 `fast_lio` + `a3d_e_node`，以当前位姿为新原点，
+> 并作废旧目标（必须重新下发）。**
+
+实测响应（`POST /map/clear`）：
+
+```json
+{ "ok": true, "action": "lio_restart",
+  "killed": ["fast_lio/lib/fast_lio/fastlio_mappin[g]:ok",
+             "a3d_nav/lib/a3d_nav/a3d_e_nod[e]:ok"],
+  "msg": "已复位：已请求重启 LIO + A3D-E（2 个目标）。约 12 s 后地图以**当前位姿**为新原点，旧目标已作废 —— 请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。" }
+```
+
+操作顺序（**户外够不到板子也能全程从 PC 完成**）：
+
+```
+1. 把车摆到新位置、停稳（LIO 重启后要静止几秒才能重新初始化）
+2. PC 点「清空地图」               → 返回上面那段 msg
+3. 等 10–15 s，页面「状态」回到 ARRIVED / gate=no_goal
+4. 填新的目标经纬度 → 点「➤ 前往目标」
+```
+
+为什么连 `a3d_e_node` 一起重启：它的 ESCAPE 状态机里存着**旧坐标系下的虚拟目标点**，
+只重启 LIO 的话车会朝那个已经不存在的点冲过去。
+
+**自动兜底（同样不需要碰板子）**：LIO 曾经正常过、之后断流超过 **15 s**，
+遥测层会自动做一次同样的复位（日志 `复位（LIO 断流 15s（自动 #1））`），
+最多连续 5 次。LIO 冻死（`SIGSTOP`/死锁）时 SIGTERM 无效，会自动补 `SIGKILL`
+（实测：`fastlio_mapping:KILL`，PID 5071 → 5232，14 s 后 `lio_ok=true`）。
+
+### 5.4 录 bag
 
 页面「录制 / 停止录制」按钮，或 §3 的 curl。
 录进 16 个话题：`/livox/lidar`、`/livox/imu`、`/lio/*`（经 `/odom`、`/a3d/ssmap` 转出）、
@@ -388,6 +422,8 @@ PC 会换算成本次上电位姿为原点的米，POST `/goto?x=&y=` → 板端
 | `pose_jump_m` | 单帧最大位姿跳变 | 0（>2 会打 WARNING） |
 | `valid_cells` | 可用格子数 | 架空 5–10；平地实地应 ≥40 |
 | `state` | 状态机 | `NAVIGATE`（在走）/ `ARRIVED` |
+| `resetting` | 是否正在复位 | `false`；复位后 12 s 内为 `true`（期间只发零速）|
+| `reset_count` | 本次上电复位次数 | 0（正常）/ 1+（点过「清空地图」或自动兜底过）|
 
 ### 6.3 性能基线（本机实测）
 
@@ -443,7 +479,9 @@ ps -eo args --no-headers | grep -cE "host_stack/instal[l]/"    # 应为 0
 | F4 | `gate=lio_far` | 位姿跑飞（初始化时车在动） | 重启 LIO，静止重来 |
 | F5 | 给了目标车不动，`best=-1` | 附近没有可通行方向 | 看 `valid_cells`；架空时属正常 |
 | F6 | 车动但 PC 页面不动 | 适配层/推送问题 | `grep 门控 .a3d_run/telemetry.log`；`grep \[push\]` |
-| F7 | 点了「清空地图」报错 | **预期行为**：LIO 下没有可清的栅格 | 直接重启 `fast_lio` |
+| F7 | 点了「清空地图」没反应 / 报 `lio_no_grid` | 适配层还是旧版本（`map_reset_mode=none`）| 确认 `ros2 param get /a3d_pc_telemetry map_reset_mode` = `restart` |
+| F10 | 复位后车不动 | 旧目标已作废，必须重新下发 | 重新点「前往目标」；看 `gate` 是否 `no_goal` |
+| F11 | 复位后 LIO 一直不回来 | 车在动 → LIO 初始化不了 | 车停稳；`grep watchdog .a3d_run/lio.log` 看是否在循环重启 |
 | F8 | 温度 > 80 °C 掉频 | 长期满载 | 停 10 min；确认风扇（`echo 255 > /sys/class/hwmon/hwmon8/pwm1`） |
 | F9 | 编译报 `duplicate package` | 在 `~/work_space_A3DE` 整树 build | 只在 `host_stack/` 里 build |
 
@@ -462,7 +500,7 @@ ps -eo args --no-headers | grep -cE "host_stack/instal[l]/"    # 应为 0
 | `/a3d/status` `/a3d/sectors` `/a3d/ssmap` | String / Float32MultiArray / PointCloud2 | **`a3d_pc_telemetry`** | PC 侧契约 |
 | `/odom` `/odom/status` | Odometry / String | `a3d_pc_telemetry` | bag 与健康度 |
 | `/a3d/motion_setpoint` | Twist | **`a3d_pc_telemetry`**（唯一发布者，带门控） | 给底盘桥 |
-| `/a3d/clear_map` | `std_srvs/Trigger` | `a3d_pc_telemetry` | LIO 模式下如实回 `lio_no_grid` |
+| `/a3d/clear_map` | `std_srvs/Trigger` | `a3d_pc_telemetry` | **复位**：重启 LIO+A3D-E、归零地图、作废旧目标 |
 | `/goal_pose` | PoseStamped | `web_ui` | 目标 |
 | `/gnss/fix` `/gnss/status` | NavSatFix / String | `a3d_gnss_fix` | GNSS（固定 1 Hz） |
 

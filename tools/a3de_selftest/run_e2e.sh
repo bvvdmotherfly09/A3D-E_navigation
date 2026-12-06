@@ -5,7 +5,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 WS=${WS:-$HOME/work_space_A3DE/host_stack}
 # 用哪段 bag：默认取最近的录制；也可以 BAG=... 指定
 BAG=${BAG:-$(ls -d $HOME/work_space_A3DE/bags/*/bag 2>/dev/null | tail -1)}
-LOG=/tmp/a3de_e2e/logs; rm -rf /tmp/a3de_e2e; mkdir -p $LOG
+ETC=/tmp/a3de_e2e
+LOG=$ETC/logs; rm -rf $ETC; mkdir -p $LOG
 
 if pgrep -x a3d_e_node >/dev/null || pgrep -x fastlio_mapping >/dev/null; then
   echo "✘ 检测到正在运行的 a3d_e_node / fastlio_mapping：本自检会 kill 它们。" >&2
@@ -69,7 +70,7 @@ sleep 3
 ros2 bag play "$BAG" --rate 0.6 ${START_OFFSET:+--start-offset $START_OFFSET} --topics /livox/lidar /livox/imu /gnss/fix > $LOG/play.log 2>&1 &
 sleep 1
 
-python3 /tmp/a3de_e2e_check.py /tmp/a3de_e2e/.estop_test 2>&1 | tee $LOG/check.log
+python3 "$HERE/test_e2e_contract.py" $ETC/.estop_test 2>&1 | tee $LOG/check.log
 
 pkill -f fastlio_mapping; pkill -f a3d_e_node; pkill -f a3d_pc_telemetry
 pkill -f a3d_board_io.imu_si; pkill -f "bag play"; pkill -f static_transform_publisher
