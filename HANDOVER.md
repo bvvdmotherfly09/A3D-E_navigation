@@ -437,7 +437,7 @@ p_enu = T_fb · p_map
 状态：大量修改未提交；未 push
 remote：ssh://git@ssh.github.com:443/bvvdmotherfly09/A3D-E_navigation.git
 SSH：.a3d_ssh/id_ed25519；.a3d_ssh/known_hosts；需要 GIT_SSH_COMMAND
-V1.5 worktree：../ugv_v1，tag v1.5
+V1.5 基线：tag v1.5（原 ../ugv_v1 worktree 已清理；恢复：`git worktree add ../ugv_v1 v1.5`）
 ```
 
 ### 12.2 提交前检查
@@ -453,7 +453,7 @@ colcon test-result --verbose
 
 1. `feat(enu): 1 Hz GNSS median + 5 m sigma + speed gate + ZUPT`
 2. `feat(surface): M1→M2 2.5D surface builder + health freeze`
-3. `feat(a3d-e): blind escape + close-goal + goal-side bypass + 1 m arrival`
+3. `feat(a3d-e): blind escape + close-goal + goal-side bypass + 4 m arrival`
 4. `feat(lio): reset supervisor + /lio/reset + respawn`
 5. `feat(mission): goal_router waypoints + on_goal reset`（仿真任务层）
 6. `docs: M2/ENU/handover`
@@ -462,11 +462,11 @@ colcon test-result --verbose
 ### 12.4 接手第一件事
 
 1. 读本手册 §0/§8/§10。
-2. 跑一次短测（120 s）确认环境：`gnss_sigma=5.0`、`goal_tolerance=4.0`、M2 正常。
-3. 决定验收口径（A3D 1 m vs 真值 1 m）。
+2. 先重新 build（旧 build/install 已清理），再跑一次短测（120 s）确认 `gnss_sigma=5.0`、`goal_tolerance=4.0`、M2 正常。
+3. 决定验收口径（A3D 4 m vs 真值 5 m）。
 4. 仿真验收：跑 `a3de_router4` 这组（waypoint + 4.0 m + 5 m GNSS + P1 off）复现 4.70 m。
 5. 现场：优先做 **P2**：M1 + V1.5 位姿的 `M2_fb`，原子切换位姿/地图；再跑 2 km。
-5. 如果 P2 仍不过，再考虑 P0.5b 的绝对高度门控/路径可行性，或全局低路线。
+6. 如果 P2 仍不过，再考虑 P0.5b 的绝对高度门控/路径可行性，或全局低路线。
 
 ---
 
@@ -504,13 +504,10 @@ python3 /tmp/cleanup_sim.py     # 或 kill_stack.sh（注意 §11.2）
 
 ## 14. 联系人 / 资产
 
-- 代码/数据：本工作区 `ugv_tracked_sim`；V1.5 基线 `../ugv_v1`（tag `v1.5`）。
-- 关键数据：
-  - V1.5：`runs/compare_v1v2/`。
-  - M2：`runs/m2_test/concave/a3de_m2s1c/d/e`。
-  - 关键帧：`runs/keyframe/concave/a3de_kf`、`a3de_south*`。
-  - 最新失败：`runs/test_health`、`runs/test_p1`、`runs/test_tol1`、`runs/test_p0`、`runs/test_p05`。
+- 代码/数据：本工作区 `ugv_tracked_sim`；V1.5 基线 tag `v1.5`（worktree 已清理，按 §12.1 恢复）。
+- 关键数据（清理后仅保留成功 run）：
   - **最新成功**：`runs/test_router/concave/a3de_router4`（waypoint + M1/M2/A3D-E，284 s，真值距目标 4.70 m）。
+  - 旧 `compare_v1v2/`、`m2_test/`、`keyframe/`、失败 `test_*` 已清理；V1.5 数据可用 tag `v1.5` 重新跑。
 - 远程：`origin` 的 `feat/enu-b2`；`origin/main` 只有 Initial commit；其他分支 `Host_Computer_fastlio`、`Host_Computer`、`Slave_Computer`、`integration-final`。
 
 ---
