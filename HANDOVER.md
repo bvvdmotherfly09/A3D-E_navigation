@@ -1,8 +1,8 @@
 # UGV 履带车 A3D / A3D-E 导航 —— 交接手册
 
 > 仓库：`ugv_tracked_sim`（工作区根目录）
-> 分支：`feat/enu-b2`（**未提交、未 push**，详见 §12）
-> 最后更新：2026-12-06
+> 分支：`feat/enu-b2`（2026-12-07 已提交/ push；见文末 §0.1）
+> 最后更新：2026-12-07
 > 运行环境：Ubuntu 26.04 / ROS 2 Lyrical / Gazebo Jetty (gz-sim 10.5) / Python 3.14
 
 ---
@@ -14,6 +14,22 @@
 - **根因/边界**：南坡 25–45°、少垂直结构，FAST-LIO 的 x/y 可观性差；LIO 平滑漂移（~1.5 m/s）→ M2 被污染 → A3D-E 在脊脚选点/绕行失败。不是单点 bug。**任务级 waypoint 绕开了这个局部陷阱；现场 2 km 仍建议 P2。**
 - **下一步推荐**：现场 2 km/5 m 走 **P2**——LIO 退化时切 V1.5 的 `/odom` + IMU + 2.5D 局部图；**点云源用 M1 重新生成 M2_fb**，不要直接复用已含退化 LIO 变换的 M2（详见 §10）。仿真验收已由 waypoint harness 先通过。
 - **当前测试判据**：A3D 到达 **4.0 m**（用户允许 5 m；4.0 更严，保证真值 <5 m）；GNSS 浮动误差 5 m 时真值误差约 1–2 m。
+
+### 0.1 2026-12-07 同条件对比（新增）
+
+- **统一改造**：A3D/A3D-E 只保留一份代码/一套参数；`source` 切换
+  `localmap_v15`（V1.5 `/odom`+IMU+LocalMap）与 `fastlio_m2`（FAST-LIO2+M1→M2+ENU）。
+  两套统一 **GNSS 1 m、`goal_tolerance=1 m`、16 Hz、scan off、router off、P1 off**。
+- **结果**（详见 [docs/COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)）：
+  concave 3 seeds，S15 **2/3 规划到达**（1/3 严格真值 ≤1 m；s1 真值 1.013 m），
+  S2 **0/3**（10.4–13.9 m 停住/ABORT）。平地/坡面 S15 7/7、S2 5/7。
+  trap 两套都未到达。
+- **结论**：同一 A3D-E 下，差异来自 localmap/odometry；当前 V2 的短板仍是
+  FAST-LIO 脊脚退化 + M2，不是逃逸层。P2 仍是下一步。
+- **代码**：`source_v15.py`、`local_map_v15.py`、`a3d_compare.launch.py`、
+  `runs/compare/run_compare.sh`、`runs/compare/analyze.py`；`colcon test` 106/106。
+- **注意**：1 m 到达 + 1 m GNSS 很紧，报告必须分开 `planner_arrived` 与
+  `truth_arrived`；V1.5 不消费 GNSS，S2 消费，不能把差异全归因于 localmap。
 
 ---
 
