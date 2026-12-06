@@ -1,0 +1,547 @@
+[INFO] [launch]: All log files can be found below /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/ros_log/2026-12-06-20-54-55-424660-gungnir-34
+[INFO] [launch]: Default logging verbosity is set to INFO
+[sim.launch] spawn_z=auto: ground(0.0, 0.0)=2.416 m from heightmap heightmap_concave.png -> z=2.706 m (drop 0.20 m)
+[sim.launch] world=a3d_concave.sdf spawn=(0.0, 0.0, 2.706) [heightmap heightmap_concave.png]
+[INFO] [gz-1]: process started with pid [74]
+[INFO] [robot_state_publisher-2]: process started with pid [75]
+[INFO] [parameter_bridge-3]: process started with pid [76]
+[INFO] [livox_clean-4]: process started with pid [77]
+[INFO] [fastlio_mapping-5]: process started with pid [78]
+[INFO] [static_transform_publisher-6]: process started with pid [79]
+[INFO] [enu_bridge-7]: process started with pid [80]
+[INFO] [surface_builder-8]: process started with pid [81]
+[INFO] [a3d_e_node-9]: process started with pid [82]
+[INFO] [goal_router-10]: process started with pid [83]
+[INFO] [lower_emulator-11]: process started with pid [84]
+[INFO] [lower_bridge-12]: process started with pid [87]
+[robot_state_publisher-2] [WARN] [1796561695.814239533] [kdl_parser]: The root link base_link has an inertia specified in the URDF, but KDL does not support a root link with an inertia.  As a workaround, you can add an extra dummy link to your URDF.
+[robot_state_publisher-2] [INFO] [1796561695.814381050] [robot_state_publisher]: Robot initialized
+[static_transform_publisher-6] [INFO] [1796561695.822340646] [lio_body_to_base_link]: Spinning until stopped - publishing transform
+[static_transform_publisher-6] translation: ('-0.010598', '0.000000', '-0.108336')
+[static_transform_publisher-6] rotation: ('0.000000', '-0.043619', '0.000000', '0.999048')
+[static_transform_publisher-6] from 'lio_body' to 'base_link'
+[livox_clean-4] [INFO] [1796561695.838007543] [livox_clean]: livox_clean: /livox/lidar/points_raw -> /livox/lidar/points (range 0.30..40.0 m)
+[fastlio_mapping-5] [INFO] [1796561696.049153476] [fast_lio]: p_pre->lidar_type 5
+[fastlio_mapping-5] [INFO] [1796561696.103643173] [fast_lio]: Node init finished.
+[gz-1] (2026-12-06 20:54:56.448) [info] [gz.cc:407] Gazebo Sim Server v10.5.0
+[gz-1] (2026-12-06 20:54:56.469) [info] [ServerPrivate.cc:697] Loading SDF world file[/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/ugv_gazebo/share/ugv_gazebo/worlds/a3d_concave.sdf].
+[lower_bridge-12] [INFO] [1796561696.810946350] [lower_bridge]: lower bridge: transport=sim setpoint=/a3d/motion_setpoint rate=30Hz mode=direct
+[lower_bridge-12] [INFO] [1796561696.812127629] [lower_bridge]: direct V mode: wheel_r=0.025m gauge=0.150m, rps limits L=2.00/R=1.90
+[parameter_bridge-3] [INFO] [1796561697.109186235] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/clock (gz.msgs.Clock) -> /clock (rosgraph_msgs/msg/Clock)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.110707096] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/lidar/points (gz.msgs.PointCloudPacked) -> /livox/lidar/points_raw (sensor_msgs/msg/PointCloud2)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.115192060] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/livox/imu (gz.msgs.IMU) -> /livox/imu (sensor_msgs/msg/Imu)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.116329841] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/gnss/fix (gz.msgs.NavSat) -> /gnss/fix (sensor_msgs/msg/NavSatFix)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.117501635] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/model/ugv/odometry (gz.msgs.Odometry) -> /odom (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.120324678] [ros_gz_bridge]: Creating GZ->ROS Bridge: [/odom_true (gz.msgs.Odometry) -> /odom_true (nav_msgs/msg/Odometry)] (Lazy 0)
+[parameter_bridge-3] [INFO] [1796561697.122220117] [ros_gz_bridge]: Creating ROS->GZ Bridge: [/cmd_vel (geometry_msgs/msg/Twist) -> /model/ugv/cmd_vel (gz.msgs.Twist)] (Lazy 0)
+[goal_router-10] [INFO] [1796561697.374947786] [goal_router]: goal_router: 9 waypoints, tol=6.0 m, start_delay=5.0s
+[surface_builder-8] [INFO] [1796561697.724734037] [surface_builder]: surface_builder: /lio/local_map (map) -> /a3d/local_surface (enu), res=0.20 m, rate=5.0 Hz
+[lower_emulator-11] [INFO] [1796561697.730469437] [lower_emulator]: lower emulator: v=0.30m/s turn=0.12-0.80rad/s tol=1.0deg yaw@30Hz cmd=/lower/cmd fault=1.00/1.00/0.00s/0.00/0.00
+[enu_bridge-7] [INFO] [1796561697.731700646] [enu_bridge]: ENU bridge: map->enu rate=10.0Hz gnss=/gnss/fix gnss_update=1.00Hz ref=fixed initial_psi=+0.0deg
+[a3d_e_node-9] [INFO] [1796561697.741987565] [a3d_e_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug
+[a3d_e_node-9] [INFO] [1796561697.742924565] [a3d_e_node]: A3D ready: N=24 M=6 r=[0.6,6.0] goal=(26.0,0.0) local_map=/a3d/local_surface
+[a3d_e_node-9] [INFO] [1796561697.755546024] [a3d_e_node]: A3D-E enabled=True selector=sa D1=0.05/3.0s D2=10.0s/0.5m D3=3x90.0deg D4=0.15/2.0s
+[gz-1] (2026-12-06 20:54:58.455) [info] [SystemManager.cc:54] Serving entity system service on [/entity/system/add]
+[gz-1] (2026-12-06 20:54:58.456) [info] [SimulationRunner.cc:347] Serving world controls on [/world/a3d_concave/control], [/world/a3d_concave/control/state] and [/world/a3d_concave/playback/control]
+[gz-1] (2026-12-06 20:54:58.456) [info] [SimulationRunner.cc:373] Serving GUI information on [/world/a3d_concave/gui/info]
+[gz-1] (2026-12-06 20:54:58.456) [info] [SimulationRunner.cc:376] World [a3d_concave] initialized with [2ms] physics profile.
+[gz-1] (2026-12-06 20:54:58.456) [info] [SimulationRunner.cc:383] Serving world SDF generation service on [/world/a3d_concave/generate_world_sdf]
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:357] Serving world names on [/gazebo/worlds]
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:370] Resource path add service on [/gazebo/resource_paths/add].
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:383] Resource path get service on [/gazebo/resource_paths/get].
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:398] Resource path resolve service on [/gazebo/resource_paths/resolve].
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:412] Resource paths published on [/gazebo/resource_paths].
+[gz-1] (2026-12-06 20:54:58.457) [info] [ServerPrivate.cc:425] Server control service on [/server_control].
+[gz-1] (2026-12-06 20:54:58.457) [info] [SimulationRunner.cc:868] Found no publishers on /stats, adding root stats topic
+[gz-1] (2026-12-06 20:54:58.458) [info] [SimulationRunner.cc:902] Found no publishers on /clock, adding root clock topic
+[gz-1] (2026-12-06 20:54:58.620) [info] [UserCommands.cc:751] Create service on [/world/a3d_concave/create_multiple] (async)
+[gz-1] (2026-12-06 20:54:58.620) [info] [UserCommands.cc:753] Create service on [/world/a3d_concave/create_multiple/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:751] Remove service on [/world/a3d_concave/remove] (async)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:753] Remove service on [/world/a3d_concave/remove/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose] (async)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:751] Pose service on [/world/a3d_concave/set_pose_vector] (async)
+[gz-1] (2026-12-06 20:54:58.621) [info] [UserCommands.cc:753] Pose service on [/world/a3d_concave/set_pose_vector/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.622) [info] [UserCommands.cc:751] Light configuration service on [/world/a3d_concave/light_config] (async)
+[gz-1] (2026-12-06 20:54:58.622) [info] [UserCommands.cc:753] Light configuration service on [/world/a3d_concave/light_config/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.622) [info] [UserCommands.cc:751] Physics service on [/world/a3d_concave/set_physics] (async)
+[gz-1] (2026-12-06 20:54:58.622) [info] [UserCommands.cc:753] Physics service on [/world/a3d_concave/set_physics/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:751] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates] (async)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:753] SphericalCoordinates service on [/world/a3d_concave/set_spherical_coordinates/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:751] Enable collision service on [/world/a3d_concave/enable_collision] (async)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:753] Enable collision service on [/world/a3d_concave/enable_collision/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:751] Disable collision service on [/world/a3d_concave/disable_collision] (async)
+[gz-1] (2026-12-06 20:54:58.623) [info] [UserCommands.cc:753] Disable collision service on [/world/a3d_concave/disable_collision/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.624) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/visual_config] (async)
+[gz-1] (2026-12-06 20:54:58.624) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/visual_config/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.624) [info] [UserCommands.cc:751] Material service on [/world/a3d_concave/wheel_slip] (async)
+[gz-1] (2026-12-06 20:54:58.624) [info] [UserCommands.cc:753] Material service on [/world/a3d_concave/wheel_slip/blocking] (blocking)
+[gz-1] (2026-12-06 20:54:58.637) [info] [LevelManager.cc:646] Loaded level [default]
+[gz-1] (2026-12-06 20:54:58.648) [info] [WorldFeatures.cc:83] Using [bullet] collision detector
+[gz-1] (2026-12-06 20:54:58.648) [info] [WorldFeatures.cc:194] Using [DantzigBoxedLcpSolver] solver.
+[gz-1] [1;36mDbg[0m DART Bullet heightfield AABB: min = {-79.6875, -79.6875, -1.92063}, max = {79.6875, 79.6875, 1.92063} (will be translated by z=2.07937)
+[gz-1] (2026-12-06 20:54:58.658) [info] [SceneBroadcaster.cc:654] Serving scene information on [/world/a3d_concave/scene/info]
+[gz-1] (2026-12-06 20:54:58.658) [info] [SceneBroadcaster.cc:663] Serving graph information on [/world/a3d_concave/scene/graph]
+[gz-1] (2026-12-06 20:54:58.658) [info] [SceneBroadcaster.cc:674] Serving full state on [/world/a3d_concave/state]
+[gz-1] (2026-12-06 20:54:58.658) [info] [SceneBroadcaster.cc:683] Serving full state (async) on [/world/a3d_concave/state_async]
+[gz-1] (2026-12-06 20:54:58.660) [info] [SceneBroadcaster.cc:691] Publishing scene information on [/world/a3d_concave/scene/info]
+[gz-1] (2026-12-06 20:54:58.661) [info] [SceneBroadcaster.cc:700] Publishing entity deletions on [/world/a3d_concave/scene/deletion]
+[gz-1] (2026-12-06 20:54:58.661) [info] [SceneBroadcaster.cc:709] Publishing state changes on [/world/a3d_concave/state]
+[gz-1] (2026-12-06 20:54:58.661) [info] [SceneBroadcaster.cc:720] Publishing pose messages on [/world/a3d_concave/pose/info]
+[gz-1] (2026-12-06 20:54:58.661) [info] [SceneBroadcaster.cc:731] Publishing dynamic pose messages on [/world/a3d_concave/dynamic_pose/info]
+[lower_bridge-12] [INFO] [1796561700.747837916] [lower_bridge]: lower ready: READY NOYAW
+[lower_bridge-12] [INFO] [1796561700.748675139] [lower_bridge]: startup spin done; A3D navigation may start
+[fastlio_mapping-5] Multi thread started 
+[goal_router-10] [INFO] [1796561703.613751582] [goal_router]: goal_router: waypoint 1/9 -> (5.0, 2.0)
+[a3d_e_node-9] [INFO] [1796561703.614357741] [a3d_e_node]: new goal (5.00, 2.00)
+[INFO] [create-13]: process started with pid [363]
+[create-13] [INFO] [1796561705.747742087] [ros_gz_sim]: Requesting list of world names.
+[create-13] [INFO] [1796561705.952278214] [ros_gz_sim]: Waiting messages on topic [robot_description].
+[create-13] [INFO] [1796561705.967973970] [ros_gz_sim]: Entity creation successful.
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="gnss_link"]/sensor[@name="gnss"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="imu_link"]/sensor[@name="livox_imu"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] [1;33mWarning [Utils.cc:132][0m [/sdf/model[@name="ugv"]/link[@name="livox_frame"]/sensor[@name="livox_mid360"]/gz_frame_id:<urdf-string>:L0]: XML Element[gz_frame_id], child of element[sensor], not defined in SDF. Copying[gz_frame_id] as children of [sensor].
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:409] TrackedVehicle [ugv] loaded:
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:410] - tracks separation: 0.15 m
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:412] - track height (for odometry): 0.2 m
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:414] - initial steering efficiency: 1
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:416] - subscribing to twist messages on [/model/ugv/cmd_vel]
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:417] - subscribing to steering efficiency messages on [/model/ugv/steering_efficiency]
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:419] - publishing odometry on [/model/ugv/odometry]
+[gz-1] (2026-12-06 20:55:06.012) [info] [TrackedVehicle.cc:420] - publishing TF on [/model/ugv/tf]
+[gz-1] (2026-12-06 20:55:06.013) [info] [OdometryPublisher.cc:263] OdometryPublisher publishing odometry on [/odom_true]
+[gz-1] (2026-12-06 20:55:06.013) [info] [OdometryPublisher.cc:278] OdometryPublisher publishing odometry with covariance on [/model/ugv/odometry_with_covariance]
+[gz-1] (2026-12-06 20:55:06.013) [info] [OdometryPublisher.cc:295] OdometryPublisher publishing Pose_V (TF) on [/model/ugv/pose]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:4801] Enabled contact surface customization for world entity [1]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_band_collision_collision]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_front_roller_collision_collision_1]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [left_track_fixed_joint_lump__left_rear_roller_collision_collision_2]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_band_collision_collision]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_front_roller_collision_collision_1]
+[gz-1] (2026-12-06 20:55:06.015) [info] [Physics.cc:2158] Enabling contact surface customization for collision [right_track_fixed_joint_lump__right_rear_roller_collision_collision_2]
+[gz-1] (2026-12-06 20:55:06.016) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[gz-1] (2026-12-06 20:55:06.016) [info] [RenderEngineManager.cc:513] Loading plugin [gz-rendering-ogre2]
+[gz-1] (2026-12-06 20:55:06.017) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[enu_bridge-7] [INFO] [1796561706.039663845] [enu_bridge]: GNSS ENU origin lat=39.9042000 lon=116.4074000 (fixed)
+[INFO] [create-13]: process has finished cleanly [pid 363]
+[gz-1] (2026-12-06 20:55:07.789) [info] [Ogre2Heightmap.cc:387] Loading heightmap: scene::Heightmap(65517)
+[gz-1] (2026-12-06 20:55:07.789) [info] [Ogre2Heightmap.cc:390] Heightmap loaded. Process took 0 ms.
+[gz-1] (2026-12-06 20:55:07.798) [warning] [Sensor.cc:189] //sensor/gz_frame_id is deprecated. Please use //sensor/frame_id instead. 
+[enu_bridge-7] [WARN] [1796561708.244309353] [enu_bridge]: TF map<-base_link unavailable: "map" passed to lookupTransform argument target_frame does not exist. 
+[fastlio_mapping-5] [WARN] [1796561708.354177198] [fast_lio]: No point, skip this scan!
+[fastlio_mapping-5] 
+[fastlio_mapping-5] [A3DE] IMU init: N=12 mean_acc= -0.863785 0.00836434    9.75889 mean_gyr=-0.00051087 0.000392353 9.38139e-06
+[fastlio_mapping-5] IMU Initial Done
+[fastlio_mapping-5] [WARN] [1796561708.454248355] [fast_lio]: No point, skip this scan!
+[fastlio_mapping-5] 
+[fastlio_mapping-5] [INFO] [1796561708.554225852] [laser_mapping]: LIO map aligned to gravity: g_lio=(0.865 -0.008 -9.771)
+[fastlio_mapping-5] [INFO] [1796561708.565875643] [fast_lio]: Initialize the map kdtree
+[enu_bridge-7] [INFO] [1796561708.763844255] [enu_bridge]: ENU EKF initialised: E=1.28 N=-1.67 yaw=+0.0deg sigma=2.56m
+[goal_router-10] [INFO] [1796561708.768942494] [goal_router]: goal_router: waypoint 2/9 -> (5.0, 8.0)
+[a3d_e_node-9] [INFO] [1796561708.768997405] [a3d_e_node]: new goal (5.00, 8.00)
+[surface_builder-8] [INFO] [1796561708.961639669] [surface_builder]: M2: in=818 out=570 cells=753 comp=49/9 spikes=0 iso=32 walls=0 build=15.9ms
+[a3d_e_node-9] [WARN] [1796561709.034146571] [a3d_e_node]: A3D-E state -> NAVIGATE: 
+[parameter_bridge-3] [INFO] [1796561712.851177394] [ros_gz_bridge]: Passing message from ROS geometry_msgs/msg/Twist to Gazebo gz.msgs.Twist (showing msg only once per type)
+[a3d_e_node-9] [INFO] [1796561713.999788948] [a3d_e_node]: #80 h[min=0.00 max=0.99 mean=0.78] theta=+45.0deg vR=0.97 cells=56/144 proc=31.3ms dist=10.2 state=NAVIGATE best=3 map=2398 gnss=None off=[0. 0.] fr1=9.9Hz perr=41.4cm
+[a3d_e_node-9] [INFO] [1796561715.258192204] [a3d_e_node]: #100 h[min=0.00 max=0.97 mean=0.79] theta=+30.0deg vR=0.89 cells=87/144 proc=29.4ms dist=10.0 state=NAVIGATE best=2 map=4192 gnss=None off=[0. 0.] fr1=9.7Hz perr=3.7cm
+[a3d_e_node-9] [INFO] [1796561716.547464749] [a3d_e_node]: #120 h[min=0.00 max=0.97 mean=0.87] theta=+15.0deg vR=0.89 cells=98/144 proc=41.1ms dist=9.9 state=NAVIGATE best=1 map=5141 gnss=None off=[0. 0.] fr1=9.7Hz perr=2.7cm
+[a3d_e_node-9] [INFO] [1796561717.800548263] [a3d_e_node]: #140 h[min=0.00 max=0.96 mean=0.86] theta=+0.0deg vR=0.87 cells=97/144 proc=32.9ms dist=9.6 state=NAVIGATE best=0 map=5699 gnss=None off=[0. 0.] fr1=9.7Hz perr=3.2cm
+[enu_bridge-7] [INFO] [1796561718.121010724] [enu_bridge]: GNSS fixes=100 latest=(+5.46,+4.44) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561719.077842833] [a3d_e_node]: #160 h[min=0.00 max=0.95 mean=0.70] theta=+0.0deg vR=0.86 cells=88/144 proc=46.0ms dist=8.7 state=NAVIGATE best=0 map=5914 gnss=None off=[0. 0.] fr1=9.9Hz perr=23.3cm
+[surface_builder-8] [INFO] [1796561719.669058200] [surface_builder]: M2: in=15464 out=5996 cells=6066 comp=22/3 spikes=3 iso=10 walls=18 build=26.4ms
+[a3d_e_node-9] [INFO] [1796561720.339808935] [a3d_e_node]: #180 h[min=0.00 max=0.94 mean=0.67] theta=+0.0deg vR=0.87 cells=89/144 proc=41.9ms dist=8.6 state=NAVIGATE best=0 map=6018 gnss=None off=[0. 0.] fr1=9.6Hz perr=3.6cm
+[a3d_e_node-9] [INFO] [1796561721.590871048] [a3d_e_node]: #200 h[min=0.00 max=0.94 mean=0.74] theta=+0.0deg vR=0.83 cells=96/144 proc=33.6ms dist=8.3 state=NAVIGATE best=0 map=6091 gnss=None off=[0. 0.] fr1=9.8Hz perr=4.4cm
+[a3d_e_node-9] [INFO] [1796561722.845194149] [a3d_e_node]: #220 h[min=0.00 max=0.94 mean=0.74] theta=+0.0deg vR=0.92 cells=94/144 proc=32.1ms dist=8.0 state=NAVIGATE best=0 map=6188 gnss=None off=[0. 0.] fr1=9.7Hz perr=4.0cm
+[a3d_e_node-9] [INFO] [1796561724.129941861] [a3d_e_node]: #240 h[min=0.75 max=0.95 mean=0.88] theta=+0.0deg vR=0.89 cells=98/144 proc=53.7ms dist=7.5 state=NAVIGATE best=0 map=6274 gnss=None off=[0. 0.] fr1=9.9Hz perr=30.2cm
+[a3d_e_node-9] [INFO] [1796561724.818671891] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_00.pkl: 2221 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561725.391110130] [a3d_e_node]: #260 h[min=0.76 max=0.95 mean=0.86] theta=+0.0deg vR=0.78 cells=100/144 proc=37.7ms dist=7.2 state=NAVIGATE best=0 map=6544 gnss=None off=[0. 0.] fr1=9.6Hz perr=3.5cm
+[a3d_e_node-9] [INFO] [1796561726.673194052] [a3d_e_node]: #280 h[min=0.76 max=0.94 mean=0.86] theta=+0.0deg vR=0.85 cells=99/144 proc=47.4ms dist=7.1 state=NAVIGATE best=0 map=6874 gnss=None off=[0. 0.] fr1=9.8Hz perr=3.0cm
+[a3d_e_node-9] [INFO] [1796561727.927707353] [a3d_e_node]: #300 h[min=0.74 max=0.94 mean=0.85] theta=+0.0deg vR=0.80 cells=97/144 proc=36.4ms dist=6.9 state=NAVIGATE best=0 map=7197 gnss=None off=[0. 0.] fr1=9.7Hz perr=3.2cm
+[enu_bridge-7] [INFO] [1796561728.255461258] [enu_bridge]: GNSS fixes=200 latest=(+3.00,-3.45) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561729.204956651] [a3d_e_node]: #320 h[min=0.69 max=0.94 mean=0.84] theta=+0.0deg vR=0.79 cells=98/144 proc=42.4ms dist=6.7 state=NAVIGATE best=0 map=7415 gnss=None off=[0. 0.] fr1=9.9Hz perr=12.7cm
+[a3d_e_node-9] [INFO] [1796561730.471924952] [a3d_e_node]: #340 h[min=0.69 max=0.93 mean=0.82] theta=+0.0deg vR=0.75 cells=97/144 proc=34.4ms dist=6.7 state=NAVIGATE best=0 map=7691 gnss=None off=[0. 0.] fr1=9.6Hz perr=4.2cm
+[a3d_e_node-9] [INFO] [1796561731.750843019] [a3d_e_node]: #360 h[min=0.64 max=0.93 mean=0.79] theta=+0.0deg vR=0.74 cells=95/144 proc=37.8ms dist=6.4 state=NAVIGATE best=0 map=7946 gnss=None off=[0. 0.] fr1=9.7Hz perr=2.8cm
+[surface_builder-8] [INFO] [1796561732.648609504] [surface_builder]: M2: in=15535 out=8240 cells=8299 comp=17/2 spikes=4 iso=6 walls=56 build=30.1ms
+[a3d_e_node-9] [INFO] [1796561733.007123251] [a3d_e_node]: #380 h[min=0.52 max=0.93 mean=0.77] theta=+0.0deg vR=0.76 cells=97/144 proc=32.2ms dist=6.0 state=NAVIGATE best=0 map=8240 gnss=None off=[0. 0.] fr1=9.6Hz perr=3.6cm
+[goal_router-10] [INFO] [1796561733.227112829] [goal_router]: goal_router: waypoint 3/9 -> (7.0, 13.0)
+[a3d_e_node-9] [INFO] [1796561733.274914223] [a3d_e_node]: new goal (7.00, 13.00)
+[a3d_e_node-9] [INFO] [1796561734.291859250] [a3d_e_node]: #400 h[min=0.52 max=0.93 mean=0.76] theta=+0.0deg vR=0.54 cells=93/144 proc=42.6ms dist=11.1 state=NAVIGATE best=0 map=8564 gnss=None off=[0. 0.] fr1=9.7Hz perr=2.4cm
+[a3d_e_node-9] [INFO] [1796561735.553941131] [a3d_e_node]: #420 h[min=0.36 max=0.93 mean=0.70] theta=+345.0deg vR=0.65 cells=99/144 proc=36.5ms dist=10.8 state=NAVIGATE best=23 map=9071 gnss=None off=[0. 0.] fr1=9.7Hz perr=2.7cm
+[a3d_e_node-9] [INFO] [1796561736.835766529] [a3d_e_node]: #440 h[min=0.38 max=0.93 mean=0.66] theta=+0.0deg vR=0.54 cells=118/144 proc=50.8ms dist=10.6 state=NAVIGATE best=0 map=9506 gnss=None off=[0. 0.] fr1=9.8Hz perr=4.7cm
+[a3d_e_node-9] [INFO] [1796561738.105823302] [a3d_e_node]: #460 h[min=0.31 max=0.92 mean=0.66] theta=+0.0deg vR=0.55 cells=120/144 proc=44.0ms dist=10.6 state=NAVIGATE best=0 map=10201 gnss=None off=[0. 0.] fr1=9.6Hz perr=3.6cm
+[enu_bridge-7] [INFO] [1796561738.437942156] [enu_bridge]: GNSS fixes=300 latest=(+1.68,+5.56) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561739.426092322] [a3d_e_node]: #480 h[min=0.31 max=0.95 mean=0.63] theta=+0.0deg vR=0.50 cells=126/144 proc=50.7ms dist=10.4 state=NAVIGATE best=0 map=10392 gnss=None off=[0. 0.] fr1=9.2Hz perr=2.7cm
+[a3d_e_node-9] [INFO] [1796561740.701311287] [a3d_e_node]: #500 h[min=0.21 max=0.91 mean=0.61] theta=+0.0deg vR=0.56 cells=126/144 proc=39.3ms dist=9.8 state=NAVIGATE best=0 map=10612 gnss=None off=[0. 0.] fr1=9.5Hz perr=3.1cm
+[a3d_e_node-9] [INFO] [1796561740.775259181] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_01.pkl: 3376 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561741.972454614] [a3d_e_node]: #520 h[min=0.19 max=0.91 mean=0.60] theta=+0.0deg vR=0.47 cells=129/144 proc=44.1ms dist=9.6 state=NAVIGATE best=0 map=10774 gnss=None off=[0. 0.] fr1=9.8Hz perr=2.2cm
+[a3d_e_node-9] [INFO] [1796561743.247175278] [a3d_e_node]: #540 h[min=0.36 max=0.90 mean=0.59] theta=+0.0deg vR=0.45 cells=132/144 proc=41.5ms dist=9.2 state=NAVIGATE best=0 map=10836 gnss=None off=[0. 0.] fr1=9.6Hz perr=2.2cm
+[a3d_e_node-9] [INFO] [1796561744.534660129] [a3d_e_node]: #560 h[min=0.23 max=0.89 mean=0.56] theta=+0.0deg vR=0.46 cells=130/144 proc=65.4ms dist=9.0 state=NAVIGATE best=0 map=10862 gnss=None off=[0. 0.] fr1=9.8Hz perr=2.4cm
+[a3d_e_node-9] [INFO] [1796561745.809309641] [a3d_e_node]: #580 h[min=0.00 max=0.87 mean=0.52] theta=+0.0deg vR=0.50 cells=118/144 proc=47.2ms dist=8.9 state=NAVIGATE best=0 map=11067 gnss=None off=[0. 0.] fr1=9.4Hz perr=2.9cm
+[a3d_e_node-9] [INFO] [1796561747.077200114] [a3d_e_node]: #600 h[min=0.00 max=0.86 mean=0.54] theta=+15.0deg vR=0.48 cells=122/144 proc=43.5ms dist=8.7 state=NAVIGATE best=1 map=11114 gnss=None off=[0. 0.] fr1=9.6Hz perr=2.3cm
+[a3d_e_node-9] [INFO] [1796561748.360513465] [a3d_e_node]: #620 h[min=0.29 max=0.86 mean=0.55] theta=+0.0deg vR=0.45 cells=125/144 proc=41.6ms dist=8.4 state=NAVIGATE best=0 map=11140 gnss=None off=[0. 0.] fr1=9.5Hz perr=2.7cm
+[enu_bridge-7] [INFO] [1796561748.671516807] [enu_bridge]: GNSS fixes=400 latest=(+3.08,+12.78) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561749.649881136] [a3d_e_node]: #640 h[min=0.00 max=0.85 mean=0.51] theta=+15.0deg vR=0.53 cells=116/144 proc=67.7ms dist=8.0 state=NAVIGATE best=1 map=11201 gnss=None off=[0. 0.] fr1=9.8Hz perr=2.5cm
+[a3d_e_node-9] [INFO] [1796561750.901325540] [a3d_e_node]: #660 h[min=0.00 max=0.82 mean=0.51] theta=+15.0deg vR=0.64 cells=113/144 proc=47.0ms dist=7.7 state=NAVIGATE best=1 map=11328 gnss=None off=[0. 0.] fr1=9.7Hz perr=2.8cm
+[a3d_e_node-9] [INFO] [1796561752.187372604] [a3d_e_node]: #680 h[min=0.00 max=0.81 mean=0.50] theta=+15.0deg vR=0.64 cells=118/144 proc=54.7ms dist=7.4 state=NAVIGATE best=1 map=11660 gnss=None off=[0. 0.] fr1=9.5Hz perr=2.0cm
+[a3d_e_node-9] [INFO] [1796561753.694656550] [a3d_e_node]: #700 h[min=0.29 max=0.81 mean=0.55] theta=+0.0deg vR=0.57 cells=134/144 proc=46.1ms dist=7.1 state=NAVIGATE best=0 map=12072 gnss=None off=[0. 0.] fr1=10.4Hz perr=1.6cm
+[a3d_e_node-9] [INFO] [1796561754.983008599] [a3d_e_node]: #720 h[min=0.00 max=0.75 mean=0.54] theta=+345.0deg vR=0.52 cells=133/144 proc=49.8ms dist=6.7 state=NAVIGATE best=23 map=12182 gnss=None off=[0. 0.] fr1=9.3Hz perr=11.9cm
+[surface_builder-8] [INFO] [1796561755.317349208] [surface_builder]: M2: in=23006 out=12294 cells=12352 comp=16/2 spikes=122 iso=8 walls=229 build=42.5ms
+[a3d_e_node-9] [INFO] [1796561756.286372967] [a3d_e_node]: #740 h[min=0.34 max=0.77 mean=0.56] theta=+15.0deg vR=0.65 cells=132/144 proc=48.0ms dist=6.5 state=NAVIGATE best=1 map=12356 gnss=None off=[0. 0.] fr1=10.1Hz perr=2.0cm
+[a3d_e_node-9] [INFO] [1796561756.969662489] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_02.pkl: 3906 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561757.579079038] [a3d_e_node]: #760 h[min=0.33 max=0.75 mean=0.55] theta=+345.0deg vR=0.49 cells=131/144 proc=66.5ms dist=6.2 state=NAVIGATE best=23 map=12650 gnss=None off=[0. 0.] fr1=9.2Hz perr=2.0cm
+[goal_router-10] [INFO] [1796561758.162880409] [goal_router]: goal_router: waypoint 4/9 -> (9.0, 15.0)
+[a3d_e_node-9] [INFO] [1796561758.195289024] [a3d_e_node]: new goal (9.00, 15.00)
+[a3d_e_node-9] [INFO] [1796561758.843944130] [a3d_e_node]: #780 h[min=0.31 max=0.76 mean=0.53] theta=+345.0deg vR=0.52 cells=136/144 proc=54.4ms dist=8.4 state=NAVIGATE best=23 map=12884 gnss=None off=[0. 0.] fr1=10.3Hz perr=0.5cm
+[enu_bridge-7] [INFO] [1796561759.078499577] [enu_bridge]: GNSS fixes=500 latest=(+12.68,+6.11) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561760.113913374] [a3d_e_node]: #800 h[min=0.36 max=0.77 mean=0.53] theta=+0.0deg vR=0.46 cells=132/144 proc=46.1ms dist=8.0 state=NAVIGATE best=0 map=12916 gnss=None off=[0. 0.] fr1=9.2Hz perr=18.7cm
+[a3d_e_node-9] [INFO] [1796561761.410593191] [a3d_e_node]: #820 h[min=0.33 max=0.72 mean=0.54] theta=+0.0deg vR=0.56 cells=131/144 proc=59.6ms dist=7.7 state=NAVIGATE best=0 map=12910 gnss=None off=[0. 0.] fr1=10.3Hz perr=2.3cm
+[a3d_e_node-9] [INFO] [1796561762.667556837] [a3d_e_node]: #840 h[min=0.37 max=0.71 mean=0.53] theta=+0.0deg vR=0.49 cells=126/144 proc=43.5ms dist=7.6 state=NAVIGATE best=0 map=12878 gnss=None off=[0. 0.] fr1=9.3Hz perr=3.7cm
+[a3d_e_node-9] [INFO] [1796561763.942832583] [a3d_e_node]: #860 h[min=0.35 max=0.72 mean=0.53] theta=+0.0deg vR=0.51 cells=129/144 proc=50.5ms dist=7.5 state=NAVIGATE best=0 map=12861 gnss=None off=[0. 0.] fr1=10.4Hz perr=3.4cm
+[a3d_e_node-9] [INFO] [1796561765.230623248] [a3d_e_node]: #880 h[min=0.32 max=0.69 mean=0.52] theta=+0.0deg vR=0.47 cells=133/144 proc=44.2ms dist=7.5 state=NAVIGATE best=0 map=13182 gnss=None off=[0. 0.] fr1=9.2Hz perr=9.6cm
+[a3d_e_node-9] [INFO] [1796561766.521640844] [a3d_e_node]: #900 h[min=0.28 max=0.69 mean=0.52] theta=+0.0deg vR=0.51 cells=130/144 proc=49.1ms dist=7.7 state=NAVIGATE best=0 map=13398 gnss=None off=[0. 0.] fr1=10.3Hz perr=4.3cm
+[a3d_e_node-9] [INFO] [1796561767.795134592] [a3d_e_node]: #920 h[min=0.32 max=0.72 mean=0.52] theta=+0.0deg vR=0.54 cells=133/144 proc=46.5ms dist=7.6 state=NAVIGATE best=0 map=13398 gnss=None off=[0. 0.] fr1=9.2Hz perr=3.7cm
+[enu_bridge-7] [INFO] [1796561769.326324940] [enu_bridge]: GNSS fixes=600 latest=(+13.31,+5.26) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561769.331176302] [a3d_e_node]: #940 h[min=0.36 max=0.75 mean=0.54] theta=+0.0deg vR=0.52 cells=131/144 proc=43.0ms dist=7.4 state=NAVIGATE best=0 map=13518 gnss=None off=[0. 0.] fr1=8.8Hz perr=3.3cm
+[a3d_e_node-9] [INFO] [1796561770.660099180] [a3d_e_node]: #960 h[min=0.33 max=0.69 mean=0.51] theta=+0.0deg vR=0.46 cells=130/144 proc=44.2ms dist=7.1 state=NAVIGATE best=0 map=13467 gnss=None off=[0. 0.] fr1=10.6Hz perr=1.6cm
+[a3d_e_node-9] [INFO] [1796561771.954633753] [a3d_e_node]: #980 h[min=0.34 max=0.70 mean=0.54] theta=+0.0deg vR=0.54 cells=129/144 proc=51.7ms dist=6.9 state=NAVIGATE best=0 map=13418 gnss=None off=[0. 0.] fr1=10.1Hz perr=1.7cm
+[a3d_e_node-9] [INFO] [1796561773.224157884] [a3d_e_node]: #1000 h[min=0.31 max=0.71 mean=0.53] theta=+345.0deg vR=0.60 cells=131/144 proc=49.4ms dist=6.6 state=NAVIGATE best=23 map=13306 gnss=None off=[0. 0.] fr1=10.4Hz perr=1.7cm
+[a3d_e_node-9] [INFO] [1796561773.284377387] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_03.pkl: 3829 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561774.497233586] [a3d_e_node]: #1020 h[min=0.34 max=0.71 mean=0.54] theta=+15.0deg vR=0.60 cells=131/144 proc=46.9ms dist=6.4 state=NAVIGATE best=1 map=13183 gnss=None off=[0. 0.] fr1=10.2Hz perr=30.1cm
+[a3d_e_node-9] [INFO] [1796561775.787658932] [a3d_e_node]: #1040 h[min=0.32 max=0.71 mean=0.54] theta=+0.0deg vR=0.53 cells=128/144 proc=49.7ms dist=6.2 state=NAVIGATE best=0 map=13107 gnss=None off=[0. 0.] fr1=10.2Hz perr=1.5cm
+[goal_router-10] [INFO] [1796561777.009050144] [goal_router]: goal_router: waypoint 5/9 -> (13.0, 13.0)
+[a3d_e_node-9] [INFO] [1796561777.021295339] [a3d_e_node]: new goal (13.00, 13.00)
+[a3d_e_node-9] [INFO] [1796561777.084875829] [a3d_e_node]: #1060 h[min=0.32 max=0.68 mean=0.51] theta=+315.0deg vR=0.51 cells=136/144 proc=45.9ms dist=7.8 state=NAVIGATE best=21 map=13036 gnss=None off=[0. 0.] fr1=9.8Hz perr=2.6cm
+[a3d_e_node-9] [INFO] [1796561778.356690467] [a3d_e_node]: #1080 h[min=0.35 max=0.66 mean=0.52] theta=+330.0deg vR=0.57 cells=125/144 proc=43.7ms dist=7.5 state=NAVIGATE best=22 map=13127 gnss=None off=[0. 0.] fr1=10.4Hz perr=1.8cm
+[enu_bridge-7] [INFO] [1796561779.567213713] [enu_bridge]: GNSS fixes=700 latest=(+6.53,+12.84) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561779.631717484] [a3d_e_node]: #1100 h[min=0.33 max=0.72 mean=0.54] theta=+345.0deg vR=0.63 cells=127/144 proc=41.8ms dist=7.1 state=NAVIGATE best=23 map=13049 gnss=None off=[0. 0.] fr1=10.1Hz perr=0.6cm
+[a3d_e_node-9] [INFO] [1796561780.940488212] [a3d_e_node]: #1120 h[min=0.00 max=0.72 mean=0.54] theta=+0.0deg vR=0.61 cells=122/144 proc=64.2ms dist=6.5 state=NAVIGATE best=0 map=12997 gnss=None off=[0. 0.] fr1=10.3Hz perr=0.5cm
+[a3d_e_node-9] [INFO] [1796561782.199049601] [a3d_e_node]: #1140 h[min=0.29 max=0.69 mean=0.56] theta=+0.0deg vR=0.64 cells=124/144 proc=51.7ms dist=6.3 state=NAVIGATE best=0 map=13174 gnss=None off=[0. 0.] fr1=10.1Hz perr=3.7cm
+[surface_builder-8] [INFO] [1796561782.976856145] [surface_builder]: M2: in=26295 out=13307 cells=13402 comp=28/3 spikes=137 iso=34 walls=441 build=44.3ms
+[a3d_e_node-9] [INFO] [1796561783.467660121] [a3d_e_node]: #1160 h[min=0.43 max=0.70 mean=0.58] theta=+0.0deg vR=0.60 cells=118/144 proc=47.3ms dist=6.3 state=NAVIGATE best=0 map=13317 gnss=None off=[0. 0.] fr1=10.4Hz perr=3.2cm
+[a3d_e_node-9] [INFO] [1796561784.750672387] [a3d_e_node]: #1180 h[min=0.35 max=0.71 mean=0.55] theta=+0.0deg vR=0.65 cells=119/144 proc=46.9ms dist=6.1 state=NAVIGATE best=0 map=13301 gnss=None off=[0. 0.] fr1=10.0Hz perr=2.3cm
+[goal_router-10] [INFO] [1796561785.398377552] [goal_router]: goal_router: waypoint 6/9 -> (17.0, 11.0)
+[a3d_e_node-9] [INFO] [1796561785.400386968] [a3d_e_node]: new goal (17.00, 11.00)
+[a3d_e_node-9] [INFO] [1796561786.049282081] [a3d_e_node]: #1200 h[min=0.00 max=0.67 mean=0.53] theta=+345.0deg vR=0.67 cells=119/144 proc=49.6ms dist=9.5 state=NAVIGATE best=23 map=13301 gnss=None off=[0. 0.] fr1=10.1Hz perr=1.8cm
+[a3d_e_node-9] [INFO] [1796561787.330152539] [a3d_e_node]: #1220 h[min=0.00 max=0.75 mean=0.49] theta=+345.0deg vR=0.68 cells=119/144 proc=52.0ms dist=9.1 state=NAVIGATE best=23 map=13258 gnss=None off=[0. 0.] fr1=10.1Hz perr=1.9cm
+[a3d_e_node-9] [INFO] [1796561788.598593792] [a3d_e_node]: #1240 h[min=0.00 max=0.72 mean=0.52] theta=+0.0deg vR=0.70 cells=117/144 proc=47.3ms dist=8.6 state=NAVIGATE best=0 map=13381 gnss=None off=[0. 0.] fr1=10.3Hz perr=1.1cm
+[lower_bridge-12] [WARN] [1796561789.613020717] [lower_bridge]: direct setpoint timeout -> S
+[enu_bridge-7] [INFO] [1796561789.783346046] [enu_bridge]: GNSS fixes=800 latest=(+12.20,+14.50) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561791.995275112] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_04.pkl: 4197 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561792.875493643] [a3d_e_node]: #1260 h[min=0.00 max=0.73 mean=0.52] theta=+0.0deg vR=0.62 cells=117/144 proc=62.5ms dist=7.8 state=NAVIGATE best=0 map=12915 gnss=None off=[0. 0.] fr1=4.6Hz perr=3.7cm
+[a3d_e_node-9] [INFO] [1796561794.160195062] [a3d_e_node]: #1280 h[min=0.00 max=0.76 mean=0.52] theta=+0.0deg vR=0.65 cells=116/144 proc=74.8ms dist=7.4 state=NAVIGATE best=0 map=12944 gnss=None off=[0. 0.] fr1=9.4Hz perr=1.4cm
+[lower_bridge-12] [WARN] [1796561795.265547858] [lower_bridge]: direct setpoint timeout -> S
+[a3d_e_node-9] [INFO] [1796561796.574730714] [a3d_e_node]: #1300 h[min=0.00 max=0.73 mean=0.54] theta=+0.0deg vR=0.68 cells=122/144 proc=46.6ms dist=6.8 state=NAVIGATE best=0 map=12818 gnss=None off=[0. 0.] fr1=7.2Hz perr=0.3cm
+[a3d_e_node-9] [INFO] [1796561797.858737129] [a3d_e_node]: #1320 h[min=0.25 max=0.77 mean=0.58] theta=+0.0deg vR=0.71 cells=121/144 proc=44.8ms dist=6.3 state=NAVIGATE best=0 map=12901 gnss=None off=[0. 0.] fr1=9.7Hz perr=1.0cm
+[goal_router-10] [INFO] [1796561798.923278901] [goal_router]: goal_router: waypoint 7/9 -> (21.0, 8.0)
+[a3d_e_node-9] [INFO] [1796561798.958678561] [a3d_e_node]: new goal (21.00, 8.00)
+[a3d_e_node-9] [INFO] [1796561799.150866496] [a3d_e_node]: #1340 h[min=0.26 max=0.77 mean=0.55] theta=+0.0deg vR=0.71 cells=117/144 proc=51.5ms dist=10.6 state=NAVIGATE best=0 map=12783 gnss=None off=[0. 0.] fr1=10.3Hz perr=1.2cm
+[enu_bridge-7] [WARN] [1796561800.426061071] [enu_bridge]: LIO speed gate: 0.63 m/s > 0.60; translation ignored
+[enu_bridge-7] [INFO] [1796561800.432435965] [enu_bridge]: GNSS fixes=900 latest=(+8.78,+5.25) sigma=5.00m cov=(0.00,0.00)
+[lower_bridge-12] [WARN] [1796561800.559647256] [lower_bridge]: direct setpoint timeout -> S
+[surface_builder-8] [WARN] [1796561801.371640373] [surface_builder]: M2 frozen (LIO health=DEGRADED)
+[a3d_e_node-9] [INFO] [1796561801.681119871] [a3d_e_node]: #1360 h[min=0.23 max=0.76 mean=0.57] theta=+345.0deg vR=0.64 cells=126/144 proc=47.0ms dist=10.4 state=NAVIGATE best=23 map=12569 gnss=None off=[0. 0.] fr1=4.8Hz perr=21.5cm
+[a3d_e_node-9] [INFO] [1796561803.197560847] [a3d_e_node]: #1380 h[min=0.33 max=0.76 mean=0.57] theta=+0.0deg vR=0.76 cells=124/144 proc=56.9ms dist=10.0 state=NAVIGATE best=0 map=12569 gnss=None off=[0. 0.] fr1=7.9Hz perr=1.3cm
+[lower_bridge-12] [WARN] [1796561803.819634063] [lower_bridge]: direct setpoint timeout -> S
+[a3d_e_node-9] [INFO] [1796561805.487958007] [a3d_e_node]: #1400 h[min=0.30 max=0.76 mean=0.57] theta=+345.0deg vR=0.65 cells=120/144 proc=47.3ms dist=9.8 state=NAVIGATE best=23 map=12569 gnss=None off=[0. 0.] fr1=8.0Hz perr=3.7cm
+[a3d_e_node-9] [INFO] [1796561806.815691163] [a3d_e_node]: #1420 h[min=0.31 max=0.72 mean=0.57] theta=+345.0deg vR=0.50 cells=124/144 proc=62.1ms dist=9.9 state=NAVIGATE best=23 map=12569 gnss=None off=[0. 0.] fr1=10.2Hz perr=3.2cm
+[lower_bridge-12] [WARN] [1796561807.958332134] [lower_bridge]: direct setpoint timeout -> S
+[surface_builder-8] [WARN] [1796561807.991077044] [surface_builder]: M2 unfrozen (LIO health=GOOD)
+[a3d_e_node-9] [INFO] [1796561808.795384546] [a3d_e_node]: #1440 h[min=0.27 max=0.74 mean=0.54] theta=+15.0deg vR=0.62 cells=122/144 proc=45.2ms dist=9.8 state=NAVIGATE best=1 map=12946 gnss=None off=[0. 0.] fr1=7.8Hz perr=3.8cm
+[a3d_e_node-9] [INFO] [1796561810.083874955] [a3d_e_node]: #1460 h[min=0.28 max=0.73 mean=0.55] theta=+345.0deg vR=0.47 cells=118/144 proc=52.4ms dist=9.5 state=NAVIGATE best=23 map=12947 gnss=None off=[0. 0.] fr1=9.8Hz perr=2.0cm
+[enu_bridge-7] [INFO] [1796561811.050934964] [enu_bridge]: GNSS fixes=1000 latest=(+14.52,+9.48) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561811.611995775] [a3d_e_node]: #1480 h[min=0.00 max=0.71 mean=0.52] theta=+15.0deg vR=0.55 cells=115/144 proc=62.7ms dist=9.4 state=NAVIGATE best=1 map=12769 gnss=None off=[0. 0.] fr1=9.6Hz perr=3.1cm
+[a3d_e_node-9] [INFO] [1796561812.871713305] [a3d_e_node]: #1500 h[min=0.22 max=0.71 mean=0.52] theta=+15.0deg vR=0.59 cells=115/144 proc=54.3ms dist=9.1 state=NAVIGATE best=1 map=12662 gnss=None off=[0. 0.] fr1=10.4Hz perr=0.8cm
+[a3d_e_node-9] [INFO] [1796561812.920258648] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_05.pkl: 3759 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561814.208522968] [a3d_e_node]: #1520 h[min=0.27 max=0.80 mean=0.52] theta=+345.0deg vR=0.44 cells=117/144 proc=44.2ms dist=8.9 state=NAVIGATE best=23 map=12693 gnss=None off=[0. 0.] fr1=10.3Hz perr=3.1cm
+[a3d_e_node-9] [INFO] [1796561815.503759316] [a3d_e_node]: #1540 h[min=0.30 max=0.82 mean=0.52] theta=+15.0deg vR=0.57 cells=117/144 proc=42.7ms dist=9.0 state=NAVIGATE best=1 map=12693 gnss=None off=[0. 0.] fr1=10.3Hz perr=4.3cm
+[a3d_e_node-9] [INFO] [1796561816.796298696] [a3d_e_node]: #1560 h[min=0.27 max=0.77 mean=0.52] theta=+0.0deg vR=0.47 cells=117/144 proc=49.6ms dist=9.0 state=NAVIGATE best=0 map=13092 gnss=None off=[0. 0.] fr1=10.0Hz perr=4.1cm
+[a3d_e_node-9] [INFO] [1796561818.074779839] [a3d_e_node]: #1580 h[min=0.29 max=0.72 mean=0.55] theta=+0.0deg vR=0.40 cells=115/144 proc=50.4ms dist=9.1 state=NAVIGATE best=0 map=13250 gnss=None off=[0. 0.] fr1=10.3Hz perr=4.0cm
+[a3d_e_node-9] [INFO] [1796561819.357675195] [a3d_e_node]: #1600 h[min=0.00 max=0.74 mean=0.52] theta=+15.0deg vR=0.61 cells=111/144 proc=44.2ms dist=9.2 state=NAVIGATE best=1 map=13260 gnss=None off=[0. 0.] fr1=9.9Hz perr=4.8cm
+[a3d_e_node-9] [INFO] [1796561820.641163052] [a3d_e_node]: #1620 h[min=0.00 max=0.70 mean=0.52] theta=+15.0deg vR=0.57 cells=110/144 proc=46.6ms dist=9.2 state=NAVIGATE best=1 map=13318 gnss=None off=[0. 0.] fr1=10.2Hz perr=4.1cm
+[enu_bridge-7] [INFO] [1796561821.339069419] [enu_bridge]: GNSS fixes=1100 latest=(+16.46,+10.89) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561821.926828991] [a3d_e_node]: #1640 h[min=0.00 max=0.77 mean=0.51] theta=+0.0deg vR=0.41 cells=110/144 proc=55.4ms dist=9.2 state=NAVIGATE best=0 map=13654 gnss=None off=[0. 0.] fr1=10.1Hz perr=4.8cm
+[a3d_e_node-9] [INFO] [1796561823.288025791] [a3d_e_node]: #1660 h[min=0.00 max=0.76 mean=0.49] theta=+0.0deg vR=0.56 cells=110/144 proc=63.4ms dist=9.0 state=NAVIGATE best=0 map=13843 gnss=None off=[0. 0.] fr1=9.8Hz perr=3.4cm
+[a3d_e_node-9] [INFO] [1796561824.643671656] [a3d_e_node]: #1680 h[min=0.00 max=0.75 mean=0.49] theta=+0.0deg vR=0.63 cells=114/144 proc=49.6ms dist=8.9 state=NAVIGATE best=0 map=13795 gnss=None off=[0. 0.] fr1=9.1Hz perr=2.8cm
+[a3d_e_node-9] [INFO] [1796561825.959602498] [a3d_e_node]: #1700 h[min=0.00 max=0.74 mean=0.48] theta=+0.0deg vR=0.56 cells=111/144 proc=64.6ms dist=8.7 state=NAVIGATE best=0 map=13698 gnss=None off=[0. 0.] fr1=10.1Hz perr=5.2cm
+[a3d_e_node-9] [INFO] [1796561827.238604070] [a3d_e_node]: #1720 h[min=0.00 max=0.74 mean=0.46] theta=+15.0deg vR=0.58 cells=100/144 proc=43.4ms dist=8.5 state=NAVIGATE best=1 map=13676 gnss=None off=[0. 0.] fr1=10.0Hz perr=3.1cm
+[surface_builder-8] [INFO] [1796561827.626013518] [surface_builder]: M2: in=37513 out=13764 cells=13770 comp=3/1 spikes=157 iso=1 walls=779 build=42.2ms
+[a3d_e_node-9] [INFO] [1796561828.549183617] [a3d_e_node]: #1740 h[min=0.00 max=0.72 mean=0.45] theta=+0.0deg vR=0.44 cells=104/144 proc=45.1ms dist=8.2 state=NAVIGATE best=0 map=13690 gnss=None off=[0. 0.] fr1=9.9Hz perr=1.9cm
+[a3d_e_node-9] [INFO] [1796561829.397098183] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_06.pkl: 3682 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561829.961806106] [a3d_e_node]: #1760 h[min=0.00 max=0.74 mean=0.45] theta=+0.0deg vR=0.51 cells=108/144 proc=42.4ms dist=8.0 state=NAVIGATE best=0 map=13555 gnss=None off=[0. 0.] fr1=9.2Hz perr=2.1cm
+[a3d_e_node-9] [INFO] [1796561831.431369596] [a3d_e_node]: #1780 h[min=0.00 max=0.74 mean=0.43] theta=+0.0deg vR=0.49 cells=106/144 proc=51.5ms dist=7.6 state=NAVIGATE best=0 map=13272 gnss=None off=[0. 0.] fr1=8.7Hz perr=1.2cm
+[enu_bridge-7] [INFO] [1796561831.800442274] [enu_bridge]: GNSS fixes=1200 latest=(+16.51,+9.01) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561832.700611025] [a3d_e_node]: #1800 h[min=0.00 max=0.73 mean=0.40] theta=+0.0deg vR=0.41 cells=103/144 proc=42.6ms dist=7.1 state=NAVIGATE best=0 map=13151 gnss=None off=[0. 0.] fr1=9.6Hz perr=0.3cm
+[enu_bridge-7] [WARN] [1796561833.726170362] [enu_bridge]: LIO speed gate: 0.60 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561833.963806978] [a3d_e_node]: #1820 h[min=0.00 max=0.72 mean=0.37] theta=+0.0deg vR=0.43 cells=98/144 proc=47.0ms dist=6.7 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=10.2Hz perr=4.0cm
+[surface_builder-8] [WARN] [1796561834.132473185] [surface_builder]: M2 frozen (LIO health=DEGRADED)
+[a3d_e_node-9] [INFO] [1796561835.247726457] [a3d_e_node]: #1840 h[min=0.00 max=0.73 mean=0.36] theta=+0.0deg vR=0.48 cells=95/144 proc=41.8ms dist=6.7 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=9.8Hz perr=12.2cm
+[enu_bridge-7] [WARN] [1796561835.774687363] [enu_bridge]: LIO speed gate: 0.64 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561836.513878924] [a3d_e_node]: #1860 h[min=0.00 max=0.71 mean=0.33] theta=+0.0deg vR=0.47 cells=91/144 proc=39.2ms dist=6.8 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=10.2Hz perr=4.1cm
+[a3d_e_node-9] [INFO] [1796561837.805411541] [a3d_e_node]: #1880 h[min=0.00 max=0.66 mean=0.33] theta=+0.0deg vR=0.54 cells=93/144 proc=43.3ms dist=6.3 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=9.6Hz perr=0.5cm
+[a3d_e_node-9] [INFO] [1796561838.641222278] [a3d_e_node]: new goal (24.00, 5.00)
+[goal_router-10] [INFO] [1796561838.641682167] [goal_router]: goal_router: waypoint 8/9 -> (24.0, 5.0)
+[a3d_e_node-9] [INFO] [1796561839.103809849] [a3d_e_node]: #1900 h[min=0.00 max=0.70 mean=0.36] theta=+345.0deg vR=0.51 cells=96/144 proc=72.8ms dist=10.0 state=NAVIGATE best=23 map=12645 gnss=None off=[0. 0.] fr1=10.2Hz perr=1.5cm
+[a3d_e_node-9] [INFO] [1796561840.360323543] [a3d_e_node]: #1920 h[min=0.00 max=0.69 mean=0.31] theta=+0.0deg vR=0.55 cells=83/144 proc=41.3ms dist=9.8 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=9.8Hz perr=25.9cm
+[lower_bridge-12] [WARN] [1796561841.453197362] [lower_bridge]: direct setpoint timeout -> S
+[enu_bridge-7] [INFO] [1796561841.987788033] [enu_bridge]: GNSS fixes=1300 latest=(+16.50,+14.92) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561842.378012080] [a3d_e_node]: #1940 h[min=0.00 max=0.75 mean=0.38] theta=+345.0deg vR=0.63 cells=98/144 proc=44.4ms dist=9.5 state=NAVIGATE best=23 map=12645 gnss=None off=[0. 0.] fr1=6.9Hz perr=3.1cm
+[a3d_e_node-9] [INFO] [1796561843.776066281] [a3d_e_node]: #1960 h[min=0.00 max=0.72 mean=0.36] theta=+0.0deg vR=0.59 cells=94/144 proc=84.2ms dist=9.6 state=NAVIGATE best=0 map=12645 gnss=None off=[0. 0.] fr1=8.6Hz perr=5.4cm
+[surface_builder-8] [WARN] [1796561844.230493047] [surface_builder]: M2 unfrozen (LIO health=GOOD)
+[a3d_e_node-9] [INFO] [1796561845.901576461] [a3d_e_node]: #1980 h[min=0.00 max=0.68 mean=0.35] theta=+0.0deg vR=0.48 cells=97/144 proc=185.7ms dist=9.6 state=NAVIGATE best=0 map=12100 gnss=None off=[0. 0.] fr1=8.3Hz perr=5.3cm
+[a3d_e_node-9] [INFO] [1796561849.373406347] [a3d_e_node]: #2000 h[min=0.00 max=0.65 mean=0.27] theta=+15.0deg vR=0.49 cells=81/144 proc=182.8ms dist=9.7 state=NAVIGATE best=1 map=12162 gnss=None off=[0. 0.] fr1=5.0Hz perr=7.5cm
+[a3d_e_node-9] [INFO] [1796561849.515378559] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_07.pkl: 3194 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561851.473189358] [a3d_e_node]: #2020 h[min=0.00 max=0.65 mean=0.32] theta=+0.0deg vR=0.44 cells=92/144 proc=67.6ms dist=9.9 state=NAVIGATE best=0 map=12564 gnss=None off=[0. 0.] fr1=8.3Hz perr=7.1cm
+[a3d_e_node-9] [INFO] [1796561853.153692735] [a3d_e_node]: #2040 h[min=0.00 max=0.68 mean=0.32] theta=+0.0deg vR=0.42 cells=94/144 proc=64.9ms dist=9.7 state=NAVIGATE best=0 map=12468 gnss=None off=[0. 0.] fr1=9.4Hz perr=3.2cm
+[enu_bridge-7] [INFO] [1796561853.785470536] [enu_bridge]: GNSS fixes=1400 latest=(+13.04,+4.20) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561854.498458120] [a3d_e_node]: #2060 h[min=0.00 max=0.67 mean=0.31] theta=+0.0deg vR=0.47 cells=82/144 proc=45.1ms dist=9.4 state=NAVIGATE best=0 map=12367 gnss=None off=[0. 0.] fr1=9.3Hz perr=2.5cm
+[lower_bridge-12] [WARN] [1796561856.536883715] [lower_bridge]: direct setpoint timeout -> S
+[a3d_e_node-9] [INFO] [1796561857.097139837] [a3d_e_node]: #2080 h[min=0.00 max=0.70 mean=0.35] theta=+345.0deg vR=0.45 cells=90/144 proc=61.9ms dist=8.9 state=NAVIGATE best=23 map=12301 gnss=None off=[0. 0.] fr1=4.1Hz perr=6.8cm
+[a3d_e_node-9] [INFO] [1796561858.469316609] [a3d_e_node]: #2100 h[min=0.00 max=0.64 mean=0.32] theta=+0.0deg vR=0.58 cells=86/144 proc=106.0ms dist=8.4 state=NAVIGATE best=0 map=12330 gnss=None off=[0. 0.] fr1=9.4Hz perr=0.9cm
+[enu_bridge-7] [WARN] [1796561858.598768034] [enu_bridge]: LIO speed gate: 0.62 m/s > 0.60; translation ignored
+[surface_builder-8] [WARN] [1796561860.070263895] [surface_builder]: M2 frozen (LIO health=DEGRADED)
+[a3d_e_node-9] [INFO] [1796561861.452311967] [a3d_e_node]: #2120 h[min=0.00 max=0.70 mean=0.32] theta=+0.0deg vR=0.54 cells=82/144 proc=467.0ms dist=8.3 state=NAVIGATE best=0 map=12184 gnss=None off=[0. 0.] fr1=3.1Hz perr=11.8cm
+[a3d_e_node-9] [INFO] [1796561867.610445620] [a3d_e_node]: #2140 h[min=0.00 max=0.77 mean=0.37] theta=+330.0deg vR=0.77 cells=96/144 proc=262.9ms dist=6.9 state=NAVIGATE best=22 map=12184 gnss=None off=[0. 0.] fr1=2.9Hz perr=4.8cm
+[surface_builder-8] [WARN] [1796561868.445929944] [surface_builder]: M2 unfrozen (LIO health=GOOD)
+[enu_bridge-7] [INFO] [1796561869.133865963] [enu_bridge]: GNSS fixes=1500 latest=(+18.47,+2.86) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561872.576318024] [a3d_e_node]: #2160 h[min=0.00 max=0.70 mean=0.34] theta=+345.0deg vR=0.62 cells=87/144 proc=184.0ms dist=6.4 state=NAVIGATE best=23 map=11377 gnss=None off=[0. 0.] fr1=3.2Hz perr=0.4cm
+[lower_bridge-12] [WARN] [1796561875.070396332] [lower_bridge]: direct setpoint timeout -> S
+[goal_router-10] [INFO] [1796561875.904951061] [goal_router]: goal_router: waypoint 9/9 -> (26.0, 0.0)
+[a3d_e_node-9] [INFO] [1796561876.723215968] [a3d_e_node]: new goal (26.00, 0.00)
+[lower_bridge-12] [WARN] [1796561881.042757893] [lower_bridge]: direct setpoint timeout -> S
+[lower_bridge-12] [WARN] [1796561885.594063798] [lower_bridge]: direct setpoint timeout -> S
+[enu_bridge-7] [WARN] [1796561889.059517106] [enu_bridge]: LIO speed gate: 0.62 m/s > 0.60; translation ignored
+[lower_bridge-12] [WARN] [1796561891.924453756] [lower_bridge]: direct setpoint timeout -> S
+[a3d_e_node-9] [INFO] [1796561892.948063085] [a3d_e_node]: #2180 h[min=0.00 max=0.64 mean=0.39] theta=+345.0deg vR=0.53 cells=97/144 proc=462.1ms dist=11.7 state=NAVIGATE best=23 map=12267 gnss=None off=[0. 0.] fr1=0.4Hz perr=43.1cm
+[lower_bridge-12] [WARN] [1796561894.197650915] [lower_bridge]: direct setpoint timeout -> S
+[enu_bridge-7] [WARN] [1796561894.849603295] [enu_bridge]: LIO speed gate: 0.78 m/s > 0.60; translation ignored
+[surface_builder-8] [INFO] [1796561896.441152879] [surface_builder]: M2: in=30560 out=12488 cells=12559 comp=14/2 spikes=187 iso=25 walls=995 build=105.0ms
+[enu_bridge-7] [WARN] [1796561896.978708910] [enu_bridge]: LIO speed gate: 0.68 m/s > 0.60; translation ignored
+[surface_builder-8] [WARN] [1796561897.239492475] [surface_builder]: M2 frozen (LIO health=DEGRADED)
+[enu_bridge-7] [INFO] [1796561897.831368589] [enu_bridge]: GNSS fixes=1600 latest=(+16.74,+10.80) sigma=5.00m cov=(0.00,0.00)
+[enu_bridge-7] [WARN] [1796561899.170684180] [enu_bridge]: LIO speed gate: 0.69 m/s > 0.60; translation ignored
+[enu_bridge-7] [WARN] [1796561901.232741224] [enu_bridge]: LIO speed gate: 0.66 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561901.457875030] [a3d_e_node]: #2200 h[min=0.00 max=0.72 mean=0.35] theta=+15.0deg vR=0.49 cells=94/144 proc=164.7ms dist=12.2 state=NAVIGATE best=1 map=12518 gnss=None off=[0. 0.] fr1=2.1Hz perr=1.7cm
+[a3d_e_node-9] [INFO] [1796561905.182783953] [a3d_e_node]: #2220 h[min=0.00 max=0.64 mean=0.32] theta=+15.0deg vR=0.59 cells=86/144 proc=159.4ms dist=12.4 state=NAVIGATE best=1 map=12518 gnss=None off=[0. 0.] fr1=2.9Hz perr=15.2cm
+[a3d_e_node-9] [INFO] [1796561908.792412653] [a3d_e_node]: #2240 h[min=0.00 max=0.66 mean=0.35] theta=+330.0deg vR=0.26 cells=98/144 proc=132.5ms dist=12.4 state=NAVIGATE best=22 map=12518 gnss=None off=[0. 0.] fr1=3.7Hz perr=9.2cm
+[enu_bridge-7] [WARN] [1796561908.909375421] [enu_bridge]: GNSS rejected: d2=10.7 sigma=1.98m streak=1
+[surface_builder-8] [WARN] [1796561910.256698204] [surface_builder]: M2 unfrozen (LIO health=GOOD)
+[a3d_e_node-9] [INFO] [1796561910.949641564] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_08.pkl: 3690 points, 24 sectors
+[a3d_e_node-9] [INFO] [1796561912.335348518] [a3d_e_node]: #2260 h[min=0.00 max=0.72 mean=0.39] theta=+345.0deg vR=0.62 cells=93/144 proc=116.6ms dist=12.3 state=NAVIGATE best=23 map=13872 gnss=None off=[0. 0.] fr1=4.7Hz perr=1.3cm
+[enu_bridge-7] [WARN] [1796561913.103121313] [enu_bridge]: LIO speed gate: 0.63 m/s > 0.60; translation ignored
+[enu_bridge-7] [INFO] [1796561913.538622165] [enu_bridge]: GNSS fixes=1700 latest=(+34.21,-0.53) sigma=5.00m cov=(0.00,0.00)
+[surface_builder-8] [WARN] [1796561914.791126008] [surface_builder]: M2 frozen (LIO health=DEGRADED)
+[a3d_e_node-9] [INFO] [1796561916.027392977] [a3d_e_node]: #2280 h[min=0.00 max=0.75 mean=0.42] theta=+345.0deg vR=0.62 cells=96/144 proc=189.9ms dist=11.6 state=NAVIGATE best=23 map=13969 gnss=None off=[0. 0.] fr1=3.6Hz perr=4.0cm
+[enu_bridge-7] [WARN] [1796561917.690984165] [enu_bridge]: LIO speed gate: 0.63 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561919.390461899] [a3d_e_node]: #2300 h[min=0.00 max=0.70 mean=0.46] theta=+0.0deg vR=0.63 cells=108/144 proc=98.4ms dist=11.2 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=4.5Hz perr=3.6cm
+[enu_bridge-7] [WARN] [1796561919.755781480] [enu_bridge]: LIO speed gate: 0.61 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561921.517123461] [a3d_e_node]: #2320 h[min=0.00 max=0.70 mean=0.37] theta=+0.0deg vR=0.66 cells=88/144 proc=87.0ms dist=10.2 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=7.8Hz perr=4.1cm
+[enu_bridge-7] [WARN] [1796561921.891462186] [enu_bridge]: LIO speed gate: 0.61 m/s > 0.60; translation ignored
+[lower_bridge-12] [WARN] [1796561922.518136017] [lower_bridge]: direct setpoint timeout -> S
+[a3d_e_node-9] [INFO] [1796561927.151505261] [a3d_e_node]: #2340 h[min=0.00 max=0.78 mean=0.44] theta=+15.0deg vR=0.78 cells=78/144 proc=106.3ms dist=7.9 state=NAVIGATE best=1 map=13969 gnss=None off=[0. 0.] fr1=3.7Hz perr=4.3cm
+[enu_bridge-7] [INFO] [1796561927.288554467] [enu_bridge]: GNSS fixes=1800 latest=(+27.95,+6.11) sigma=5.00m cov=(0.00,0.00)
+[a3d_e_node-9] [INFO] [1796561929.706166237] [a3d_e_node]: #2360 h[min=0.00 max=0.72 mean=0.39] theta=+0.0deg vR=0.65 cells=77/144 proc=97.0ms dist=7.2 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=4.6Hz perr=1.7cm
+[enu_bridge-7] [WARN] [1796561931.083278620] [enu_bridge]: LIO speed gate: 0.62 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561931.817444595] [a3d_e_node]: #2380 h[min=0.00 max=0.84 mean=0.53] theta=+0.0deg vR=0.75 cells=78/144 proc=80.3ms dist=6.6 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=7.0Hz perr=0.6cm
+[goal_router-10] [INFO] [1796561932.155475005] [goal_router]: goal_router: final waypoint reached
+[a3d_e_node-9] [INFO] [1796561933.629463220] [a3d_e_node]: #2400 h[min=0.00 max=0.81 mean=0.49] theta=+330.0deg vR=0.77 cells=70/144 proc=73.6ms dist=6.1 state=NAVIGATE best=22 map=13969 gnss=None off=[0. 0.] fr1=9.8Hz perr=3.7cm
+[enu_bridge-7] [WARN] [1796561935.606455178] [enu_bridge]: LIO speed gate: 0.60 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561936.230775026] [a3d_e_node]: #2420 h[min=0.00 max=0.77 mean=0.33] theta=+15.0deg vR=0.58 cells=62/144 proc=63.5ms dist=4.8 state=NAVIGATE best=1 map=13969 gnss=None off=[0. 0.] fr1=5.6Hz perr=4.4cm
+[enu_bridge-7] [WARN] [1796561937.815681432] [enu_bridge]: LIO speed gate: 0.62 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561937.965846317] [a3d_e_node]: #2440 h[min=0.00 max=0.72 mean=0.33] theta=+30.0deg vR=0.58 cells=65/144 proc=78.8ms dist=4.2 state=NAVIGATE best=2 map=13969 gnss=None off=[0. 0.] fr1=7.6Hz perr=5.1cm
+[enu_bridge-7] [WARN] [1796561939.849771356] [enu_bridge]: LIO speed gate: 0.63 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561940.425622489] [a3d_e_node]: #2460 h[min=0.00 max=0.74 mean=0.32] theta=+345.0deg vR=0.72 cells=64/144 proc=118.2ms dist=4.5 state=NAVIGATE best=23 map=13969 gnss=None off=[0. 0.] fr1=5.2Hz perr=26.1cm
+[enu_bridge-7] [INFO] [1796561941.163070259] [enu_bridge]: GNSS fixes=1900 latest=(+15.27,+12.07) sigma=5.00m cov=(0.00,0.00)
+[enu_bridge-7] [WARN] [1796561941.957128330] [enu_bridge]: LIO speed gate: 0.67 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561943.227706759] [a3d_e_node]: #2480 h[min=0.00 max=0.83 mean=0.33] theta=+0.0deg vR=0.52 cells=55/144 proc=151.7ms dist=4.6 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=3.9Hz perr=8.7cm
+[enu_bridge-7] [WARN] [1796561944.040176760] [enu_bridge]: LIO speed gate: 0.69 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561944.947669491] [a3d_e_node]: #2500 h[min=0.00 max=0.81 mean=0.26] theta=+0.0deg vR=0.63 cells=43/144 proc=75.7ms dist=4.7 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=7.4Hz perr=4.7cm
+[a3d_e_node-9] [INFO] [1796561945.029656303] [a3d_e_node]: snapshot /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug/snapshot_09.pkl: 1655 points, 24 sectors
+[enu_bridge-7] [WARN] [1796561946.043302845] [enu_bridge]: LIO speed gate: 0.61 m/s > 0.60; translation ignored
+[a3d_e_node-9] [INFO] [1796561946.893941369] [a3d_e_node]: #2520 h[min=0.00 max=0.81 mean=0.22] theta=+0.0deg vR=0.61 cells=37/144 proc=54.4ms dist=4.4 state=NAVIGATE best=0 map=13969 gnss=None off=[0. 0.] fr1=7.3Hz perr=2.0cm
+[a3d_e_node-9] [INFO] [1796561948.505326923] [a3d_e_node]: #2540 h[min=0.00 max=0.90 mean=0.38] theta=+30.0deg vR=0.73 cells=52/144 proc=54.0ms dist=4.0 state=NAVIGATE best=2 map=13969 gnss=None off=[0. 0.] fr1=7.5Hz perr=22.9cm
+[a3d_e_node-9] [WARN] [1796561948.739050195] [a3d_e_node]: A3D-E state -> ARRIVED: 
+[a3d_e_node-9] [INFO] [1796561950.218156174] [a3d_e_node]: #2560 h[min=0.00 max=0.91 mean=0.44] theta=+30.0deg vR=0.64 cells=49/144 proc=82.6ms dist=3.8 state=ARRIVED best=2 map=13969 gnss=None off=[0. 0.] fr1=7.4Hz perr=0.0cm
+[enu_bridge-7] [WARN] [1796561951.095659419] [enu_bridge]: GNSS rejected: d2=9.6 sigma=1.98m streak=1
+[livox_clean-4] [INFO] [1796561951.853690962] [rclcpp]: signal_handler(signum=2)
+[static_transform_publisher-6] [INFO] [1796561951.853715778] [rclcpp]: signal_handler(signum=2)
+[parameter_bridge-3] [INFO] [1796561951.854002600] [rclcpp]: signal_handler(signum=2)
+[fastlio_mapping-5] catch sig %d2
+[robot_state_publisher-2] [INFO] [1796561951.856100136] [rclcpp]: signal_handler(signum=2)
+[lower_bridge-12] [ERROR] [1796561951.861137991] [lower_bridge]: send failed: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[lower_bridge-12] Failed to publish log message to rosout: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[INFO] [static_transform_publisher-6]: process has finished cleanly [pid 79]
+[INFO] [robot_state_publisher-2]: process has finished cleanly [pid 75]
+[fastlio_mapping-5] Rebuild thread terminated normally
+[INFO] [fastlio_mapping-5]: process has finished cleanly [pid 78]
+[surface_builder-8] Traceback (most recent call last):
+[goal_router-10] Traceback (most recent call last):
+[goal_router-10]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/goal_router", line 6, in <module>
+[goal_router-10]     main()
+[goal_router-10]     ~~~~^^
+[goal_router-10]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/goal_router.py", line 100, in main
+[goal_router-10]     spin(node)
+[goal_router-10]     ~~~~^^^^^^
+[goal_router-10]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[goal_router-10]     executor.spin_once()
+[goal_router-10]     ~~~~~~~~~~~~~~~~~~^^
+[goal_router-10]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[goal_router-10]     self._spin_once_impl(timeout_sec)
+[goal_router-10]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[goal_router-10]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[goal_router-10]     handler, entity, node = self.wait_for_ready_callbacks(
+[goal_router-10]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[goal_router-10]         timeout_sec, None, wait_condition)
+[goal_router-10]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[goal_router-10]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[goal_router-10]     return next(self._cb_iter)
+[goal_router-10]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 889, in _wait_for_ready_callbacks
+[goal_router-10]     raise ExternalShutdownException()
+[goal_router-10] rclpy.executors.ExternalShutdownException
+[surface_builder-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/surface_builder", line 6, in <module>
+[surface_builder-8]     main()
+[surface_builder-8]     ~~~~^^
+[surface_builder-8]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/surface_builder.py", line 346, in main
+[surface_builder-8]     spin(node)
+[surface_builder-8]     ~~~~^^^^^^
+[surface_builder-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[surface_builder-8]     executor.spin_once()
+[surface_builder-8]     ~~~~~~~~~~~~~~~~~~^^
+[surface_builder-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[surface_builder-8]     self._spin_once_impl(timeout_sec)
+[surface_builder-8]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[surface_builder-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[surface_builder-8]     handler, entity, node = self.wait_for_ready_callbacks(
+[surface_builder-8]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[surface_builder-8]         timeout_sec, None, wait_condition)
+[surface_builder-8]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[surface_builder-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[surface_builder-8]     return next(self._cb_iter)
+[surface_builder-8]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 861, in _wait_for_ready_callbacks
+[surface_builder-8]     wait_set = _rclpy.WaitSet(
+[surface_builder-8]         entity_count.num_subscriptions,
+[surface_builder-8]     ...<4 lines>...
+[surface_builder-8]         entity_count.num_events,
+[surface_builder-8]         self._context.handle)
+[surface_builder-8] rclpy._rclpy_pybind11.RCLError: failed to initialize wait set: the given context is not valid, either rcl_init() was not called or rcl_shutdown() was called., at ./src/rcl/wait.c:110
+[a3d_e_node-9] Traceback (most recent call last):
+[a3d_e_node-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node", line 6, in <module>
+[a3d_e_node-9]     main()
+[a3d_e_node-9]     ~~~~^^
+[a3d_e_node-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_e_node.py", line 456, in main
+[a3d_e_node-9]     spin(node)
+[a3d_e_node-9]     ~~~~^^^^^^
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[a3d_e_node-9]     executor.spin_once()
+[a3d_e_node-9]     ~~~~~~~~~~~~~~~~~~^^
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[a3d_e_node-9]     self._spin_once_impl(timeout_sec)
+[a3d_e_node-9]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1025, in _spin_once_impl
+[a3d_e_node-9]     raise exception
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/task.py", line 351, in _execute_coroutine_step
+[a3d_e_node-9]     result = coro.send(None)
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 683, in handler
+[a3d_e_node-9]     await call_coroutine()
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 535, in _execute
+[a3d_e_node-9]     await await_or_execute(tmr.callback)
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 139, in await_or_execute
+[a3d_e_node-9]     return callback(*args)
+[a3d_e_node-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 513, in _control_step
+[a3d_e_node-9]     self._drive(result, dist)
+[a3d_e_node-9]     ~~~~~~~~~~~^^^^^^^^^^^^^^
+[a3d_e_node-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 696, in _drive
+[a3d_e_node-9]     self._publish_motion(cmd)
+[a3d_e_node-9]     ~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-9]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/a3d_node.py", line 559, in _publish_motion
+[a3d_e_node-9]     self.motion_pub.publish(cmd)
+[a3d_e_node-9]     ~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-9]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/publisher.py", line 67, in publish
+[a3d_e_node-9]     self.__publisher.publish(msg)
+[a3d_e_node-9]     ~~~~~~~~~~~~~~~~~~~~~~~~^^^^^
+[a3d_e_node-9] rclpy._rclpy_pybind11.RCLError: Failed to publish: publisher's context is invalid, at ./src/rcl/publisher.c:427
+[ERROR] [parameter_bridge-3]: process has died [pid 76, exit code -11, cmd '/opt/ros/lyrical/lib/ros_gz_bridge/parameter_bridge --ros-args --params-file /tmp/launch_params_4vaucz5e'].
+[ERROR] [goal_router-10]: process has died [pid 83, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/goal_router --ros-args -r __node:=goal_router --params-file /tmp/launch_params_lq50wix9'].
+[ERROR] [surface_builder-8]: process has died [pid 81, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/surface_builder --ros-args -r __node:=surface_builder --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/surface_params.yaml --params-file /tmp/launch_params_oytjj98u'].
+[ERROR] [a3d_e_node-9]: process has died [pid 82, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/a3d_e_node --ros-args -r __node:=a3d_e_node --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_params.yaml --params-file /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/share/a3d_nav/config/a3d_e_params.yaml --params-file /tmp/launch_params_efjatp33'].
+[INFO] [gz-1]: process has finished cleanly [pid 74]
+[INFO] [fastlio_mapping-5]: process started with pid [654]
+[lower_emulator-11] Traceback (most recent call last):
+[lower_emulator-11]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator", line 6, in <module>
+[lower_emulator-11]     main()
+[lower_emulator-11]     ~~~~^^
+[lower_emulator-11]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_emulator.py", line 317, in main
+[lower_emulator-11]     rclpy.spin(node)
+[lower_emulator-11]     ~~~~~~~~~~^^^^^^
+[lower_emulator-11]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[lower_emulator-11]     executor.spin_once()
+[lower_emulator-11]     ~~~~~~~~~~~~~~~~~~^^
+[lower_emulator-11]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[lower_emulator-11]     self._spin_once_impl(timeout_sec)
+[lower_emulator-11]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[lower_emulator-11]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[lower_emulator-11]     handler, entity, node = self.wait_for_ready_callbacks(
+[lower_emulator-11]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[lower_emulator-11]         timeout_sec, None, wait_condition)
+[lower_emulator-11]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_emulator-11]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[lower_emulator-11]     return next(self._cb_iter)
+[lower_emulator-11]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 889, in _wait_for_ready_callbacks
+[lower_emulator-11]     raise ExternalShutdownException()
+[lower_emulator-11] rclpy.executors.ExternalShutdownException
+[INFO] [livox_clean-4]: process has finished cleanly [pid 77]
+[lower_bridge-12] Traceback (most recent call last):
+[lower_bridge-12]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge", line 6, in <module>
+[lower_bridge-12]     main()
+[lower_bridge-12]     ~~~~^^
+[lower_bridge-12]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/lower_bridge.py", line 442, in main
+[lower_bridge-12]     rclpy.spin(node)
+[lower_bridge-12]     ~~~~~~~~~~^^^^^^
+[lower_bridge-12]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[lower_bridge-12]     executor.spin_once()
+[lower_bridge-12]     ~~~~~~~~~~~~~~~~~~^^
+[lower_bridge-12]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[lower_bridge-12]     self._spin_once_impl(timeout_sec)
+[lower_bridge-12]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[lower_bridge-12]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[lower_bridge-12]     handler, entity, node = self.wait_for_ready_callbacks(
+[lower_bridge-12]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[lower_bridge-12]         timeout_sec, None, wait_condition)
+[lower_bridge-12]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[lower_bridge-12]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[lower_bridge-12]     return next(self._cb_iter)
+[lower_bridge-12]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 889, in _wait_for_ready_callbacks
+[lower_bridge-12]     raise ExternalShutdownException()
+[lower_bridge-12] rclpy.executors.ExternalShutdownException
+[enu_bridge-7] Traceback (most recent call last):
+[enu_bridge-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/enu_bridge", line 6, in <module>
+[enu_bridge-7]     main()
+[enu_bridge-7]     ~~~~^^
+[enu_bridge-7]   File "/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/python3.14/site-packages/a3d_nav/enu_node.py", line 779, in main
+[enu_bridge-7]     spin(node)
+[enu_bridge-7]     ~~~~^^^^^^
+[enu_bridge-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/__init__.py", line 324, in spin
+[enu_bridge-7]     executor.spin_once()
+[enu_bridge-7]     ~~~~~~~~~~~~~~~~~~^^
+[enu_bridge-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1033, in spin_once
+[enu_bridge-7]     self._spin_once_impl(timeout_sec)
+[enu_bridge-7]     ~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^
+[enu_bridge-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 1013, in _spin_once_impl
+[enu_bridge-7]     handler, entity, node = self.wait_for_ready_callbacks(
+[enu_bridge-7]                             ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^
+[enu_bridge-7]         timeout_sec, None, wait_condition)
+[enu_bridge-7]         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+[enu_bridge-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 983, in wait_for_ready_callbacks
+[enu_bridge-7]     return next(self._cb_iter)
+[enu_bridge-7]   File "/opt/ros/lyrical/lib/python3.14/site-packages/rclpy/executors.py", line 889, in _wait_for_ready_callbacks
+[enu_bridge-7]     raise ExternalShutdownException()
+[enu_bridge-7] rclpy.executors.ExternalShutdownException
+[INFO] [a3d_e_node-9]: process started with pid [658]
+[ERROR] [lower_emulator-11]: process has died [pid 84, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_emulator --ros-args -r __node:=lower_emulator --params-file /tmp/launch_params_97zqop4p'].
+[ERROR] [lower_bridge-12]: process has died [pid 87, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/lower_bridge --ros-args -r __node:=lower_bridge --params-file /tmp/launch_params_ttbi11k_'].
+[ERROR] [enu_bridge-7]: process has died [pid 80, exit code 1, cmd '/home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/install/a3d_nav/lib/a3d_nav/enu_bridge --ros-args -r __node:=enu_bridge --params-file /tmp/launch_params_3rcnquhl'].
+[fastlio_mapping-5] [INFO] [1796561954.397153198] [fast_lio]: p_pre->lidar_type 5
+[fastlio_mapping-5] [INFO] [1796561954.432864745] [fast_lio]: Node init finished.
+[a3d_e_node-9] [INFO] [1796561955.677131248] [a3d_e_node]: debug snapshots -> /home/rosetta/文档/deepseek-harness/default-workspace/ugv_tracked_sim/runs/test_router/concave/a3de_router4/debug
+[a3d_e_node-9] [INFO] [1796561955.678770279] [a3d_e_node]: A3D ready: N=24 M=6 r=[0.6,6.0] goal=(26.0,0.0) local_map=/a3d/local_surface
+[a3d_e_node-9] [INFO] [1796561955.706179064] [a3d_e_node]: A3D-E enabled=True selector=sa D1=0.05/3.0s D2=10.0s/0.5m D3=3x90.0deg D4=0.15/2.0s
+[fastlio_mapping-5] Multi thread started 

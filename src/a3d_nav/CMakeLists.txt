@@ -31,6 +31,9 @@ install(PROGRAMS
   scripts/lower_bridge
   scripts/lower_emulator
   scripts/enu_bridge
+  scripts/surface_builder
+  scripts/lio_supervisor
+  scripts/goal_router
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -62,6 +65,11 @@ if(BUILD_TESTING)
     TIMEOUT 120
   )
   ament_add_pytest_test(test_enu_kf test/test_enu_kf.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_surface_map test/test_surface_map.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120

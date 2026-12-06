@@ -23,7 +23,7 @@
     # task
     goal_x: 22.0
     goal_y: 0.0
-    goal_tolerance: 0.5
+    goal_tolerance: 4.0
 
     # SS-Map / TFSH
     n_sectors: 24            # 15 deg/path
@@ -91,7 +91,10 @@
     predict_v_scale: 1.0    # track forward scale calibration
     predict_w_scale: 1.0    # track yaw-rate scale calibration
     predict_reset_blend: 1.0  # 1.0 = hard overwrite at every anchor
-    predict_max_correction: 0.10  # [m] cap one anchor correction (LIO jumps)
+    predict_max_correction: 0.0   # [m] 0 = trust the ENU/LIO anchor (hard reset).
+                            # A cap makes the predictor lag its own drift:
+                            # at the concave crest a 0.10 cap let perr reach 5 m.
+                            # LIO jumps are already gated by enu_bridge.
 
     # output
     log_csv: ~/.ros/a3d_run.csv

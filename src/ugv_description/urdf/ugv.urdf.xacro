@@ -387,10 +387,10 @@
         <position_sensing>
           <horizontal>
             <!-- NOTE: gz applies horizontal GNSS noise in DEGREES.
-                 8e-6 deg ~= 0.9 m on the ground. -->
+                 4.5e-5 deg ~= 5 m on the ground (5 / 111320). -->
             <noise type="gaussian">
               <mean>0</mean>
-              <stddev>0.000008</stddev>
+              <stddev>0.000045</stddev>
             </noise>
           </horizontal>
           <vertical>

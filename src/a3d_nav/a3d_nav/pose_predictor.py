@@ -25,7 +25,7 @@ class PredictorParams:
     w_scale: float = 1.0          # track yaw-rate scale (calibration)
     reset_blend: float = 1.0      # 1.0 = hard overwrite at every anchor
     pose_rate_hz: float = 0.0     # anchor throttle; 0 = accept every LIO frame
-    max_correction: float = 0.10  # [m] cap one anchor correction; 0 = unlimited
+    max_correction: float = 0.0   # [m] optional cap; 0 = trust the anchor
 
 
 class PosePredictor:
@@ -96,9 +96,10 @@ class PosePredictor:
               wall: float | None = None, max_jump: float = 3.0) -> float:
         """Pull the state towards a LIO anchor; returns the pre-reset error [m].
 
-        Normal anchors differ by a few cm and are applied at once.  A rare LIO
-        jump (e.g. after a stall/burst, measured 24 cm) is limited to
-        ``max_correction`` per anchor so the planner does not see a teleport.
+        With the default ``max_correction=0`` the anchor is trusted and the
+        state is hard-overwritten.  A nonzero cap was found to make the
+        predictor lag its own accumulated drift (5 m at the concave crest)
+        rather than a LIO jump; ENU gating already rejects real LIO jumps.
         """
         err = 0.0
         dx = float(x) - self.x

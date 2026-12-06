@@ -147,7 +147,7 @@ FAST-LIO 的 `gnss_aid_enable` 已关闭，避免与 enu_bridge 双重修正。
 | --- | ---: | ---: | --- |
 | `gnss_ref_mode` | `fixed` | `first` | ENU 原点 |
 | `gnss_ref_lat/lon` | 39.9042/116.4074 | 0/0 | `fixed` 时使用 |
-| `gnss_sigma` | 1.2 | 1.5 | 无 covariance 时的 σ |
+| `gnss_sigma` | 5.0 | 5.0 | 无 covariance 时的 σ（仿真浮动误差 5 m） |
 | `gnss_update_hz` | 1.0 | 1.0 | 低频消费 |
 | `initial_psi` | 0.0 | 0.0 | map→ENU 初始旋转 |
 | `initial_yaw_sigma_deg` | 10 | 10 | 初始 ψ 不确定度 |

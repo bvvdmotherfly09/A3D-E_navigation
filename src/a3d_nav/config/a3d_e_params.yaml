@@ -62,18 +62,33 @@
     # resume the original goal.
     rear_point: true
     vp_dist_min: 2.5
-    vp_dist_max: 12.0
+    vp_dist_max: 8.0
     vp_angle_lo: 100.0
     vp_angle_hi: 160.0
     vp_angle_lo2: 200.0
     vp_angle_hi2: 260.0
     vp_lateral_min: 3.0
     vp_arrive: 0.8
+    # P0.5 goal-side bypass point (first point only)
+    goal_side_point: true
+    goal_side_dist: 20.0
+    goal_side_angle_lo: 35.0
+    goal_side_angle_hi: 100.0
+    goal_side_dist_min: 4.0
+    goal_side_dist_max: 12.0
+    goal_side_slope: 18.0
+    goal_side_dz_min: -0.8
+    goal_side_dz_max: 0.6
+    # debug/reproduction: force the first escape point to +1/-1 side; 0=auto
+    force_side: 0
+    # If the A3D field has no traversable cell at all, still drive the escape
+    # point/rear sector at this speed floor (the point is sampled on M2).
+    escape_min_v_ratio: 0.25
     # side waypoint chain: keep chaining on the same side of the GA line until
     # the phase of the current point around the goal has moved by this much
-    phase_stop_deg: 30.0
+    phase_stop_deg: 20.0
     chain_step_deg: 2.0
-    chain_max_points: 20
+    chain_max_points: 10
 
     # Nested escape (V1.3): the escape-start gate is re-used inside ESCAPE.
     #   level 1 -> 2 : point stalls -> drop it, flip the side, push it further
@@ -93,6 +108,10 @@
     w_h: 1.0
     w_goal: 2.0
     w_rear: 2.5
+    # P0 close-goal policy: weaker rear bias + early exit in the last 10 m
+    close_goal_dist: 15.0
+    close_goal_w_rear: 1.0
+    close_goal_exit_dist: 12.0
     w_fail: 0.5
     w_stability: 0.5
 

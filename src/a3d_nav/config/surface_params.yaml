@@ -1,0 +1,40 @@
+# M2: 2.5D ground surface built from FAST-LIO's M1 (15 m 3D map).
+#
+# A3D/A3D-E consume /a3d/local_surface instead of /enu/local_map.  M1 remains
+# the map FAST-LIO's iEKF is built on; it is not modified by this node.
+/**:
+  ros__parameters:
+    input_topic: /lio/local_map
+    input_frame: map
+    output_topic: /a3d/local_surface
+    output_frame: enu
+    base_frame: base_link
+    rate_hz: 5.0          # rebuild on each new M1 frame
+    map_timeout: 0.8      # [s] stop a stale M2 before A3D's 1.0 s timeout
+
+    # --- raster ---
+    resolution: 0.20      # [m] M2 cell; 1 m A3D cell gets ~15 surface points
+    radius: 15.0
+    max_height_above_robot: 3.0   # [m] drop high roofs / overhangs
+    max_depth_below_robot: 3.0
+
+    # --- ground / denoise ---
+    min_cell_points: 1
+    despike_threshold: 0.20   # [m] isolated cell vs 3x3 median
+    despike_std: 0.12         # [m] only despike a flat neighbourhood
+    despike_passes: 1
+    min_neighbours: 1         # drop specks with no finite 8-neighbour
+    smooth_passes: 2          # 3x3 median: stabilises A3D's 1 m plane fit
+    smooth_min_neighbours: 7  # only fill a hole surrounded on 7/8 sides
+
+    # --- connectivity ---
+    # 90 deg = fragmentation-only.  A3D's own pitch/roll gate decides whether
+    # a steep cell is traversable; M2 must not pre-cut a continuous 45 deg hill.
+    connect_slope_deg: 90.0
+    min_component_cells: 15
+    # Keep large disconnected patches (e.g. the top of a step) so the height
+    # jump survives; set false for a strict single-patch surface.
+    keep_disconnected_components: true
+    wall_extent: 0.50
+
+    log_period: 50

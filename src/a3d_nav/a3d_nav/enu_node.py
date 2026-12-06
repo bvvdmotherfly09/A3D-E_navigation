@@ -41,17 +41,17 @@ from collections import deque
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import TransformStamped
+from geometry_msgs.msg import TransformStamped, Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from rclpy.qos import (DurabilityPolicy, HistoryPolicy, QoSProfile,
                        ReliabilityPolicy)
 from rclpy.time import Time
 from sensor_msgs.msg import NavSatFix, PointCloud2, PointField
-from std_msgs.msg import String
+from std_msgs.msg import Bool, String
 from tf2_ros import Buffer, TransformBroadcaster, TransformListener
 
-from .enu_kf import EnuEkf, EnuEkfParams
+from .enu_kf import EnuEkf, EnuEkfParams, zupt_increment
 from .gnss_align import AlignerParams, GnssAligner, wrap_angle
 
 
@@ -124,6 +124,22 @@ class EnuBridge(Node):
         self.gnss_update_hz = float(
             self.declare_parameter('gnss_update_hz', 1.0).value)
 
+        # --- ZUPT / rotation-only guard -----------------------------------
+        # FAST-LIO x/y is weakly observable while the tracks only turn in
+        # place.  During A3D-E's escape the robot turns for tens of seconds;
+        # without this guard the ENU EKF integrates metres of false
+        # translation.  The yaw increment is kept (observable).
+        self.cmd_topic = str(self.declare_parameter(
+            'cmd_topic', '/a3d/motion_setpoint').value)
+        self.zupt_enable = bool(self.declare_parameter(
+            'zupt_enable', True).value)
+        self.zupt_v_eps = float(self.declare_parameter(
+            'zupt_v_eps', 0.03).value)
+        self.zupt_w_eps = float(self.declare_parameter(
+            'zupt_w_eps', 0.10).value)
+        self.cmd_timeout = float(self.declare_parameter(
+            'cmd_timeout', 0.5).value)
+
         # ---- GNSS reference ------------------------------------------------
         self.ref_mode = str(
             self.declare_parameter('gnss_ref_mode', 'first').value).lower()
@@ -132,7 +148,15 @@ class EnuBridge(Node):
         self.gnss_max_age = float(
             self.declare_parameter('gnss_max_age', 0.5).value)
         self.gnss_sigma_fallback = float(
-            self.declare_parameter('gnss_sigma', 1.5).value)
+            self.declare_parameter('gnss_sigma', 5.0).value)
+        # Low-frequency GNSS correction with a 5 m-class receiver: a single
+        # 1 Hz fix is too noisy, so the 1 Hz update uses the median of the
+        # last ~1 s of 10 Hz fixes.  The median of N gaussian fixes has
+        # sigma ~1.25*sigma/sqrt(N) (about 1.6 m for sigma=5, N=10).
+        self.gnss_window = int(self.declare_parameter(
+            'gnss_window', 10).value)
+        self.gnss_min_fixes = int(self.declare_parameter(
+            'gnss_min_fixes', 5).value)
 
         # ---- EKF / alignment ----------------------------------------------
         self.initial_psi = float(
@@ -153,6 +177,19 @@ class EnuBridge(Node):
             self.declare_parameter('reanchor_time', 10.0).value)
         self.reanchor_dist = float(
             self.declare_parameter('reanchor_dist', 2.0).value)
+        # --- LIO speed sanity gate ---------------------------------------
+        # The chassis v_max is 0.28 m/s.  A frame-to-frame LIO translation
+        # implying >max_lio_speed is not physical: on the smooth south slope
+        # FAST-LIO drifts at ~1.5 m/s with 0.15 m frames, which is below the
+        # old 0.5 m/frame gate but far above the real speed.  Reject that
+        # translation (keep yaw), mark health DEGRADED and let GNSS re-anchor
+        # sooner.
+        self.max_lio_speed = float(
+            self.declare_parameter('max_lio_speed', 0.6).value)
+        self.degraded_reanchor_time = float(
+            self.declare_parameter('degraded_reanchor_time', 2.0).value)
+        self.degraded_reanchor_rejects = int(
+            self.declare_parameter('degraded_reanchor_rejects', 3).value)
         self.publish_map = bool(
             self.declare_parameter('publish_enu_map', True).value)
         self.log_csv = os.path.expanduser(
@@ -188,6 +225,7 @@ class EnuBridge(Node):
         self.ref_set = False
         self.ref_origin = (0.0, 0.0)
         self.gnss_latest = None       # (stamp, e, n, sigma, cov_xx, cov_yy)
+        self.gnss_hist = deque(maxlen=max(1, self.gnss_window))
         self.gnss_seen = 0
         self.last_gnss_stamp = -1.0
         self.last_gnss_update = -1.0
@@ -198,6 +236,14 @@ class EnuBridge(Node):
         self.gnss_outliers = 0
         self.gnss_accepts = 0
 
+        self.cmd_v = 0.0
+        self.cmd_w = 0.0
+        self.cmd_wall = 0.0
+        self.zupt_active = False
+        self.zupt_frames = 0
+        self.lio_speed_rejects = 0
+        self.lio_speed_reject_stamp = -1.0
+        self.speed_reject_active = False
         self.last_lio = None          # (x, y, z, yaw, stamp)
         self.t_map = None             # (psi, tx, ty)
         self.align_done = False
@@ -218,6 +264,8 @@ class EnuBridge(Node):
         self.create_subscription(PointCloud2, self.lio_map_topic,
                                  self.on_map, sensor_qos)
         self.create_subscription(NavSatFix, self.gnss_topic, self.on_gnss, 20)
+        self.create_subscription(Twist, self.cmd_topic, self.on_cmd, 10)
+        self.create_subscription(Bool, '/lio/reset', self.on_lio_reset, 10)
 
         self.odom_pub = self.create_publisher(Odometry, self.odom_topic, 10)
         self.align_pub = self.create_publisher(String, '/gnss/align', 10)
@@ -283,11 +331,59 @@ class EnuBridge(Node):
         if stamp <= 0.0:
             stamp = now
         self.gnss_latest = (stamp, e, n, sigma, cov_xx, cov_yy)
+        self.gnss_hist.append((stamp, e, n, sigma))
         self.gnss_seen += 1
         if self.gnss_seen % 100 == 0:
             self.get_logger().info(
                 f'GNSS fixes={self.gnss_seen} latest=({e:+.2f},{n:+.2f}) '
                 f'sigma={sigma:.2f}m cov=({cov_xx:.2f},{cov_yy:.2f})')
+
+    def on_cmd(self, msg: Twist) -> None:
+        self.cmd_v = float(msg.linear.x)
+        self.cmd_w = float(msg.angular.z)
+        self.cmd_wall = time.monotonic()
+
+    def on_lio_reset(self, msg: Bool) -> None:
+        """FAST-LIO was restarted; its map frame is re-anchored at the robot.
+
+        Keep the ENU EKF position, rotate psi so the global yaw is continuous,
+        and drop last_lio so the next map->base_link initialises a fresh
+        T_enu_map at the current pose.
+        """
+        if not msg.data:
+            return
+        now = self.get_clock().now().nanoseconds * 1e-9
+        old_yaw = float(self.last_lio[3]) if self.last_lio is not None else 0.0
+        old_psi = float(self.ekf.x[2]) if self.ekf.initialized else 0.0
+        if self.ekf.initialized:
+            # new map yaw at its origin is ~0; keep yaw_enu continuous
+            self.ekf.set_psi(wrap_angle(old_yaw + old_psi),
+                             var=math.radians(5.0) ** 2)
+        self.last_lio = None
+        self.last_accept_pose = None
+        self.last_accept_time = now
+        self.reanchor_until = -1.0
+        self.lio_speed_rejects = 0
+        self.lio_speed_reject_stamp = -1.0
+        self.speed_reject_active = False
+        self.turn_hist.clear()
+        self.get_logger().warning(
+            'LIO reset: re-anchor map frame at current pose '
+            f'(psi={math.degrees(self.ekf.x[2]):+.1f}deg)')
+
+    def _filtered_gnss(self):
+        """Median of the recent GNSS fixes for the 1 Hz EKF update."""
+        if len(self.gnss_hist) < max(1, self.gnss_min_fixes):
+            return None
+        arr = np.asarray([(h[1], h[2]) for h in self.gnss_hist], dtype=float)
+        e = float(np.median(arr[:, 0]))
+        n = float(np.median(arr[:, 1]))
+        sig = float(np.median([h[3] for h in self.gnss_hist]))
+        nfix = len(self.gnss_hist)
+        # median of n gaussian samples; conservative (1.253 is the median
+        # absolute-deviation factor)
+        sig_eff = max(0.30, 1.253 * sig / math.sqrt(max(1, nfix)))
+        return float(self.gnss_hist[-1][0]), e, n, sig_eff
 
     # ---------------------------------------------------------------- helpers
     def _lookup_lio(self):
@@ -314,9 +410,10 @@ class EnuBridge(Node):
         return (now - stamp) <= max(0.05, self.gnss_max_age)
 
     def _init_from_gnss(self, now: float) -> bool:
-        if self.gnss_latest is None:
+        g = self._filtered_gnss()
+        if g is None:
             return False
-        stamp, e, n, sigma, _cxx, _cyy = self.gnss_latest
+        stamp, e, n, sigma = g
         if now - stamp > max(0.05, self.gnss_max_age):
             return False
         self.ekf.initialize(e, n, self.initial_psi)
@@ -389,6 +486,34 @@ class EnuBridge(Node):
         dx = x - lx
         dy = y - ly
         dpsi = wrap_angle(yaw - lyaw)
+        # Rotation-only / standstill guard.  Use the latest track command;
+        # stale commands fall back to raw LIO increments.
+        if (self.zupt_enable
+                and time.monotonic() - self.cmd_wall <= self.cmd_timeout):
+            before = (dx, dy, dpsi)
+            dx, dy, dpsi = zupt_increment(
+                dx, dy, dpsi, self.cmd_v, self.cmd_w,
+                self.zupt_v_eps, self.zupt_w_eps)
+            self.zupt_active = (dx, dy, dpsi) != before
+            if self.zupt_active:
+                self.zupt_frames += 1
+        else:
+            self.zupt_active = False
+        # Physical-speed gate: reject LIO translation faster than the chassis
+        # can move.  Keep dpsi -- yaw is observable and stable.
+        self.speed_reject_active = False
+        if dt > 1e-9:
+            speed = math.hypot(dx, dy) / dt
+            if speed > self.max_lio_speed:
+                dx = 0.0
+                dy = 0.0
+                self.lio_speed_rejects += 1
+                self.lio_speed_reject_stamp = now
+                self.speed_reject_active = True
+                self.get_logger().warning(
+                    f'LIO speed gate: {speed:.2f} m/s > '
+                    f'{self.max_lio_speed:.2f}; translation ignored',
+                    throttle_duration_sec=2.0)
         self.last_lio = (x, y, z, yaw, stamp)
         if not self.ekf.initialized:
             self._init_from_gnss(now)
@@ -412,12 +537,15 @@ class EnuBridge(Node):
         self._publish_all(now, x, y, yaw, z, stamp)
 
     def _maybe_gnss_update(self, now: float) -> None:
-        if not self._gnss_usable(now) or self.gnss_latest is None:
+        if not self._gnss_usable(now):
+            return
+        g = self._filtered_gnss()
+        if g is None:
             return
         if (self.last_gnss_update > 0.0
                 and now - self.last_gnss_update < 1.0 / max(0.1, self.gnss_update_hz)):
             return
-        stamp, e, n, sigma, _cxx, _cyy = self.gnss_latest
+        stamp, e, n, sigma = g
         d2, ok = self.ekf.update_gnss(
             e, n, sigma, allow_yaw=self.update_psi and self._yaw_excited(now))
         self.last_d2 = d2
@@ -449,20 +577,32 @@ class EnuBridge(Node):
     def _maybe_reanchor(self, x: float, y: float, now: float) -> None:
         if self.last_accept_pose is None or self.last_accept_time < 0.0:
             return
-        if not self._gnss_usable(now) or self.gnss_latest is None:
+        if not self._gnss_usable(now):
+            return
+        g = self._filtered_gnss()
+        if g is None:
             return
         moved = math.hypot(x - self.last_accept_pose[0],
                            y - self.last_accept_pose[1])
-        if (now - self.last_accept_time >= self.reanchor_time
-                and moved >= self.reanchor_dist
-                and self.ekf.reject_streak > 0):
-            _stamp, e, n, _sigma, _cxx, _cyy = self.gnss_latest
+        degraded = (
+            (self.lio_speed_reject_stamp >= 0.0
+             and now - self.lio_speed_reject_stamp < 5.0)
+            or self.ekf.reject_streak >= self.degraded_reanchor_rejects)
+        if degraded:
+            due = now - self.last_accept_time >= self.degraded_reanchor_time
+        else:
+            due = (now - self.last_accept_time >= self.reanchor_time
+                   and moved >= self.reanchor_dist)
+        if due and self.ekf.reject_streak > 0:
+            _stamp, e, n, _sigma = g
             streak = self.ekf.reject_streak
             self.ekf.reanchor(e, n)
             self.last_accept_time = now
             self.last_accept_pose = ((self.last_lio[0], self.last_lio[1])
                                      if self.last_lio is not None else None)
             self.reanchor_until = now + 5.0
+            self.lio_speed_rejects = 0
+            self.lio_speed_reject_stamp = -1.0
             self.get_logger().warning(
                 f'GNSS re-anchor after {streak} rejects: '
                 f'E={e:.2f} N={n:.2f}')
@@ -561,6 +701,9 @@ class EnuBridge(Node):
             return 'INIT'
         if self.reanchor_until > now:
             return 'REANCHOR'
+        if (self.lio_speed_reject_stamp >= 0.0
+                and now - self.lio_speed_reject_stamp < 2.0):
+            return 'DEGRADED'
         if (self.last_accept_time < 0.0
                 or now - self.last_accept_time > 3.0
                 or self.ekf.reject_streak >= 20):
@@ -592,6 +735,12 @@ class EnuBridge(Node):
             'accepts': int(self.gnss_accepts),
             'rejects': int(self.gnss_outliers),
             'reject_streak': int(self.ekf.reject_streak),
+            'zupt': bool(self.zupt_active),
+            'zupt_frames': int(self.zupt_frames),
+            'cmd': [round(self.cmd_v, 3), round(self.cmd_w, 3)],
+            'speed_rejects': int(self.lio_speed_rejects),
+            'speed_reject': bool(self.speed_reject_active),
+            'max_lio_speed': round(float(self.max_lio_speed), 2),
             'lio_pose': [round(x, 3), round(y, 3),
                          round(math.degrees(lio_yaw), 2)],
         }

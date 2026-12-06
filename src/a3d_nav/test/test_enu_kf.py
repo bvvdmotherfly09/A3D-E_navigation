@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from a3d_nav.enu_kf import EnuEkf, EnuEkfParams
+from a3d_nav.enu_kf import EnuEkf, EnuEkfParams, zupt_increment
 
 
 def _straight_step(ekf, dx, dy, dpsi=0.0, n=1, dt=0.1):
@@ -127,3 +127,15 @@ def test_noise_and_ten_metre_jump_sequence():
     # after the jump ends the estimate must be within a few metres, not 10 m.
     assert abs(ekf.x[0] - true_x) < 3.0
     assert ekf.reject_streak < 200
+
+
+def test_zupt_rotation_only_keeps_yaw():
+    assert zupt_increment(1.2, -0.4, 0.3, 0.0, 0.6) == (0.0, 0.0, 0.3)
+
+
+def test_zupt_standstill_zeroes_everything():
+    assert zupt_increment(1.2, -0.4, 0.3, 0.0, 0.01) == (0.0, 0.0, 0.0)
+
+
+def test_zupt_passthrough_when_driving():
+    assert zupt_increment(1.2, -0.4, 0.3, 0.2, 0.0) == (1.2, -0.4, 0.3)

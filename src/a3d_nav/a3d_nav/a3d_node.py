@@ -108,7 +108,7 @@ class A3DNode(Node):
             pose_rate_hz=float(
                 self.declare_parameter('pose_update_hz', 0.0).value),
             max_correction=float(
-                self.declare_parameter('predict_max_correction', 0.10).value),
+                self.declare_parameter('predict_max_correction', 0.0).value),
         ))
         self._last_tick = time.monotonic()
         self._last_cmd_v = 0.0
@@ -118,7 +118,7 @@ class A3DNode(Node):
         # ---- task -----------------------------------------------------------
         self.goal_x = float(self.declare_parameter('goal_x', 25.0).value)
         self.goal_y = float(self.declare_parameter('goal_y', 0.0).value)
-        self.goal_tol = float(self.declare_parameter('goal_tolerance', 0.5).value)
+        self.goal_tol = float(self.declare_parameter('goal_tolerance', 1.0).value)
 
         # ---- controller -----------------------------------------------------
         self.v_max = float(self.declare_parameter('v_max', 0.28).value)
@@ -268,11 +268,17 @@ class A3DNode(Node):
         if self.log_csv:
             directory = os.path.dirname(os.path.abspath(self.log_csv))
             os.makedirs(directory, exist_ok=True)
-            self.csv_file = open(self.log_csv, 'w', buffering=1)
-            header = ['t', 'x', 'y', 'yaw', 'dist', 'theta', 'v_ratio', 'v',
-                      'state', 'i_goal', 'z', 'map_points'] + \
-                     [f'h{i}' for i in range(self.params.n_sectors)]
-            self.csv_file.write(','.join(header) + '\n')
+            # append across a LIO/A3D reset; the runner's path check must
+            # keep the pre-reset trajectory.
+            need_header = (not os.path.exists(self.log_csv)
+                           or os.path.getsize(self.log_csv) == 0)
+            self.csv_file = open(self.log_csv,
+                                 'w' if need_header else 'a', buffering=1)
+            if need_header:
+                header = ['t', 'x', 'y', 'yaw', 'dist', 'theta', 'v_ratio', 'v',
+                          'state', 'i_goal', 'z', 'map_points'] + \
+                         [f'h{i}' for i in range(self.params.n_sectors)]
+                self.csv_file.write(','.join(header) + '\n')
 
         if self.debug_dir:
             os.makedirs(self.debug_dir, exist_ok=True)
@@ -323,6 +329,9 @@ class A3DNode(Node):
     def on_goal(self, msg: PoseStamped) -> None:
         self.goal_x = msg.pose.position.x
         self.goal_y = msg.pose.position.y
+        # A mission-level waypoint may arrive while ARRIVED/ESCAPE; a new goal
+        # must restart navigation, not leave the old terminal state.
+        self.state = 'NAVIGATE'
         self.get_logger().info(f'new goal ({self.goal_x:.2f}, {self.goal_y:.2f})')
 
     def on_spin_done(self, msg: Bool) -> None:

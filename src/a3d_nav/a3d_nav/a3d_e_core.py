@@ -27,6 +27,9 @@ class EscapeParams:
     enabled: bool = True
     # ablation: 'sa' | 'greedy' | 'random' | 'off'
     selector: str = 'sa'
+    # Arrival radius in the planner frame; the node's goal_tolerance is kept
+    # in sync so A3D and A3D-E agree.
+    goal_tolerance: float = 1.0
 
     # D1 force collapse
     d1_v_ratio: float = 0.05
@@ -95,6 +98,29 @@ class EscapeParams:
     # SIDES instead of the rear corridor (which just walks the robot back/forth)
     vp_lateral_min: float = 3.0
     vp_arrive: float = 0.8
+    # P0.5 goal-side bypass: when the goal sector is blocked by a ridge, sample
+    # the first escape point on the GOAL side (35-100 deg off the goal bearing,
+    # closer to the goal) instead of the rear hemisphere.
+    goal_side_point: bool = True
+    goal_side_dist: float = 20.0
+    goal_side_angle_lo: float = 35.0
+    goal_side_angle_hi: float = 100.0
+    goal_side_dist_min: float = 4.0
+    goal_side_dist_max: float = 12.0
+    goal_side_slope: float = 18.0
+    # Do not pick a point on the ridge top: a locally flat 4 m-high patch is
+    # free but the path crosses the ridge.  Keep the bypass near the current
+    # elevation (small descent allowed).
+    goal_side_dz_min: float = -0.8
+    goal_side_dz_max: float = 0.6
+    # Debug/reproduction only: force the first escape point to the +1/-1
+    # side of the goal-anchor line.  0 = let the map choose (default).
+    force_side: int = 0
+    # When the A3D field has no traversable cell at all (a steep trap), the
+    # escape still has to move.  The virtual point / rear sector is driven at
+    # this floor instead of h_i (which is 0).  The point itself is sampled on
+    # M2 with a slope limit, so the destination is locally sane.
+    escape_min_v_ratio: float = 0.25
     # Side waypoint chain: after ESCAPE is triggered at A, keep chaining points
     # on the same side of the goal until the phase of the current point B around
     # the goal G differs from A by phase_stop_deg; then resume the original goal.
@@ -124,6 +150,12 @@ class EscapeParams:
     # continuing to pull toward the real goal is exactly what drives A3D into
     # the back wall.  +1 at 180 deg from the goal, -1 toward the goal.
     w_rear: float = 2.5
+    # Close to the goal, the rear bias hurts: it sends the robot away from the
+    # last 10 m (seen at (20,-8) choosing west).  Use a weaker rear term and
+    # exit ESCAPE early when the goal sector is free.
+    close_goal_dist: float = 15.0
+    close_goal_w_rear: float = 1.0
+    close_goal_exit_dist: float = 12.0
     w_fail: float = 0.5
     w_stability: float = 0.5
 
@@ -142,6 +174,7 @@ class EscapeDebug:
     escape_time: float = 0.0
     h_forward: float = 0.0
     z: float = 0.0
+    field_blind: bool = False
     events: list = field(default_factory=list)
 
 
@@ -193,6 +226,7 @@ class A3DEscape:
         self.vp_best_dist = float('inf')
         self.vp_cp_frame = 0
         self._gate_reason = ''
+        self.field_blind = False
         self.rng = np.random.default_rng(ep.sa_seed)
         self.events = []
         self.debug = EscapeDebug()
@@ -235,8 +269,9 @@ class A3DEscape:
         # Lower is better.  h appears once (paper Eq. 14); A3D's TFSF already
         # uses h^2, so no double square here.  The rear term is +1 opposite the
         # goal and -1 toward it: A3D-E prefers to back out of the concave.
+        w_rear = float(getattr(self, '_w_rear_eff', self.p.w_rear))
         return -(self.p.w_h * h + self.p.w_goal * math.cos(delta)
-                 - self.p.w_rear * math.cos(delta)
+                 - w_rear * math.cos(delta)
                  + self.p.w_fail * c + self.p.w_stability * m)
 
     def _select(self, result: A3DResult, allowed: np.ndarray) -> int:
@@ -433,6 +468,7 @@ class A3DEscape:
         self.d1_since = None
         self.d4_since = None
         self.escape_level = 0
+        self.field_blind = False
         self.escape_resets += 1
 
     def _restart_escape(self, result: A3DResult, now: float, reason: str) -> None:
@@ -460,6 +496,7 @@ class A3DEscape:
             self._cp = (float(self._last_pose[0]), float(self._last_pose[1]))
         self._cp_frame = self._frame
         self.progress_stalled = False
+        self.field_blind = False
         self.theta_hist.clear()
         self.d1_count = 0
         self.d4_count = 0
@@ -471,6 +508,13 @@ class A3DEscape:
         self.chain_count = 0
         self.last_progress_time = now
         self._grace_until = self._frame + self.p.post_escape_frames
+
+    def _select_for_dist(self, result: A3DResult,
+                         allowed: np.ndarray, dist: float) -> int:
+        self._w_rear_eff = (self.p.close_goal_w_rear
+                            if dist is not None and dist < self.p.close_goal_dist
+                            else self.p.w_rear)
+        return self._select(result, allowed)
 
     def _enter_escape(self, result: A3DResult, now: float, reason: str,
                      dist: float = float('nan')) -> None:
@@ -502,17 +546,16 @@ class A3DEscape:
             # conservative fallback: any observed free sector above h_min
             allowed = result.h >= self.p.h_min
         if not np.any(allowed):
-            # No confirmed traversable sector yet (sparse map, occlusion).
-            # Hold and retry on the next tick instead of latching ABORT.
-            self.mode = 'NAVIGATE'
-            self.virtual_sector = -1
-            self.escape_start = None
-            self.d4_since = None
-            self._event(f'{reason}: no candidate; hold')
-            result.v_ratio = 0.0
-            result.theta = 0.0
-            return
-        self.virtual_sector = self._select(result, allowed)
+            # No traversable cell at all: still enter ESCAPE.  The full
+            # A3D-E stack (rear-sector selection, virtual point, chain,
+            # nested levels) runs on M2; the motion floor below lets the
+            # robot back out of the steep trap instead of holding forever.
+            allowed = np.ones(self.n, dtype=bool)
+            self.field_blind = True
+            self._event(f'{reason}: no traversable cell -> blind ESCAPE')
+        else:
+            self.field_blind = False
+        self.virtual_sector = self._select_for_dist(result, allowed, dist)
         self.escape_start = now
         self.escape_start_dist = float(dist) if np.isfinite(dist) else None
         self.last_plan_time = now
@@ -521,7 +564,32 @@ class A3DEscape:
         self.exit_since = None
         self._event(f'{reason} -> ESCAPE sector {self.virtual_sector} '
                     f'({self.p.selector})')
-        self._apply_virtual(result, allowed)
+        if self.field_blind:
+            self._blind_aim(result, self.virtual_sector)
+        else:
+            self._apply_virtual(result, allowed)
+
+    def _blind_aim(self, result: A3DResult, sector: int) -> None:
+        """Aim at a sector when the A3D field has no traversable cell.
+
+        This is the only place that intentionally bypasses A3D's stability
+        gate: the robot is already inside a trap, and the escape point was
+        sampled on M2.  Speed is a fixed floor, not h_i (which is 0 here).
+        """
+        if sector < 0:
+            sector = 0
+        lv = int(sector) % self.n
+        self.field_blind = True
+        result.lam = steering_weights(
+            self.n, lv, self.a3d.steering_mode, self.a3d.lambda_min,
+            self.a3d.lambda_max, self.a3d.sigmoid_k,
+            self.a3d.sigmoid_center_frac)
+        result.attraction = np.zeros(self.n)
+        result.best_path = lv
+        result.theta = float(result.angles[lv])
+        result.v_ratio = max(float(result.h[lv]), self.p.escape_min_v_ratio)
+        result.i_goal = lv
+        result.force = np.zeros(2)
 
     def _apply_virtual(self, result: A3DResult, allowed: np.ndarray | None = None) -> None:
         if self.virtual_sector < 0:
@@ -531,9 +599,9 @@ class A3DEscape:
         if not np.any(allowed):
             allowed = result.h >= self.p.h_min
         if not np.any(allowed):
-            result.v_ratio = 0.0
-            result.theta = 0.0
+            self._blind_aim(result, self.virtual_sector)
             return
+        self.field_blind = False
         lv = self.virtual_sector
         lam = steering_weights(self.n, lv, self.a3d.steering_mode,
                                self.a3d.lambda_min, self.a3d.lambda_max,
@@ -605,7 +673,11 @@ class A3DEscape:
         if not np.any(allowed):
             allowed = result.h >= self.p.h_min
         if np.any(allowed):
+            self.field_blind = False
             self._apply_virtual(result, allowed)
+        else:
+            # The point is still valid even if no A3D cell is: drive to it.
+            self._blind_aim(result, sector)
 
     def point_distance(self, pose: np.ndarray) -> float:
         if self.virtual_point is None:
@@ -614,6 +686,22 @@ class A3DEscape:
                           pose[1] - self.virtual_point[1])
 
     def _exit_escape(self, result: A3DResult, dist: float, now: float):
+        # Close to the goal and the goal sector is free: stop escaping now and
+        # let A3D navigate the last metres (post_escape_frames keeps D2 quiet).
+        if dist <= self.p.close_goal_exit_dist and self.goal_sector_free(result):
+            self.mode = 'NAVIGATE'
+            self.field_blind = False
+            self.escape_level = 0
+            self.forced_side = 0
+            self.vp_dist_scale = 1.0
+            self._event('ESCAPE exit (close-goal)')
+            self.d1_since = None
+            self.d4_since = None
+            self.exit_since = None
+            self.last_escape_sector = self.virtual_sector
+            self.virtual_sector = -1
+            self.virtual_point = None
+            return True
         # real goal sector +/-1 must be free, sustained t2; or distance record
         free = self.goal_sector_free(result)
         if free:
@@ -629,6 +717,7 @@ class A3DEscape:
                 and progress
                 and now - self.exit_since >= self.p.exit_time) or new_low:
             self.mode = 'NAVIGATE'
+            self.field_blind = False
             self.escape_level = 0
             self.forced_side = 0
             self.vp_dist_scale = 1.0
@@ -672,8 +761,9 @@ class A3DEscape:
         self._new_low = dist < (prev_best - 0.05)
         if self._new_low or self.last_progress_time is None:
             self.last_progress_time = now
-        if dist <= 0.5:
+        if dist <= self.p.goal_tolerance:
             self.mode = 'ARRIVED'
+            self.field_blind = False
             self.escape_level = 0
             self.debug = self._make_debug(result, dist)
             return result
@@ -757,7 +847,7 @@ class A3DEscape:
                 if not np.any(allowed):
                     allowed = result.h >= self.p.h_min
                 if np.any(allowed):
-                    new = self._select(result, allowed)
+                    new = self._select_for_dist(result, allowed, dist)
                     if new != self.virtual_sector:
                         self._event(f'replan ESCAPE sector {new}')
                     self.virtual_sector = new
@@ -785,6 +875,7 @@ class A3DEscape:
             escape_time=(0.0 if self.escape_start is None else
                          max(0.0, self._now_for_debug - self.escape_start)),
             h_forward=self.debug.h_forward, z=0.0,
+            field_blind=bool(self.field_blind),
             events=list(self.events))
 
     # The node sets this each tick so EscapeDebug can report escape duration

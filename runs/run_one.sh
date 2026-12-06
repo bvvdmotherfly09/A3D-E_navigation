@@ -100,10 +100,21 @@ ARGS=(
   "log_csv:=${OUT}/run.csv"
   "enu_log_csv:=${OUT}/enu.csv"
   "debug_dir:=${OUT}/debug" "dump_every:=${DUMP_EVERY:-250}" "dump_max:=40"
+  "lio_reset_enable:=${LIO_RESET_ENABLE:-true}"
 )
+if [[ -n "${SURFACE_DUMP_DIR:-}" ]]; then
+  ARGS+=("surface_dump_dir:=${SURFACE_DUMP_DIR}"
+         "surface_dump_every:=${SURFACE_DUMP_EVERY:-50}"
+         "surface_dump_max:=${SURFACE_DUMP_MAX:-30}")
+fi
 if [[ "${ARM}" == a3de ]]; then
   ARGS+=("escape_selector:=sa" "escape_csv:=${OUT}/escape.csv"
-         "sa_seed:=${SEED}" "phase_stop_deg:=30.0")
+         "sa_seed:=${SEED}" "phase_stop_deg:=${PHASE_STOP:-20.0}"
+         "force_side:=${FORCE_SIDE:-0}"
+         "force_vp_x:=${FORCE_VP_X:-0.0}" "force_vp_y:=${FORCE_VP_Y:-0.0}")
+  if [[ -n "${FORCE_VP:-}" ]]; then
+    ARGS+=("force_vp:=${FORCE_VP}")
+  fi
 fi
 
 echo "=== ${MAP}/${ARM}${TAG:+_$TAG}  world=${WORLD} goal=${GOAL} spawn_z=${SPAWN} seed=${SEED} wall<=${WALL}s"

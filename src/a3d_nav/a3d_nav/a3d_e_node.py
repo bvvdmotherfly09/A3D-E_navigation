@@ -29,6 +29,25 @@ class A3DENode(A3DNode):
         super().__init__()
         self.escape = A3DEscape(self.params, self._escape_params())
         self.escape_status_pub = self.create_publisher(String, '/a3d_e/status', 10)
+        # debug/reproduction: drive the first escape point to this ENU (x,y)
+        self.force_vp_x = float(self.declare_parameter('force_vp_x', 0.0).value)
+        self.force_vp_y = float(self.declare_parameter('force_vp_y', 0.0).value)
+        # debug/reproduction: "x,y;x,y;..." waypoint sequence.  Each entry is
+        # used once, in order, when the escape needs a new virtual point.
+        raw_vp = str(self.declare_parameter('force_vp', '').value)
+        self._forced_vps = []
+        for part in raw_vp.split(';'):
+            part = part.strip()
+            if ',' not in part:
+                continue
+            try:
+                fx, fy = (float(v) for v in part.split(',', 1))
+            except ValueError:
+                continue
+            self._forced_vps.append((fx, fy))
+        if not self._forced_vps and (self.force_vp_x or self.force_vp_y):
+            self._forced_vps = [(self.force_vp_x, self.force_vp_y)]
+        self._forced_idx = 0
         self.escape_csv_path = os.path.expanduser(
             str(self.declare_parameter('escape_csv', '').value))
         self.escape_csv_file = None
@@ -37,17 +56,65 @@ class A3DENode(A3DNode):
         if self.escape_csv_path:
             os.makedirs(os.path.dirname(os.path.abspath(self.escape_csv_path)),
                         exist_ok=True)
-            self.escape_csv_file = open(self.escape_csv_path, 'w', newline='')
+            need_header = (not os.path.exists(self.escape_csv_path)
+                           or os.path.getsize(self.escape_csv_path) == 0)
+            self.escape_csv_file = open(
+                self.escape_csv_path, 'w' if need_header else 'a', newline='')
             self.escape_csv_writer = csv.writer(self.escape_csv_file)
-            self.escape_csv_writer.writerow([
-                't', 'mode', 'reason', 'virtual', 'real_goal', 'dist',
-                'v_ratio', 'theta_deg', 'h_forward', 'escape_time', 'level'])
+            if need_header:
+                self.escape_csv_writer.writerow([
+                    't', 'mode', 'reason', 'virtual', 'real_goal', 'dist',
+                    'v_ratio', 'theta_deg', 'h_forward', 'escape_time',
+                    'level'])
         self.get_logger().info(
             f'A3D-E enabled={self.escape.p.enabled} selector={self.escape.p.selector} '
             f'D1={self.escape.p.d1_v_ratio}/{self.escape.p.d1_time}s '
             f'D2={self.escape.p.d2_window}s/{self.escape.p.d2_displacement}m '
             f'D3={self.escape.p.d3_count}x{self.escape.p.d3_angle_deg}deg '
             f'D4={self.escape.p.d4_forward_h}/{self.escape.p.d4_time}s')
+
+    def on_goal(self, msg) -> None:
+        """New mission waypoint: drop every stale ESCAPE/virtual state."""
+        super().on_goal(msg)
+        if not hasattr(self, 'escape'):
+            return
+        e = self.escape
+        e.mode = 'NAVIGATE'
+        e.reason = ''
+        e.virtual_sector = -1
+        e.virtual_point = None
+        e.escape_anchor = None
+        e.escape_phase0 = 0.0
+        e.chain_side = 0
+        e.chain_count = 0
+        e.real_goal_sector = -1
+        e.escape_start = None
+        e.escape_start_dist = None
+        e.last_plan_time = None
+        e.exit_since = None
+        e.d1_since = None
+        e.d1_count = 0
+        e.d4_since = None
+        e.d4_count = 0
+        e._cp = None
+        e._cp_frame = 0
+        e.progress_stalled = False
+        e.pose_hist.clear()
+        e.theta_hist.clear()
+        e.last_progress_time = None
+        e.fail_counts[:] = 0
+        e.last_escape_sector = None
+        e.best_dist = float('inf')
+        e.escape_level = 0
+        e.escape_resets = 0
+        e.forced_side = 0
+        e.vp_dist_scale = 1.0
+        e.vp_best_dist = float('inf')
+        e.vp_cp_frame = 0
+        e._gate_reason = ''
+        e.field_blind = False
+        e.events.clear()
+        e.goal = (float(self.goal_x), float(self.goal_y))
 
     def _escape_params(self) -> EscapeParams:
         def f(name, default):
@@ -61,6 +128,7 @@ class A3DENode(A3DNode):
 
         return EscapeParams(
             enabled=b('escape_enabled', True),
+            goal_tolerance=float(self.goal_tol),
             selector=str(self.declare_parameter('escape_selector', 'sa').value).lower(),
             d1_v_ratio=f('d1_v_ratio', 0.05), d1_time=f('d1_time', 3.0),
             d2_enabled=b('d2_enabled', False),
@@ -90,6 +158,20 @@ class A3DENode(A3DNode):
             vp_angle_hi2=f('vp_angle_hi2', 260.0),
             vp_lateral_min=f('vp_lateral_min', 3.0),
             vp_arrive=f('vp_arrive', 0.8),
+            goal_side_point=b('goal_side_point', True),
+            goal_side_dist=f('goal_side_dist', 20.0),
+            goal_side_angle_lo=f('goal_side_angle_lo', 35.0),
+            goal_side_angle_hi=f('goal_side_angle_hi', 100.0),
+            goal_side_dist_min=f('goal_side_dist_min', 4.0),
+            goal_side_dist_max=f('goal_side_dist_max', 12.0),
+            goal_side_slope=f('goal_side_slope', 18.0),
+            goal_side_dz_min=f('goal_side_dz_min', -0.8),
+            goal_side_dz_max=f('goal_side_dz_max', 0.6),
+            force_side=i('force_side', 0),
+            close_goal_dist=f('close_goal_dist', 15.0),
+            close_goal_w_rear=f('close_goal_w_rear', 1.0),
+            close_goal_exit_dist=f('close_goal_exit_dist', 12.0),
+            escape_min_v_ratio=f('escape_min_v_ratio', 0.25),
             phase_stop_deg=f('phase_stop_deg', 30.0),
             chain_step_deg=f('chain_step_deg', 2.0),
             chain_max_points=i('chain_max_points', 20),
@@ -137,6 +219,9 @@ class A3DENode(A3DNode):
         # the flipped side and push the point further out, otherwise level 2
         # would simply reproduce level 1.
         forced_side = int(getattr(self.escape, 'forced_side', 0) or 0)
+        if not forced_side:
+            # debug/reproduction only; 0 = map chooses the side
+            forced_side = int(getattr(self.escape.p, 'force_side', 0) or 0)
         dist_scale = max(1.0, float(getattr(self.escape, 'vp_dist_scale', 1.0) or 1.0))
         vp_min = p.vp_dist_min * dist_scale
         goal = self.escape.goal
@@ -160,6 +245,53 @@ class A3DENode(A3DNode):
         else:
             score = np.zeros_like(r)
         if self.escape.chain_side == 0:
+            # P0.5: if close to the goal, first try a goal-side bypass point.
+            # The ridge blocks the goal sector; a rear point only sends the
+            # robot away from the goal.  Keep the point on the goal side
+            # (35-100 deg off the goal bearing) and closer to the goal.
+            if p.goal_side_point and rc <= p.goal_side_dist:
+                gb_world = math.atan2(goal[1] - y, goal[0] - x)
+                d_goal = np.hypot(pts[:, 0] - goal[0], pts[:, 1] - goal[1])
+                bear = np.arctan2(dy, dx)
+                ang = np.abs((bear - gb_world + np.pi) % (2.0 * np.pi) - np.pi)
+                ang_deg = np.degrees(ang)
+                dz = pts[:, 2] - float(self.pose[2])
+                m = ((r >= p.goal_side_dist_min)
+                     & (r <= p.goal_side_dist_max)
+                     & (d_goal < rc - 0.5)
+                     & (ang_deg >= p.goal_side_angle_lo)
+                     & (ang_deg <= p.goal_side_angle_hi)
+                     & (dz >= p.goal_side_dz_min)
+                     & (dz <= p.goal_side_dz_max))
+                if np.any(m):
+                    # Choose the side by its BEST bypass candidate, not by the
+                    # raw point count: the ridge top can have many locally
+                    # flat cells while the low side has the actual route.
+                    side_g = forced_side
+                    best_idx = None
+                    best_score = -1e9
+                    for sgn in ((side_g,) if side_g else (1, -1)):
+                        mg = m & (np.sign(cross) == sgn)
+                        idx = np.where(mg)[0]
+                        if idx.size == 0:
+                            continue
+                        score_g = ((rc - d_goal[idx])
+                                   + 0.10 * ang_deg[idx])
+                        j = int(idx[int(np.argmax(score_g))])
+                        sc = float(score_g.max())
+                        if sc > best_score:
+                            best_score = sc
+                            best_idx = j
+                            side_g = sgn
+                    if best_idx is None:
+                        idx = np.where(m)[0]
+                        if idx.size:
+                            score_g = (rc - d_goal[idx]) + 0.10 * ang_deg[idx]
+                            best_idx = int(idx[int(np.argmax(score_g))])
+                            side_g = int(np.sign(cross[best_idx]))
+                    if best_idx is not None:
+                        self.escape.chain_side = side_g
+                        return float(pts[best_idx, 0]), float(pts[best_idx, 1])
             # Side selection: compare the traversable extent on each side of
             # the GA line (4-12 m band) and start the chain on the more open
             # side, so the chain does not begin at a ridge corner.
@@ -231,13 +363,25 @@ class A3DENode(A3DNode):
         # Point-based escape: once ESCAPE is active and no point is set yet,
         # sample a traversable rear-side point from the 15 m SSLAM.  The
         # escape drives to it and then resumes the original goal.
+        if self.escape.mode != 'ESCAPE':
+            self._forced_vp_used = False
         if self.escape.mode == 'ESCAPE' and self.escape.virtual_point is None:
             # A 360 deg scan must run before the first point of every escape:
             # the control step performs it and sets _scan_escape_id when done.
             pending_scan = (
                 self.scan.params.enabled and self.scan.params.before_escape
                 and self._scan_escape_id != int(self.escape.escape_count))
-            wp = None if pending_scan else self._sample_rear_point()
+            forced = (not pending_scan
+                      and self._forced_idx < len(self._forced_vps))
+            wp = None
+            if forced:
+                wp = self._forced_vps[self._forced_idx]
+                self._forced_idx += 1
+                self.get_logger().warning(
+                    f'DEBUG forced virtual point {self._forced_idx}/'
+                    f'{len(self._forced_vps)} ({wp[0]:.2f}, {wp[1]:.2f})')
+            elif not pending_scan:
+                wp = self._sample_rear_point()
             if wp is not None:
                 self.escape.set_virtual_point(wp, result, self.pose)
                 self.get_logger().info(
@@ -294,6 +438,7 @@ class A3DENode(A3DNode):
             'd4_since': self.escape.d4_since,
             'fail_counts': self.escape.fail_counts.tolist(),
             'h_forward': float(self.escape.debug.h_forward),
+            'field_blind': bool(self.escape.field_blind),
         }
         self.escape_status_pub.publish(String(data=json.dumps(payload)))
 

@@ -51,6 +51,24 @@ class EnuEkfParams:
     max_lio_dpsi: float = 0.60         # [rad] per frame
 
 
+def zupt_increment(dx: float, dy: float, dpsi: float,
+                   cmd_v: float, cmd_w: float,
+                   v_eps: float = 0.03, w_eps: float = 0.10):
+    """Suppress LIO translation while the tracks only turn in place / stand.
+
+    FAST-LIO's x/y is weakly observable during pure rotation; an escape that
+    turns in place for tens of seconds otherwise integrates metres of false
+    translation.  The yaw increment stays, because it is observable.
+
+    Returns ``(dx, dy, dpsi)``.
+    """
+    if abs(float(cmd_v)) >= v_eps:
+        return dx, dy, dpsi
+    if abs(float(cmd_w)) < w_eps:
+        return 0.0, 0.0, 0.0      # standstill
+    return 0.0, 0.0, dpsi         # rotation-only
+
+
 class EnuEkf:
     """Small, dependency-free 3-state EKF used by the ENU bridge node."""
 
