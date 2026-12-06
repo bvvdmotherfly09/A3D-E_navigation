@@ -33,15 +33,16 @@
     d4_stall_time: 30.0
     # Control-frame progress window (odometry checkpoint): a checkpoint is
     # placed at the current pose; the robot must get progress_radius away from
-    # it within progress_frames control frames (20 Hz), otherwise ESCAPE.
-    # NOTE: 100 frames at 20 Hz is only 5 s, while 3 m at v_max=0.28 m/s needs
-    # 10.7 s, so 100 frames would fire on a healthy robot.  500 frames = 25 s.
-    d1_frames: 60
-    d2_window_frames: 200
-    d3_window_frames: 200
+    # it within progress_frames control frames, otherwise ESCAPE.
+    # Unified comparison: control_rate=16 Hz; windows converted from the old
+    # 20 Hz reference by x0.8 so the *seconds* match.
+    d1_frames: 48
+    d2_window_frames: 160
+    d3_window_frames: 160
+    d4_frames: 32
     progress_radius: 2.0
-    progress_frames: 300
-    detect_grace_frames: 200   # 10 s at 20 Hz; short obstacle tasks
+    progress_frames: 240
+    detect_grace_frames: 960   # 60 s at 16 Hz (V1.5's 1200 @ 20 Hz)
 
     # give the robot time to actually reach the concave on the slow VM;
     # deployment runs reach it in ~60 s as well
@@ -62,7 +63,7 @@
     # resume the original goal.
     rear_point: true
     vp_dist_min: 2.5
-    vp_dist_max: 8.0
+    vp_dist_max: 12.0
     vp_angle_lo: 100.0
     vp_angle_hi: 160.0
     vp_angle_lo2: 200.0
@@ -86,9 +87,9 @@
     escape_min_v_ratio: 0.25
     # side waypoint chain: keep chaining on the same side of the GA line until
     # the phase of the current point around the goal has moved by this much
-    phase_stop_deg: 20.0
+    phase_stop_deg: 30.0
     chain_step_deg: 2.0
-    chain_max_points: 10
+    chain_max_points: 20
 
     # Nested escape (V1.3): the escape-start gate is re-used inside ESCAPE.
     #   level 1 -> 2 : point stalls -> drop it, flip the side, push it further
@@ -98,7 +99,7 @@
     max_escape_level: 2
     max_escape_resets: 3
     vp_progress_radius: 0.5     # [m] the VP distance must improve by this
-    vp_progress_frames: 200     # [frames @ 20 Hz = 10 s]
+    vp_progress_frames: 160     # 10 s at 16 Hz (was 200 @ 20 Hz)
     l2_side_flip: true
     l2_dist_scale: 1.5
 

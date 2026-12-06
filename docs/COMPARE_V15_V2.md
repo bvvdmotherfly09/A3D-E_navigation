@@ -6,7 +6,9 @@
 > 2) **到达阈值统一 1.0 m**；
 > 3) **A3D/A3D-E 全部算法组件统一**，只保留两套底层必要兼容差异；
 > 4) 两套的核心区别限定为 **localmap 算法 + 里程计**。
-> 状态：设计已定，代码未实现。本文只定义方案，不改算法。
+> 状态：**已实现并执行 Stage 0–2**；实际结果见
+> [COMPARE_RESULTS.md](COMPARE_RESULTS.md)。实现采用进程内 source 适配器
+> （`source:=localmap_v15|fastlio_m2`），而非两个独立 workspace。
 
 ---
 

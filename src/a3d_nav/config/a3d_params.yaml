@@ -1,29 +1,37 @@
 # A3D parameters for the tracked UGV.
 #
-# V2 data flow: the pose and the 15 m point-cloud map both come from FAST-LIO
-# (/lio/odometry + TF map->base_link, /lio/local_map).  This file therefore has
-# no odometry, IMU-leveling, ICP or rolling-grid-map parameters any more.
+# Unified A3D/A3D-E comparison (one algorithm, two sources):
+#   source: fastlio_m2   -> FAST-LIO2 pose + M1->M2 + ENU
+#   source: localmap_v15 -> V1.5 /odom + IMU + LocalMap (odom)
+# Only the source adapter and its map/odom settings differ; all A3D/A3D-E
+# parameters below are shared.
 #
 # The wildcard node name applies the same A3D parameters to a3d_node and to
 # a3d_e_node (A3D-E inherits A3D and overrides only its escape layer in
 # a3d_e_params.yaml).
 /**:
   ros__parameters:
+    # ---- source ----------------------------------------------------------
+    # One A3D/A3D-E implementation, two low-level sources:
+    #   fastlio_m2   : FAST-LIO2 pose + M1->M2 (ENU)
+    #   localmap_v15 : V1.5 /odom+IMU pose + LocalMap (odom)
+    source: fastlio_m2
+
     # ---- ENU global frame -------------------------------------------------
     # The ENU bridge (enu_bridge) re-expresses FAST-LIO's pose and 15 m map in
     # the GNSS ENU frame.  A3D/A3D-E therefore plan directly in ENU; GNSS is
     # consumed once, by the bridge, not here.
-    local_map_topic: /enu/local_map   # 15 m sphere, ENU frame
+    local_map_topic: /a3d/local_surface  # M2 (2.5D), ENU frame
     map_frame: enu
     base_frame: base_link
-    map_timeout: 1.0                  # [s] no local map -> do not plan
+    map_timeout: 1.0                  # [s] no source map -> do not plan
     use_gnss_goal: false              # ENU bridge owns GNSS
     gnss_topic: /gnss/fix
 
     # task
     goal_x: 22.0
     goal_y: 0.0
-    goal_tolerance: 4.0
+    goal_tolerance: 1.0
 
     # SS-Map / TFSH
     n_sectors: 24            # 15 deg/path
@@ -115,3 +123,24 @@
     debug_dir: ''
     dump_every: 60
     dump_max: 4
+
+    # ---- V1.5 source (only used when source:=localmap_v15) ----------------
+    # These are map/odometry adapter settings, not A3D algorithm parameters.
+    cloud_topic: /livox/lidar/points
+    imu_topic: /livox/imu
+    odom_topic: /odom
+    use_odom_twist: true
+    map_enabled: true
+    use_map_for_a3d: true
+    map_res: 0.15
+    map_half_extent: 60.0
+    map_radius: 15.0
+    map_window: 40.0
+    map_window_mode: distance
+    map_window_dist: 10.0
+    map_window_ticks: 400
+    icp_iters: 6
+    icp_mode: none
+    max_point_range: 13.0
+    min_point_range: 0.5
+    source_warmup_frames: 10

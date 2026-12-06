@@ -241,7 +241,8 @@ class SurfaceBuilder(Node):
         if self.m1_points is None:
             return
         now = time.monotonic()
-        if now - self.m1_wall > self.map_timeout:
+        m1_stale = now - self.m1_wall > self.map_timeout
+        if m1_stale and self.m2 is None:
             return
         # Freeze M2 while the ENU bridge says the LIO is degraded.  The last
         # healthy surface is still republished so A3D does not time out.
@@ -251,11 +252,16 @@ class SurfaceBuilder(Node):
         if freeze:
             self.freeze_until = now + self.freeze_hold
         freeze = freeze or (self.frozen and now < self.freeze_until)
+        # If M1 itself stopped arriving (FAST-LIO lost track), keep the cached
+        # M2 alive instead of letting A3D's map_timeout stop the planner: the
+        # escape state machine must still be able to act on the last map.
+        if m1_stale:
+            freeze = True
         if freeze != self.frozen:
             self.frozen = freeze
             self.get_logger().warning(
                 f'M2 {"frozen" if freeze else "unfrozen"} '
-                f'(LIO health={self.health})')
+                f'(LIO health={self.health}, m1_stale={m1_stale})')
         # Rebuild only on a new M1 frame (5 Hz); republish the cached M2 in
         # between so A3D's 16 Hz loop always has a fresh-enough cloud.
         new_frame = (self.m2 is None

@@ -75,11 +75,20 @@ class A3DNode(Node):
     def __init__(self) -> None:
         super().__init__('a3d_node')
 
-        # ---- topics / frames ------------------------------------------------
+        # ---- source / frames ------------------------------------------------
+        # The unified comparison keeps one A3D/A3D-E implementation and swaps
+        # only the low-level source: V1.5 LocalMap+/odom or FAST-LIO2+M2+ENU.
+        self.source_name = str(self.declare_parameter(
+            'source', 'fastlio_m2').value).lower()
+        if self.source_name not in ('fastlio_m2', 'localmap_v15'):
+            raise ValueError(f'unknown source {self.source_name!r}')
         # FAST-LIO owns the point cloud map; A3D only consumes its 15 m sphere.
         self.local_map_topic = self.declare_parameter(
             'local_map_topic', '/lio/local_map').value
         self.map_frame = self.declare_parameter('map_frame', 'map').value
+        if self.source_name == 'localmap_v15':
+            # LocalMap is expressed in its own odom frame, not ENU.
+            self.map_frame = 'odom'
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
         self.map_timeout = float(
             self.declare_parameter('map_timeout', 1.0).value)
@@ -204,10 +213,15 @@ class A3DNode(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.frames = 0
         self.dumps = 0
-        self.latest = None          # (body_level_pts, map_stamp)
+        self.latest_stamp = 0.0
         self.latest_wall = 0.0
         self.latest_map_world = None
         self.pose = np.zeros(4)
+        # Source anchor (V15 fills these in its cloud callback; V2 uses TF).
+        self.source = None
+        self.source_pose = None
+        self.source_stamp = 0.0
+        self.source_map_points = 0
         self.control_rate_hz = float(
             self.declare_parameter('control_rate_hz', 16.0).value)
         # Navigation-failure watchdog (A3D baseline only; A3D-E disables it).
@@ -246,8 +260,12 @@ class A3DNode(Node):
                                 durability=DurabilityPolicy.VOLATILE,
                                 history=HistoryPolicy.KEEP_LAST)
 
-        self.create_subscription(PointCloud2, self.local_map_topic,
-                                 self.on_local_map, sensor_qos)
+        if self.source_name == 'localmap_v15':
+            from .source_v15 import SourceV15
+            self.source = SourceV15(self)
+        else:
+            self.create_subscription(PointCloud2, self.local_map_topic,
+                                     self.on_local_map, sensor_qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, 10)
         if self.use_gnss_goal:
             self.create_subscription(NavSatFix, self.gnss_topic, self.on_gnss, 20)
@@ -287,10 +305,11 @@ class A3DNode(Node):
             self.get_logger().info(f'debug snapshots -> {self.debug_dir}')
 
         self.get_logger().info(
-            f'A3D ready: N={self.params.n_sectors} M={self.params.n_cells} '
+            f'A3D ready: source={self.source_name} N={self.params.n_sectors} '
+            f'M={self.params.n_cells} '
             f'r=[{self.params.r_min:.1f},{self.params.r_max:.1f}] '
             f'goal=({self.goal_x:.1f},{self.goal_y:.1f}) '
-            f'local_map={self.local_map_topic}')
+            f'frame={self.map_frame} local_map={self.local_map_topic}')
 
     # ------------------------------------------------------------------ callbacks
     def on_local_map(self, msg: PointCloud2) -> None:
@@ -300,7 +319,7 @@ class A3DNode(Node):
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         # The low-level A3D-E point sampler needs the raw map (world frame).
         self.latest_map_world = pts
-        self.latest = (None, stamp)
+        self.latest_stamp = stamp
         self.latest_wall = time.monotonic()
 
     def on_gnss(self, msg: NavSatFix) -> None:
@@ -357,8 +376,20 @@ class A3DNode(Node):
         pose = np.array([t.x, t.y, t.z, quat_yaw(q.x, q.y, q.z, q.w)])
         return pose, float(stamp)
 
+    def _pose_from_source(self):
+        """Return the current source anchor ``(pose[4], stamp)`` or ``None``.
+
+        V2 looks up FAST-LIO's TF; V15 uses the pose computed together with its
+        LocalMap in ``SourceV15``.  Everything downstream is identical.
+        """
+        if self.source is not None:
+            if not self.source.fresh():
+                return None
+            return self.source.pose_and_stamp()
+        return self._pose_from_tf()
+
     def _body_cloud(self, pose) -> np.ndarray:
-        """FAST-LIO's 15 m map -> 6 m gravity-aligned body cloud."""
+        """Source world map -> 6 m gravity-aligned body cloud."""
         if self.latest_map_world is None:
             return np.empty((0, 3))
         pts = map_to_level_body(self.latest_map_world, pose)
@@ -378,7 +409,7 @@ class A3DNode(Node):
         now = time.monotonic()
         if now - self.latest_wall > self.map_timeout:
             return
-        anchor = self._pose_from_tf()
+        anchor = self._pose_from_source()
         if anchor is None:
             return
         pose_lio, stamp = anchor
@@ -427,7 +458,6 @@ class A3DNode(Node):
         pts_eval = self._body_cloud(pose)
         if pts_eval.shape[0] < 40:
             return
-        self.latest = (pts_eval, self.latest[1])
 
         if self.dump_npy and self.frames == 20:
             np.save(self.dump_npy, pts_eval)
@@ -517,7 +547,7 @@ class A3DNode(Node):
 
         if (self.debug_dir and self.frames % max(self.dump_every, 1) == 0
                 and self.dumps < self.dump_max and self.frames >= self.warmup_frames):
-            self._dump_snapshot(result, pts_eval, dist, self.latest[1])
+            self._dump_snapshot(result, pts_eval, dist, self.latest_stamp)
             self.dumps += 1
 
         self.frames += 1
@@ -733,6 +763,7 @@ class A3DNode(Node):
     def _publish_status(self, result, dist: float, yaw: float) -> None:
         payload = {
             'state': self.state,
+            'source': self.source_name,
             'dist': round(float(dist), 3),
             'theta': round(float(result.theta), 4),
             'v_ratio': round(float(result.v_ratio), 4),
@@ -850,6 +881,7 @@ class A3DNode(Node):
                 'startup_spin': self.startup_spin,
             },
             'lio': {
+                'source': self.source_name,
                 'local_map_topic': self.local_map_topic,
                 'map_frame': self.map_frame,
                 'base_frame': self.base_frame,
