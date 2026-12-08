@@ -1,30 +1,260 @@
-# 履带式地面机器人 Gazebo 仿真环境
+# 履带式地面机器人 Gazebo 仿真与 A3D-E 导航
 
-> **ENU 全局层（2026-12-04，分支 `feat/enu-b2`）**：A3D/A3D-E 现在直接在
-> **GNSS ENU** 下规划。`enu_bridge` 用 FAST-LIO 帧间增量做预测、低频门控
-> GNSS 做位置观测，输出 `TF enu→map`、`/odom_enu` 与 `/enu/local_map`；
-> FAST-LIO 的 `gnss_aid` 已关闭，GNSS 只被消费一次。参数、限制与验证见
-> **[docs/ENU_B2.md](docs/ENU_B2.md)**。
+> **当前分支（2026-12-08，`feat/enu-b2`）**：A3D/A3D-E 已统一为**一份代码、
+> 一套参数**；`source:=localmap_v15` 走 V1.5 的 `/odom` + IMU + 2.5D `LocalMap`，
+> `source:=fastlio_m2` 走 FAST-LIO2 + M1→M2 + ENU。同条件 A/B（1 m GNSS、
+> 1 m 到达、16 Hz、scan off）见下方 **§0** 与
+> **[docs/COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)**。
+> 当前 HEAD 位于 `v2.0-deploy-ready` 之后（统一 A/B 提交），不是该 tag 本身。
 
 ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机器人仿真，
 包含 **Livox Mid-360 激光雷达 + 雷达内置 IMU + GNSS** 三类虚拟传感器，以及
 160 m × 160 m 的起伏地形。
 
+## 0. A3D-E 项目大版本总览（2026-12）
+
+> 本节把当前 `feat/enu-b2` 上的代码、git tag 与仿真数据放在一起做跨版本总结。
+> 单版本细节仍在 `docs/` 下；同条件 A/B 的原始汇总见
+> [runs/compare/summary.csv](runs/compare/summary.csv)。
+> **口径警告**：V1.2–V1.6、V2、统一 A/B 的世界、GNSS 误差、到达阈值、
+> scan 开关不同，跨行数字只用于看趋势；同一行才是同口径。
+
+### 0.1 一句话结论
+
+1. **算法层在 V1.5 达到可用稳定度**：4 世界 × 3 seeds **12/12**（A3D 基线 2/4）；
+   V1.6 扩到 6 世界 × 2 任务 × 4 次，**44/48（92%）**（A3D 40/48）。
+   收益集中在死路/凹腔（pocket 4/8→8/8、boulder 7/8→8/8），
+   开阔场景与 A3D 同速；**偏置窄门 gate 是短板**（5/8→4/8）。
+2. **V2 的瓶颈在定位/局部图，不在 A3D-E**：同一 A3D-E、1 m GNSS、1 m 到达下，
+   concave **S15 2/3 规划到达（1/3 严格真值）vs S2 0/3**；
+   平地/坡面短任务 S15 **7/7**、S2 **5/7**。
+3. **开销**：V1.5 链路轻——A3D 单帧 **28.9 ms** 中位（P95 40.4，20 Hz），
+   无 LIO/M2/ENU 额外进程；V2 整机 **3.2–3.5 个核**、RTF 0.96–0.98，
+   A3D-E 92–94%（单核百分比），FAST-LIO 24–27%，M2 35–128 ms @5 Hz，
+   整机 PSS 约 809 MB，LIO 内存 **+10–13 MB/min**、A3D-E **+5 MB/min**。
+4. **稳定性**：V1.5/V1.6 的失败主要是“窄门/绕行策略”，不是位姿；
+   V2 的 concave 失败首先是 **3D 图场表达**（垂直墙面让 `h=0`、`cells=0`），
+   停死后才触发 FAST-LIO x/y 退化；ENU 重锚只改 E/N，不修复 M1/M2。
+   **不要把 V2 的坡面失败归因于 A3D-E 逃逸层。**
+5. **推荐**：平地/短程用 V2 `fastlio_m2`；坡面/凹腔/长程优先 V1.5
+   `localmap_v15` 或 P2 的 `M2_fb`（M1 + V1.5 位姿），再跑 2 km 现场。
+
+### 0.2 版本谱系与各版本要点
+
+```text
+V1.0 A3D-E 原型 (11-09)
+  └─ V1.1 多帧 2.5D 局部图 (11 月初, 感知层)
+       └─ V1.2 真值里程计 / 10 m SSLAM / 侧向链 (11-15)
+            ├─ V1.2.1/1.2.2 D4、虚拟点、包络修正
+            └─ V1.3 分级逃逸 + 自动出生高度 (11-17)
+                 └─ V1.4 节点级 360° scan + 绕圈兜底 (11-17)
+                      └─ V1.5 参数键修复 + 转向增益 + 可复现编排 (11-17)
+                           └─ V1.6 6 世界户外场景集 (11-22, 代码仍 V1.5)
+
+V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
+  └─ V2.0-deploy-ready (12-02): fr1/fr2、串口、preflight、correction cap
+       └─ V2.1 ENU B2 (12-04): 1 Hz 门控 GNSS + [E,N,ψ] EKF
+            └─ V2.1 M2 (12-06): M1→2.5D 地面 + 盲逃逸 + ZUPT
+                 └─ 统一 A/B (12-07): source=localmap_v15|fastlio_m2
+```
+
+| 版本 | 时间 | 定位/局部图 | A3D-E 关键点 | 代表结果 |
+| --- | --- | --- | --- | --- |
+| **V1.0** | 11-09 | 2.5D LocalMap（早期） | D1–D4、虚拟扇区、SA | trap 可逃逸；concave 到凹口后 ABORT |
+| **V1.1** | 11 月初 | 多帧 2.5D（0.15 m / R15 / 时间窗） | —（感知层） | 遮挡有效 cell 40→70–100/140 |
+| **V1.2** | 11-15 | `/odom_true` 可切；10 m SSLAM | 侧向链 30°、切向、侧选、目标扇区自由 | concave 0.361 m / 57.5 m |
+| **V1.3** | 11-17 | 自动出生高度 | L1→L2→restart 分级逃逸 | concave 1/3；trap 3/3 |
+| **V1.4** | 11-17 | 节点级 360° scan | scan + 绕圈兜底 | concave 3/3；trap 2/3 |
+| **V1.5** | 11-17 | 参数键 `/**`；转向 1.0 | 固定口径、可复现编排 | 4 世界 12/12 vs A3D 2/4 |
+| **V1.6** | 11-22 | 代码同 V1.5 | 评测集（6 世界 × 2 任务 × 4 次） | 44/48 vs 40/48 |
+| **V2** | 11-30 | FAST-LIO2 + 15 m 3D | 消费 M1；fr1/fr2 | field/slalom 到达；concave 0/3 |
+| **V2.0-deploy** | 12-02 | 同上 | 串口、preflight、correction cap | 故障注入三组全到达 |
+| **V2.1 / M2** | 12-04/06 | ENU + M1→M2 2.5D | 盲逃逸、ZUPT、close-goal、goal-side | waypoint 4.70 m；统一 concave 0/3 |
+
+**V1.0/V1.1（原型与感知层）**：V1.0 把 A3D-E 定为 A3D 的唯一 planning hook，
+加入 D1–D4、虚拟目标扇区与 SA 选点；trap 能触发逃逸，但 concave 会退到凹口后 ABORT。
+V1.1 不是 A3D-E 版本，而是把单帧图换成多帧 2.5D `LocalMap`（0.15 m、R=15 m、
+时间/距离窗），填环间空隙与后向盲区；这是 V1.2 能稳定复跑的前提。
+
+**V1.2（侧向绕行成型）**：加入真值里程计可切换、实车稳定域 20°/12°/10°、
+SSLAM 10 m 距离窗；A3D-E 用“侧向 waypoint 链 + 相位终止 30° + 切向取点 +
+侧向选择 + 目标扇区自由退出”，concave 单次 **0.361 m / 57.5 m** 到达。
+V1.2.1/1.2.2 修 D4 前向塌缩、虚拟点 0°/180°、goal envelope；trap 一次 ESCAPE 后
+**0.42 m**。但三 seed 复跑 concave 仍只有 **1/3**，随机性很大。
+
+**V1.3/V1.4（执行层稳定化）**：V1.3 加自动出生高度与 L1→L2→restart 分级逃逸：
+concave **1/3**、trap **3/3**。V1.4 加节点级 360° scan（启动/每次 ESCAPE 前）与
+绕圈兜底：concave **3/3**（465/564/534 s，末端 0.35–0.48 m），trap 反而 **2/3**
+（scan 让 seed1 链相位只到 25.5° 后 ABORT）。代价是每条逃逸多约 9 s 扫描，
+到达时间比 V1.3 长 40–140 s，路径 47–74 m。
+
+**V1.5（当前算法基线）**：修三件“让实验可信”的事——
+① `a3d_e_params.yaml` 的键从 `a3d_e_node:` 改为 `/**`，此前 `escape_selector`、
+`rear_point`、`escape_csv` 等被静默忽略（46 个归档 run 没有 escape CSV）；
+② 转向增益 `steering_efficiency 0.5→1.0`，实测偏航从指令的 **2.00×** 修到 **1.00×**，
+emulator 不再每条 V 先写零；
+③ 固定口径 runner + 中途快照 + 报告生成。
+最终 4 世界 × 3 seeds **12/12**（A3D 2/4）：valley 178–181 s、concave 377–645 s、
+slalom 187–189 s、trap 347–508 s，末端 0.33–0.45 m。
+**V1.5 之前的所有到达率/耗时不可直接对比。**
+
+**V1.6（评测集，不是新算法）**：6 张户外障碍图 × 2 任务 × 2 臂 × 4 次 = 96 组，
+代码仍是 V1.5。A3D-E **44/48（92%）** vs A3D **40/48（83%）**；
+开阔场景同速（field 75/76 s、corridor 84/83 s、slalom3 85/85 s），
+死路 pocket **4/8→8/8**（A3D-E 平均 264 s），boulder A **3/4→4/4**（末端 1.93→0.33 m）；
+**偏置窄门 gate 5/8→4/8**，A3D-E 的 wall-follow 会把车带离门口；
+gate t1 的 4 次在截断前一直 wall-follow、从未 ESCAPE，加时间不改变结论，按失败计。
+
+**V2 / V2.1（定位与局部图升级）**：V2 用 FAST-LIO2 iEKF 取代 `/odom` twist +
+IMU yaw + 高度 ICP，用 15 m 3D `M1` 取代 2.5D `LocalMap`；V2.0-deploy-ready
+加 fr1/fr2 位姿解耦、串口链路、preflight、correction cap，故障注入三组
+（理想/扰动/标定预测）全部 ARRIVED（ATE 0.56–0.70 m，预测误差 2.0–2.4 cm）。
+V2.1 加 ENU B2（1 Hz 门控 GNSS + `[E,N,ψ]` EKF）与 M2（M1→0.2 m 2.5D 地面）。
+M2 修好了“垂直墙面让 A3D `h=0`”的场表达，但没修 FAST-LIO 在停死/原地转时的
+x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊后目标。
+统一实现还修了 M1 停更时 `surface_builder` 提前 return、M2 冻结导致 A3D
+`map_timeout` 停摆的问题：现在 M1 stale 时继续重发缓存 M2。
+注意：`v2.0-deploy-ready` tag 是 ENU/M2 **之前**的部署硬化版，ENU/M2 在
+`feat/enu-b2` 后续提交中。
+
+### 0.3 性能与开销
+
+先给结论：**V1.5 轻，V2 重；V2 的算法大头仍是 A3D 的 20 Hz 重规划，不是 LIO。**
+
+| 项目 | V1.2–V1.5（localmap/odom） | V2（FAST-LIO2 + M2 + ENU） |
+| --- | --- | --- |
+| 定位 | `/odom` twist + IMU yaw + 高度 ICP | FAST-LIO2 iEKF |
+| 局部图 | 0.15 m 2.5D，R=15 m，10 m 距离窗 | M1 15 m 3D（0.2 m）；M2 0.2 m 2.5D |
+| A3D 输入 | 6 m 融合点云 | 6 m M2 |
+| A3D 单帧 | **28.9 ms** 中位，P95 40.4，20 Hz（V1.5；V1.2 早期 40–70） | **40–52 ms**，P95 53–66；course 掉到 **16.5 Hz** |
+| 额外进程 | 无（LocalMap 在节点内） | `fast_lio` 24–27%；`surface_builder` 35–128 ms @5 Hz；`enu_bridge` |
+| 整机 | 未单独 profile；8 核 / 3.3 GB | **323–346%**（8 核，即 3.2–3.5 核），RTF 0.96–0.98 |
+| 内存 | 未单独 profile | PSS **809 MB** / RSS **1.09 GB**；LIO +10–13 MB/min、A3D-E +5 MB/min |
+| 360° scan | **8.9 s/次**（V1.4/V1.5） | **16.2 s/次** @0.6（scan bench） |
+
+读法：
+
+- 表中的 323–346% 是“单核百分比”之和；A3D-E 92–94% 指**一个核的 92–94%**，
+  不是整机 92%。分块：Gazebo 25%、A3D 28%、控制链 25%、LIO 7%。
+- V2 的 `fast_lio` 只占 24–27%，但 `surface_builder` + ENU + M2 的数据搬运
+  另算；M2 单项 35–128 ms @5 Hz，完整 V2+M2 还没有重做整机 profile。
+- 仿真控制链（`lower_bridge` 36% + `lower_emulator` 45%）是仿真专用开销，
+  实车不背这 81%。
+- V1.5 没有 LIO 的 ikd-Tree 无界增长；V2 的 LIO 内存 **+10–13 MB/min**
+  （约 0.6–0.8 GB/h），4 GB 机器长跑是真实风险。
+- A3D-E 状态机本身开销可忽略；它的代价在**任务时间/路径**：
+  V1.4 的 concave/trap 绕行 47–74 m，scan 每次约 +9 s；V2 scan 约 +16 s。
+
+> 上述整机/内存数据来自 **M2 之前**的 V2 链路（`Host_Computer_fastlio @970f1ec`，
+> 2026-12-01，8 核 / 4.3 GB VM）；M2 单项耗时另列，完整 V2+M2 未重做整机 profile。
+
+### 0.4 任务性能（仿真）
+
+**V1.x（localmap/odom）**
+
+| 测试集 | 条件 | 成功率 | 时间（仿真） | 末端误差 | 备注 |
+| --- | --- | --- | ---: | ---: | --- |
+| V1.2 concave 单次 | 0.5 m 到达 | 1/1 | — | 0.361 m | 路径 57.5 m |
+| V1.2.x 3 seeds | 0.5 m | concave 1/3；trap 3/3 | trap 292–329；concave 390 | 0.32–0.49 | scan off |
+| V1.3 | 0.5 m | concave 1/3；trap 3/3 | 390；292–329 | 0.49；0.32–0.46 | 分级逃逸 |
+| V1.4 | 0.5 m | concave 3/3；trap 2/3 | 465/564/534；348–368 | 0.35–0.48；0.34 | scan on；绕行 47–74 m |
+| V1.5 | 0.5 m；`/odom_true`；scan on | **12/12**；A3D 2/4 | valley 178–181；concave 377–645；slalom 187–189；trap 347–508 | 0.33–0.45 | 4 世界 × 3 seeds |
+| V1.6 | 0.5 m 级；`/odom_true` | **44/48**；A3D 40/48 | 开阔 66–89；pocket 264 | 0.26–0.36 | 6 世界 × 4 次 |
+
+**V2 与统一 A/B**
+
+| 测试集 | 条件 | 成功率 | 时间（仿真） | 终点误差 | 备注 |
+| --- | --- | --- | ---: | ---: | --- |
+| V2 ENU B2 | 5 m GNSS | field 1/1；slalom 1/1；course 0/1 | 68.4；75.2；— | 0.33；0.30；— | course 120 s STALLED |
+| 统一 A/B **S15** | 1 m GNSS；1 m 到达；scan off；`/odom`+IMU | 平/坡短任务 **7/7**；concave **2/3 规划**；trap 0/1 | concave 405–560 | 规划 0.886–0.945；真值 0.975–**1.013** | 严格真值 1/3；s3 19.1 m |
+| 统一 A/B **S2** | 同上；FAST-LIO+M2+ENU | 平/坡短任务 **5/7**；concave **0/3**；trap 0/2 | concave 191–872 | **10.4–13.9** | A3D−真值 0.41–0.49 m |
+| V2 任务 waypoint | 5 m GNSS；4 m 到达 | 1/1 | 284 | 真值 **4.70** | 任务级 waypoint，非自主绕脊 |
+
+### 0.5 稳定性与边界
+
+- **V1.5/V1.6（localmap/odom）**：开阔场景稳（V1.6 field/corridor/slalom3 均 8/8），
+  死路/凹腔是 A3D-E 的主要收益（pocket 4/8→8/8、boulder 7/8→8/8）；
+  短板是偏置窄门 gate（5/8→4/8）——wall-follow 会把车带离门洞。
+  逃逸仍有随机性：V1.2 三 seed 1/3、V1.3 1/3，V1.4 用 scan 换到 3/3，
+  但 trap 从 3/3 掉到 2/3；scan 是“用时间换确定性”，不是免费。
+- **V2（FAST-LIO2/M2/ENU）**：平地强（统一 5/7；ENU field/slalom 2/2），
+  坡面/凹腔弱（concave 0/3，trap 0/2）。失败链：
+  ① 3D M1 保留垂直墙面 → A3D `max_cell_height_range`/flatness 把所有 path 截断，
+  `counts>0` 但 `ti=0`、`h=0`、`cells=0`；
+  ② 停死后 FAST-LIO x/y 不可观，假平移 0.3 m→27 m；
+  ③ ENU 门控/重锚只改 E/N，不修复 M1/M2。
+  M2 把①修好（离线快照候选 2→14/24），盲逃逸 + ZUPT 能把车退出陷阱，
+  但南坡 `No Effective Points!` 时 M1/M2 只剩几百到几千点，仍无法到达。
+  S2 的 `escape.csv` 有 2285 tick、多次 L2/restart，最终仍是 ABORT；
+  A3D−真值只有 0.41–0.49 m，说明不是逃逸层不会动，而是它拿到的图/位姿已经错了。
+- **同一 A3D-E 的直接对照**：concave S15 **2/3 规划到达**（真值 1/3；s1 只差 1.3 cm），
+  S2 **0/3**；平/坡短任务 S15 7/7、S2 5/7。S15 的 A3D−真值 0.001–0.013 m（平地）、
+  0.13–0.28 m（concave）；S2 为 0.30–0.39 / 0.41–0.49 m。
+  **差异只能来自 localmap/odometry**；但 V1.5 不消费 GNSS，S2 消费，
+  所以不能把差异全归因于 localmap。
+- **trap**：统一 A3D-E 下 S15 0/1、S2 0/2；V1.5 完整栈（scan on、0.5 m）
+  曾 3/3。说明 trap 对 scan/参数/预算敏感，不能拿单次失败否定整个逃逸层。
+
+### 0.6 推荐与下一步
+
+- **平地/短程**：V2 `fastlio_m2` 可用；ENU field/slalom 到达，统一 S2 平地 5/7。
+  但 1 m 到达 + 1 m GNSS 下不要把“规划到达”直接报成“真值到达”。
+- **坡面/凹腔/长程**：优先 `localmap_v15`；若要保留 FAST-LIO 位姿，做 P2：
+  M1 + V1.5 位姿生成 `M2_fb`，位姿/地图原子切换；不要在退化时复用已含
+  LIO 变换的 M2。
+- **A3D-E 本身**：先修 V1.5 s3/trap 的 restart 预算与 gate 的 wall-follow，
+  不要继续用 V2 的坡面失败去调逃逸层。
+- **归因**：Stage 3 的 `S15_truth`、`S2_lio_only`、`S15_scan_on` 还没跑；
+  跑完才能把 odom/localmap/GNSS/scan 的贡献分开。
+- **现场**：P2 + 2 km；仿真验收不能替代现场。
+
+### 0.7 口径与数据
+
+- 主要数据：[COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)、
+  [summary.csv](runs/compare/summary.csv)、
+  [PERF_PROFILE.md](docs/PERF_PROFILE.md)、
+  [M2_LOCAL_SURFACE.md](docs/M2_LOCAL_SURFACE.md)、
+  [V2_CONCAVE_FAILURE.md](docs/V2_CONCAVE_FAILURE.md)、
+  [ENU_B2.md](docs/ENU_B2.md)、
+  [A3DE_FASTLIO_MIGRATION.md](docs/A3DE_FASTLIO_MIGRATION.md)、
+  [HANDOVER.md](HANDOVER.md)。
+- 历史数据：tag `v1.2.0`、`v1.5`、`v2.0-deploy-ready`；V1.5 的 12/12 在 commit
+  `8259959`，V1.6 在 `e35afa6`（数据随后被清理，汇总见该 commit 的
+  `runs/v16_summary.md`）。
+- **口径差异**：V1.2–V1.5/V1.6 多用 `/odom_true`、0.5 m 到达；
+  V2 ENU 用 5 m GNSS；统一 A/B 用 1 m GNSS + 1 m 到达 + 16 Hz + scan off；
+  V2 waypoint 用 5 m GNSS + 4 m 到达。**这些数字不能直接横向比。**
+- 统一 A/B 的 n=3（concave）/2（平地），只能看趋势；V1.6 每个任务 4 次。
+- V1.5 的 profile 在 8 核 / 3.3 GB VM；V2 在 8 核 / 4.3 GB VM；
+  V2 整机 profile 早于 M2/ENU，M2 单项另测。
+- 1 m 到达 + 1 m GNSS 很紧：报告必须分开 `planner_arrived` 与 `truth_arrived`。
+  本节口径：`planner_arrived` = 终端 `ARRIVED` 且规划系 `dist<=1.0`；
+  `truth_arrived` = 真值终点距目标 `<=1.0`；`mission_success` = 两者同时。
+- 当前 `feat/enu-b2`：A3D/A3D-E 一份代码/一套参数，`source` 只提供
+  `pose=(x,y,z,yaw)` 与重力对齐世界点，A3D/A3D-E 不感知 source；
+  `colcon test` **106/106**。
+
+### 0.8 历史版本注记
+
+以下为按时间保留的版本注记，数据口径以 §0.7 为准。
+
 > **2026-12-01 位姿解耦**：A3D 控制帧（`fr2`，默认 16 Hz）与 FAST-LIO 位姿帧
 > （`fr1`，≤10 Hz）解耦——帧间用履带指令递推、每个 LIO 帧硬覆盖，见
 > [docs/A3DE_POSE_DECOUPLING.md](docs/A3DE_POSE_DECOUPLING.md)。
 >
-> **V2（2026-11-30）——定位与局部图换成 FAST-LIO2 紧耦合**。A3D/A3D-E 侧原有的
-> 混合里程计（轮式 `/odom` twist + IMU yaw + 高度 ICP + GNSS 门控）与 2.5D
-> `LocalMap` **已全部删除**；由 `src/fast_lio`（FAST-LIO2 ROS 2 移植，vendored）
+> **V2（2026-11-30，现为 `fastlio_m2` 源）——定位与局部图换成 FAST-LIO2 紧耦合**。
+> 在该源中，A3D/A3D-E 侧原有的混合里程计（轮式 `/odom` twist + IMU yaw +
+> 高度 ICP + GNSS 门控）与 2.5D `LocalMap` **已全部删除**；
+> 由 `src/fast_lio`（FAST-LIO2 ROS 2 移植，vendored）
 > 提供 iEKF 位姿与 **15 m 半径局部点云图**：TF `map→lio_body→base_link`、
 > `/lio/odometry`、`/lio/local_map`。A3D 只消费这两者，七模块本身未改。
 > 新数据流、参数、验证与已知限制见
 > **[docs/A3DE_FASTLIO_MIGRATION.md](docs/A3DE_FASTLIO_MIGRATION.md)**。
-> 下方 V1.5/V1.2 的里程计/局部图描述为历史记录，运行命令中的
-> `odom_topic:=` / `use_odom_twist:=` / `icp_mode:=` 已不再存在。
+> 下方 V1.5/V1.2 的里程计/局部图描述为历史记录；在 `fastlio_m2` 源中，
+> `odom_topic:=` / `use_odom_twist:=` / `icp_mode:=` 已不再存在，
+> `localmap_v15` 源则由适配器保留 V1.5 的 `/odom`+IMU+2.5D `LocalMap`。
 >
-> **V1.5（2026-11-17）——本轮"可复现性 + 执行层"大版本**。修的是"让实验可信"的那一层，
+> **V1.5（2026-11-17，现为 `localmap_v15` 源）——本轮"可复现性 + 执行层"大版本**。修的是"让实验可信"的那一层，
 > 算法主体（SS-Map / SVD 坡度 / TFSI-TFSH-TFSF / λ / 候选选优）未改：
 >
 > 1. **参数文件键名**：`a3d_e_params.yaml` 由 `a3d_e_node:` 改为 `/**`。此前 launch 的
@@ -82,7 +312,7 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 | 底盘 | 双履带差速（`gz-sim-tracked-vehicle-system` + `gz-sim-track-controller-system`），**190 × 280 mm，约 1.8 kg** |
 | 激光雷达 | Livox Mid-360 近似：360° × (-7°~+52°)，0.1–40 m，10 Hz，640×32 射线（≈20.5 万点/秒） |
 | IMU | 雷达内置 IMU，200 Hz，加速度计 / 陀螺仪带高斯噪声 |
-| GNSS | 10 Hz，WGS84，ENU，水平噪声约 0.9 m、高程噪声 1.5 m |
+| GNSS | 10 Hz，WGS84，ENU，水平噪声约 1.0 m、高程噪声 1.5 m |
 | 地形 | 256×256 高度图，160 m × 160 m，起伏 0–4 m，含岩石与残墙 |
 | 接口 | ROS 2 话题、TF、`/cmd_vel` 控制、`/clock` 仿真时钟 |
 | 自检 | `sim_selftest.py` 自动检查时钟、点云、IMU、GNSS、TF 与行驶 |
@@ -372,7 +602,7 @@ Gazebo 一次扫描是“瞬时”的，不做运动畸变。对低速履带车�
 | --- | --- |
 | 频率 | 10 Hz |
 | 参考点 | 39.9042°N, 116.4074°E, 43.5 m（北京） |
-| 水平噪声 | 8×10⁻⁶ °（≈0.9 m） |
+| 水平噪声 | 9×10⁻⁶ °（≈1.0 m；统一 A/B 用 1.0 m） |
 | 高程噪声 | 1.5 m |
 
 > **坑**：gz-sim 的水平位置噪声单位是**度**，不是米。写 `0.8` 会让经纬度
@@ -607,7 +837,7 @@ ros2 run a3d_nav lower_bridge --ros-args \
 
 ---
 
-## 18. 当前实车尺度与 A3D 参数（2026-11）
+## 18. 实车尺度与 A3D 参数（2026-11 历史；当前统一 A/B 见 §0）
 
 | 项 | 值 |
 | --- | --- |
@@ -623,6 +853,9 @@ ros2 run a3d_nav lower_bridge --ros-args \
 | 转向分布 | **sigmoid**，`lambda_min=0.20`、`lambda_max=2.00`、`sigmoid_k=1.2` |
 | 行走策略 | **默认 direct**（`V` 直控，30 Hz）；`control_mode:=actions` 为平顺性备选 |
 | 启动 | 360° 自转建图（`L,90`×4），约 30 s（接地 130 mm） |
+
+> 当前统一 A/B 已改为 `goal_tolerance=1.0`、`r_min=0.6`、`control_rate_hz=16`
+> （见 §0）；上表是 2026-11 的历史值（0.5 / 1.0 / 20）。
 
 **仿真验证**：`a3d_course.sdf`，目标 `(6,0)`，V 直控；门控 + 目标对齐后 6 m 测试约
 54.2 s、终点 **0.46 m**；20 Hz 下 A3D 单帧中位数 **28.9 ms**（N=24，x86）。
