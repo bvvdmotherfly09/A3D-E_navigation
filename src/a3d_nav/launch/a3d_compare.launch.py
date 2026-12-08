@@ -183,6 +183,7 @@ def generate_launch_description() -> LaunchDescription:
                 'imu_topic': '/livox/imu',
                 'odom_topic': '/odom',
                 'use_odom_twist': True,
+                'icp_mode': LaunchConfiguration('icp_mode'),
                 'source_warmup_frames': 10,
             },
         ],
@@ -251,6 +252,10 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('sa_seed', default_value='7'),
         DeclareLaunchArgument('phase_stop_deg', default_value='30.0'),
+        # Experimental V1.5 LocalMap option; 'z' is known to diverge on
+        # obstacles/slopes (see README §0.5). Default remains 'none'.
+        DeclareLaunchArgument('icp_mode', default_value='none',
+                              choices=['none', 'z', '4dof']),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser(
             '~/.ros/a3d_compare.csv')),
         DeclareLaunchArgument('enu_log_csv', default_value=''),

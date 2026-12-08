@@ -74,11 +74,14 @@ ARGS=(
   "debug_dir:=${OUT}/debug"
   "sa_seed:=${SEED}" "phase_stop_deg:=30.0"
 )
+if [[ "${SOURCE}" == "localmap_v15" ]]; then
+  ARGS+=("icp_mode:=${ICP_MODE:-none}")
+fi
 if [[ -n "${SURFACE_DUMP_DIR:-}" ]]; then
   ARGS+=("surface_dump_dir:=${SURFACE_DUMP_DIR}")
 fi
 
-echo "=== ${SOURCE}/${MAP}${TAG:+_$TAG} world=${WORLD} goal=(${GOAL},${GOAL_Y}) seed=${SEED} wall<=${WALL}s"
+echo "=== ${SOURCE}/${MAP}${TAG:+_$TAG} world=${WORLD} goal=(${GOAL},${GOAL_Y}) seed=${SEED} wall<=${WALL}s icp=${ICP_MODE:-none}"
 echo "=== started $(date -Is)"
 START=$(date +%s)
 
@@ -143,6 +146,7 @@ sleep 3
   echo "map=${MAP}"
   echo "tag=${TAG}"
   echo "seed=${SEED}"
+  echo "icp_mode=${ICP_MODE:-none}"
   echo "world=${WORLD}"
   echo "goal_x=${GOAL}"
   echo "goal_y=${GOAL_Y}"
