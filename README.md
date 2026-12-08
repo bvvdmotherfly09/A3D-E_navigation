@@ -246,6 +246,8 @@ x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊�
 - 当前 `feat/enu-b2`：A3D/A3D-E 一份代码/一套参数，`source` 只提供
   `pose=(x,y,z,yaw)` 与重力对齐世界点，A3D/A3D-E 不感知 source；
   `colcon test` **106/106**。
+- **完整论文稿**：[OUTDOOR_LOCALMAP_STABILITY.md](docs/OUTDOOR_LOCALMAP_STABILITY.md)
+  ——室外稀疏场景下 2.5D 里程计局部图 vs FAST-LIO2 的受控对照、失效数据与截图。
 
 ### 0.8 历史版本注记
 
