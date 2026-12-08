@@ -161,6 +161,11 @@ x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊�
 | V1.5 | 0.5 m；`/odom_true`；scan on | **12/12**；A3D 2/4 | valley 178–181；concave 377–645；slalom 187–189；trap 347–508 | 0.33–0.45 | 4 世界 × 3 seeds |
 | V1.6 | 0.5 m 级；`/odom_true` | **44/48**；A3D 40/48 | 开阔 66–89；pocket 264 | 0.26–0.36 | 6 世界 × 4 次 |
 
+> **V1.5 位姿口径**：12/12 那批固定口径是 `/odom_true` + `use_odom_twist=false`
+> + `icp_mode=none`；V1.5 的默认 launch 是 `/odom` + `use_odom_twist=true`；
+> 12-06 的 V1.5-vs-V2 对照和当前统一 S15 都用 `/odom`+IMU（ICP 仍 `none`）。
+> 所以 12/12 是“真值位姿上界”，S15 的 2/3 才是非真值输入。
+
 **V2 与统一 A/B**
 
 | 测试集 | 条件 | 成功率 | 时间（仿真） | 终点误差 | 备注 |
