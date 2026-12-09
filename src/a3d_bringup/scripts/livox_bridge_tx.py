@@ -270,6 +270,19 @@ class BridgeTx(Node):
 
     def on_a3d_status(self, msg: String) -> None:
         self.panel["a3d_status"] = msg.data[:200]
+        # 结构化取几个字段给 PC 上的"里程计 / GNSS 修正"那一行用。
+        # （V3 的 status JSON 有 600+ 字符，上面留 200 给"状态串"显示就够了，
+        #   要画数就得单独解析，别让 PC 去猜被截断的 JSON。）
+        try:
+            d = json.loads(msg.data)
+        except Exception:                     # noqa: BLE001
+            return
+        self.panel["odom"] = {
+            k: d.get(k) for k in ('x', 'y', 'yaw', 'state', 'dist', 'v_ratio',
+                                  'gnss_d2', 'gnss_window_n', 'gnss_window_s',
+                                  'odom_scale', 'gnss_accepts', 'gnss_outliers',
+                                  'gnss_pos_sigma')
+        }
 
     def on_gnss_status(self, msg: String) -> None:
         self.panel["gnss_status"] = msg.data[:200]

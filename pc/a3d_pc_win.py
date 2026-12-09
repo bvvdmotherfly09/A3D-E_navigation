@@ -764,6 +764,7 @@ button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
  <div class="box"><h2>A3DE 状态机</h2>
   <div class="r"><span>state</span><span class="big" id="pst">--</span></div>
   <div class="r"><span>状态串</span><span id="praw" style="font-size:11px">--</span></div>
+  <div class="r"><span>ENU 位姿 / GNSS 修正</span><span id="podom" style="font-size:11px">--</span></div>
   <div class="r"><span>GNSS 解 / 卫星</span><span id="gfix">--</span></div>
   <div class="r"><span>HDOP / 经纬度</span><span id="ghdop">--</span></div>
  </div>
@@ -788,11 +789,18 @@ function drawPolar(){
   pg.clearRect(0,0,W,H);
   const cx=W/2, cy=H/2, R=Math.min(W,H)*0.42;
   pg.strokeStyle='#2a313a'; pg.lineWidth=1;
-  for(let r=1;r<=3;r++){pg.beginPath();pg.arc(cx,cy,R*r/3,0,6.3);pg.stroke();}
+  // 三条圆环 = h（扇区级自由空间）0.33 / 0.67 / 1.00，固定刻度
+  pg.fillStyle='#6e7681'; pg.font='11px sans-serif';
+  for(let r=1;r<=3;r++){
+    pg.beginPath();pg.arc(cx,cy,R*r/3,0,6.3);pg.stroke();
+    pg.fillText((r/3).toFixed(2), cx+R*r/3+3, cy-2);
+  }
   if(!PD||!PD.sectors||!PD.sectors.length) return;
-  const maxv=Math.max(0.3,...PD.sectors), step=2*Math.PI/24;
+  // 半径 ∝ h_i 本身（0…1），**不要**按当帧最大值归一化 —— 那样每帧比例尺都在变，
+  // 看起来像"尺度不对"：明明 24 个扇区都很通畅，也会被画成一根满格 + 一堆小条。
+  const step=2*Math.PI/24;
   for(let i=0;i<24;i++){
-    const v=PD.sectors[i]/maxv, a=-Math.PI/2+i*step;
+    const v=Math.max(0,Math.min(1,PD.sectors[i])), a=-Math.PI/2+i*step;
     pg.strokeStyle=PD.sectors[i]<0.15?'#f85149':(v>0.5?'#3fb950':'#d29922');
     pg.lineWidth=Math.max(3,W/60);
     pg.beginPath();pg.moveTo(cx,cy);pg.lineTo(cx+Math.cos(a)*R*v, cy+Math.sin(a)*R*v);pg.stroke();
@@ -878,6 +886,17 @@ async function pullPanel(){
     $('pst').textContent=st?st[1]:(d.state?'—':'--');
     $('pst').className='big '+((st&&st[1]==='NAVIGATE')?'ok':((st&&st[1]==='STALLED')?'warnc':''));
     $('praw').textContent=(d.state||'--').slice(0,80);
+    // 板端 ENU 位姿 + GNSS 修正健康度（0.2 Hz 均值观测，见 enu_kf.windowed_gnss）
+    const od=d.odom||{};
+    if(od.x===undefined||od.x===null){$('podom').textContent='--';}
+    else{
+      const d2=(od.gnss_d2===undefined||od.gnss_d2===null)?null:od.gnss_d2;
+      let txt='x '+n(od.x,2)+', y '+n(od.y,2)+' m / '+n((od.yaw||0)*180/Math.PI,1)+'°';
+      txt+=' · d2 '+(d2===null?'--':(d2>13.8?'✘ '+n(d2,1):n(d2,1)));
+      if(od.odom_scale!==undefined&&od.odom_scale!==null) txt+=' · scale '+n(od.odom_scale,2);
+      $('podom').textContent=txt;
+      $('podom').className=(d2!==null&&d2>13.8)?'bad':'';
+    }
     const g=d.gnss||{};
     $('gfix').textContent=(g.fix>0?'✔ '+g.fix:'✘ 无解')+' / '+(g.sats??'--')+' 颗';
     $('gfix').className=(g.fix>0?'ok':'bad');
