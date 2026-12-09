@@ -169,7 +169,9 @@ say "4. 静态 TF base_link → livox_frame"
 # 雷达帧是 livox_frame（x 前 / y 左 / z 上，与 base_link 同向），所以只需要
 # "抬高 0.195 m + 前倾 5°"。
 ST_Z="${A3D_MOUNT_Z:-0.195}"
-ST_PITCH="${A3D_MOUNT_PITCH:-0.0872665}"
+# 旋转必须是 0：倾斜由 IMU 重力（SourceV15.align_up_to_z）补偿掉了，
+# 这里再补 5° 就是重复计数（台架实测安装倾角 ≈4.0°，见 probe 记录）。
+ST_PITCH="${A3D_MOUNT_PITCH:-0.0}"
 st tf ros2 run tf2_ros static_transform_publisher \
    --x 0 --y 0 --z "$ST_Z" --roll 0 --pitch "$ST_PITCH" --yaw 0 \
    --frame-id base_link --child-frame-id livox_frame
@@ -187,10 +189,17 @@ for f in "$SHARE/config/a3d_params.yaml" "$SHARE/config/a3d_e_params.yaml" "$OVL
   [ -r "$f" ] && PARAMS+=(--params-file "$f") || warn "缺参数文件 $f"
 done
 # 两条 remap：把名字让给 a3d_pc_telemetry（PC 侧零改动的关键）
+# 台架/无 GNSS 时用 A3D_LOCALMAP_FRAME=odom 降级到 V1.5 的 odom 系
+# （ENU 必须至少 3 帧 GNSS 才初始化；室内没有星时整条腿出不来位姿）。
+FRAME="${A3D_LOCALMAP_FRAME:-enu}"
+if [ "$FRAME" != "enu" ]; then
+  warn "localmap_frame=$FRAME（降级：没有 ENU，PC 看到的坐标是 odom 系）"
+fi
 st_sup a3d ros2 run a3d_nav a3d_e_node --ros-args "${PARAMS[@]}" \
    -r /a3d/status:=/a3d/status_raw \
    -r /a3d/motion_setpoint:=/a3d/motion_setpoint_raw \
-   -p use_sim_time:=false -p startup_spin:=false
+   -p use_sim_time:=false -p startup_spin:=false \
+   -p localmap_frame:="$FRAME" -p map_frame:="$FRAME"
 for i in $(seq 1 25); do grep -q "A3D-E enabled" "$L/a3d.log" 2>/dev/null && break; sleep 1; done
 grep -q "A3D-E enabled" "$L/a3d.log" && ok "A3D-E 已就绪" || bad "A3D-E 未就绪（看 $L/a3d.log）"
 grep -E "SourceV15|A3D ready" "$L/a3d.log" | tail -3 | sed 's/^/      /'
@@ -200,7 +209,11 @@ if grep -q "V15 ENU initialised" "$L/a3d.log"; then
   grep -E "V15 ENU origin|V15 ENU initialised" "$L/a3d.log" | sed 's/^/      /'
   ok "ENU 已初始化（psi 就是 initial_psi，现场要标定）"
 else
-  warn "ENU 还没初始化：GNSS 没数据/不够 3 帧，或 --no-gnss"
+  if [ "$FRAME" = "enu" ]; then
+    warn "ENU 还没初始化：GNSS 没数据/不够 3 帧，或 --no-gnss（室内无星时用 A3D_LOCALMAP_FRAME=odom）"
+  else
+    ok "localmap_frame=$FRAME（跳过 ENU 判定）"
+  fi
 fi
 
 # ---------------------------------------------------------------- 6. 遥测适配层

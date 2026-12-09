@@ -598,12 +598,14 @@ class SourceV15:
         if (self.gravity_lpf_tau > 0.0 and self.grav_up_lp is not None
                 and time.monotonic() - self.grav_up_wall <= 0.5):
             return np.asarray(self.grav_up_lp, dtype=float)
-        q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
-            try:
-                return up_from_imu_quaternion(*q)
-            except Exception:  # noqa: BLE001
-                pass
+        # 加速度优先：它直接测重力。
+        #
+        # 台架实测（2026-12-10）：板上 Livox Mid-360 驱动给的 orientation 是
+        # **常数恒等四元数 (0,0,0,1)**（200 Hz 全是它），于是 V3 上游那条
+        # "四元数优先" 的分支会返回 up=+z，等于**完全不做倾斜补偿**——
+        # 而实测安装倾角约 4°，这份倾角就白白留在图里（再叠上静态 TF 的
+        # 5° 会变成 ~9° 的地面坡度）。加速度是真值（|a|=0.995 g，
+        # 重力根 (-0.068, +0.017, +0.992)），所以顺序反过来。
         acc = (self.cloud_imu_acc if self.cloud_imu_acc is not None
                else self.imu_acc)
         if acc is not None:
@@ -612,6 +614,12 @@ class SourceV15:
             n = np.linalg.norm(acc)
             if n > 1e-3:
                 return acc / n
+        q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
+        if q is not None and np.linalg.norm(q) > 0.5:
+            try:
+                return up_from_imu_quaternion(*q)
+            except Exception:  # noqa: BLE001
+                pass
         return None
 
     def on_cloud(self, msg: PointCloud2) -> None:

@@ -92,6 +92,10 @@
     turn_in_place_angle: 1.1
     lookahead: 1.0
     goal_tolerance: 1.0         # V3 口径（末端 1 m）；V2 曾是 0.5
+    # 目标先给成原点（= 上电位姿）：即使遥测层的 require_goal 门控被绕过，
+    # 车也只会"原地不动"。真正的目标由 PC 的 /goal_pose 下发。
+    goal_x: 0.0
+    goal_y: 0.0
 
     # ---- 扫描 -----------------------------------------------------------
     # V2 里 scan 全关是因为 FAST-LIO 对纯旋转退化（实测 115 s 造假位移 58.8 m）。
@@ -103,7 +107,9 @@
     scan_before_escape: true
     scan_rate: 0.5
     scan_angle_deg: 360.0
-    scan_timeout: 60.0
+    # 台架实测：车体转不动（架空/打滑）时 SCAN 靠 IMU 累计角度，永远不会到 360°，
+    # 只能等 timeout。标称 2π/0.5 = 12.6 s，给 2× 余量；60 s 会让一次打滑白等一分钟。
+    scan_timeout: 25.0
 
     # ---- 位姿解耦（fr1 = 源锚点，fr2 = 控制 16 Hz）----------------------
     control_rate_hz: 16.0

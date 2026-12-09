@@ -98,6 +98,9 @@ class PcTelemetry(Node):
             self.declare_parameter('setpoint_timeout', 0.5).value)
         self.publish_hz = float(self.declare_parameter('publish_hz', 10.0).value)
         self.sector_hz = float(self.declare_parameter('sector_hz', 2.0).value)
+        # 局部图重发频率：V3 的图 2 Hz 更新，遥测层原来每个 tick(10 Hz) 都
+        # 原样重发一遍 2 万点，白烧串口/网络带宽。
+        self.ssmap_hz = float(self.declare_parameter('ssmap_hz', 2.0).value)
         self.require_goal = bool(
             self.declare_parameter('require_goal', True).value)
         # ---- 复位（PC「清空地图」按钮）：重启重来，以当前位姿为新原点 ----
@@ -140,6 +143,7 @@ class PcTelemetry(Node):
         self._estop_latched = False
         self._estop_checked = 0.0
         self._last_sector_t = 0.0
+        self._last_ssmap_t = 0.0
         self._last_odom_status_t = 0.0
         self._gate_log_t = 0.0
 
@@ -344,7 +348,9 @@ class PcTelemetry(Node):
     def publish_odom(self, msg: Odometry) -> None:
         od = Odometry()
         od.header.stamp = msg.header.stamp
-        od.header.frame_id = self.odom_frame     # V3 = enu（V2 是写死的 map）
+        # frame 以消息自带的为准：A3D_LOCALMAP_FRAME=odom 降级时节点发 odom 系，
+        # 写死 enu 会让 /odom 的标签和数据不一致。
+        od.header.frame_id = msg.header.frame_id or self.odom_frame
         od.child_frame_id = 'base_link'
         od.pose = msg.pose
         od.twist = msg.twist
@@ -438,7 +444,10 @@ class PcTelemetry(Node):
         self.publish_sectors()
         self.publish_odom_status()
         if self.local_map_msg is not None:
-            self.ssmap_pub.publish(self.local_map_msg)
+            now = self.get_clock().now().nanoseconds * 1e-9
+            if now - self._last_ssmap_t >= 1.0 / max(0.2, self.ssmap_hz):
+                self._last_ssmap_t = now
+                self.ssmap_pub.publish(self.local_map_msg)
 
 
 def main() -> None:

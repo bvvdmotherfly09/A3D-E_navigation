@@ -31,7 +31,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, DurabilityPolicy
 from std_msgs.msg import Bool, Float64MultiArray, String
 
-from .odom_math import track_pulses_to_deltas, track_speeds_to_twist
+from .odom_math import track_speeds_to_twist
 
 
 def clamp(value: float, low: float, high: float) -> float:
@@ -77,13 +77,30 @@ class SerialTransport:
         self.thread.start()
 
     def _reader(self) -> None:
+        """Read bytes, emit only **complete** lines.
+
+        ``readline()`` returns whatever arrived when the 50 ms port timeout
+        expires, so under load a reply can come back as two fragments.  Emitting
+        fragments loses the reply entirely (they are not ``TELEM``/``STATUS``/
+        ``DONE``), which on the bench cost ~25% of the encoder samples at 10 Hz
+        polling.  Buffer the partial tail instead.
+        """
+        buf = ''
         while not self.stop_event.is_set():
             try:
-                line = self.ser.readline()
+                chunk = self.ser.read(max(1, self.ser.in_waiting or 1))
             except Exception:  # noqa: BLE001 - serial unplug / driver error
                 break
-            if line:
-                self.replies.put(line.decode(errors='ignore').strip())
+            if not chunk:
+                continue
+            buf += chunk.decode(errors='ignore')
+            while '\n' in buf:
+                line, _, buf = buf.partition('\n')
+                line = line.strip()
+                if line:
+                    self.replies.put(line)
+            if len(buf) > 4096:      # 行太长：丢，防止无界增长
+                buf = ''
 
     def send(self, line: str) -> None:
         self.ser.write((line + '\n').encode('ascii'))
@@ -159,9 +176,11 @@ class LowerBridge(Node):
         self.wheel_poll_hz = float(
             self.declare_parameter('wheel_poll_hz', 10.0).value)
         # 'rps' = use l/r (measured track rps, left already sign-corrected by
-        #         the firmware: TELEM l=-motors[0]->rps)
-        # 'pulses' = use lp/rp counters (exact, but the left counter is NOT
-        #         sign-corrected -> left_pulse_sign)
+        #         the firmware: TELEM l=-motors[0]->rps)   ← 板上唯一可用
+        # 'pulses' = *不推荐*：台架实测固件的 lp/rp 是 **PWM 占空比**
+        #         （app.c 的注释也是「实测左右履带 rps、目标 rps、PWM」；
+        #         0.333 rps 跑 2.6 s 只回 249/281，而 1980 counts/rev 应给上千，
+        #         实测比例 0.14）。设成 pulses 会告警并回退 rps。
         self.wheel_source = str(
             self.declare_parameter('wheel_source', 'rps').value).lower()
         self.wheel_counts_per_rev = float(
@@ -212,6 +231,9 @@ class LowerBridge(Node):
         self.n_telem = 0
         self.n_telem_skip = 0
         self.last_telem_log = 0.0
+        self._rps_ratio_sum = 0.0
+        self._rps_ratio_ref = 0.0
+        self._rps_ratio_n = 0
 
         spin_qos = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.spin_done_pub = self.create_publisher(
@@ -233,8 +255,12 @@ class LowerBridge(Node):
         if self.wheel_enabled:
             self.get_logger().info(
                 f'encoder telemetry: T poll {self.wheel_poll_hz:.0f} Hz -> '
-                f'{self.wheel_topic} (source={self.wheel_source}, '
-                f'{self.wheel_counts_per_rev:.0f} counts/rev)')
+                f'{self.wheel_topic} (source={self.wheel_source})')
+            if self.wheel_source != 'rps':
+                self.get_logger().warning(
+                    f'wheel_source={self.wheel_source} 不可用：固件的 lp/rp 是 PWM '
+                    f'占空比，不是编码器计数（台架实测比例 0.14）。已回退 rps。')
+                self.wheel_source = 'rps'
 
     # ------------------------------------------------------------------ helpers
     def now_s(self) -> float:
@@ -354,25 +380,15 @@ class LowerBridge(Node):
             self.n_telem_skip += 1
             return
 
-        d = dyaw = None
-        if (self.wheel_source == 'pulses'
-                and f.get('lp') is not None and f.get('rp') is not None
-                and prev[3] is not None and prev[4] is not None):
-            dl = f['lp'] - prev[3]
-            dr = f['rp'] - prev[4]
-            # A counter reset (port reopened / board rebooted) shows up as a
-            # huge step; skip that sample instead of teleporting the pose.
-            if (abs(dl) > 5.0 * self.wheel_counts_per_rev
-                    or abs(dr) > 5.0 * self.wheel_counts_per_rev):
-                self.n_telem_skip += 1
-                return
-            d, dyaw = track_pulses_to_deltas(
-                dl, dr, self.wheel_counts_per_rev, self.wheel_radius,
-                self.track_gauge, self.left_pulse_sign)
-        else:
-            v, w = track_speeds_to_twist(
-                f['l'], f['r'], self.wheel_radius, self.track_gauge)
-            d, dyaw = v * dt, w * dt
+        # 台架实测：lp/rp 是 PWM，只有 l/r（实测履带 rps）能积分成距离。
+        v, w = track_speeds_to_twist(
+            f['l'], f['r'], self.wheel_radius, self.track_gauge)
+        d, dyaw = v * dt, w * dt
+        # 实测/目标 rps 的比值，用来回填 odom_v_scale（台架空载时该 ≈1）
+        if 'sl' in f and 'sr' in f and abs(f['sl']) + abs(f['sr']) > 0.05:
+            self._rps_ratio_sum += 0.5 * (f['l'] + f['r'])
+            self._rps_ratio_ref += 0.5 * (f['sl'] + f['sr'])
+            self._rps_ratio_n += 1
 
         if not (math.isfinite(d) and math.isfinite(dyaw)):
             self.n_telem_skip += 1
@@ -386,11 +402,16 @@ class LowerBridge(Node):
         self.odom_cmd_pub.publish(msg)
         if now - self.last_telem_log > 10.0:
             self.last_telem_log = now
+            ratio = (self._rps_ratio_sum / self._rps_ratio_ref
+                     if abs(self._rps_ratio_ref) > 1e-6 else float('nan'))
             self.get_logger().info(
                 f'wheel odom: {self.n_telem} telems, '
                 f'{self.n_telem_skip} skipped; last d={d:+.4f} m '
                 f'dyaw={math.degrees(dyaw):+.2f} deg '
-                f'(l={f["l"]:+.3f} r={f["r"]:+.3f} rps)')
+                f'(l={f["l"]:+.3f} r={f["r"]:+.3f} rps, '
+                f'实测/目标={ratio:.3f})')
+            self._rps_ratio_sum = self._rps_ratio_ref = 0.0
+            self._rps_ratio_n = 0
 
     def _send_spin_chunk(self) -> None:
         if self.spin_remaining <= 1e-3:
@@ -436,6 +457,11 @@ class LowerBridge(Node):
         sr = clamp(vr / (2.0 * math.pi * self.wheel_radius),
                    -self.max_rps_right, self.max_rps_right)
         line = f'V,{sl:.3f},{sr:.3f}'
+        # 固件的 s_host_pending 只有一个槽，落在同一个 10 ms 窗口里的两条命令
+        # 只有后到的会执行。刚发过 T 就等下一拍再发 V —— V（安全相关）优先，
+        # 丢一个 TELEM 样本只是慢一点里程计，丢 V 会让车按旧速度再跑 50 ms。
+        if now - self.telem_t < 0.02:
+            return
         if line != self.last_direct_line or now - self.last_direct_send > 0.2:
             self._send(line, expect_done=False)
             self.last_direct_line = line
@@ -461,8 +487,10 @@ class LowerBridge(Node):
         # before chassis->stop), so it never interrupts the running motion.
         # Poll it before the motion scheduler so odometry keeps ticking during
         # the startup spin and during long actions too.
+        # 0.9×周期而不是 1.0×：tick 是 20 Hz 定时器，抖动一多就会"差一点点
+        # 不够 100 ms"被跳过，实测有效轮询率掉到 ~8 Hz（要的是 10 Hz）。
         if (self.wheel_enabled
-                and now - self.telem_t >= 1.0 / max(1.0, self.wheel_poll_hz)):
+                and now - self.telem_t >= 0.9 / max(1.0, self.wheel_poll_hz)):
             self.telem_t = now
             try:
                 self.transport.send('T')

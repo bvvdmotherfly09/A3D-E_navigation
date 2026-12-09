@@ -444,3 +444,77 @@ status: {'state': 'NAVIGATE', 'source': 'localmap_v15', 'dist': 39.709,
 | 定位腿 | **V3 + 编码器**（`use_wheel=true`，实测轮速；无 TELEM 时自动回退到 V3 上游的指令推算并在 `cmd_fallbacks` 里记账）|
 | PC 侧 | **改**（`pc_telemetry` 6 处，PC 的 web_ui / a3d_pc_win / livox_bridge_tx 仍然一行不改）|
 | `predict_max_correction` | **0.0**（V3 口径）|
+
+---
+
+## 10. 台架实测（2026-12-10，机器人架空在测试台上）
+
+车上带 `/dev/ttyACM0`（下位机）、`/dev/ttyUSB0`（GNSS）、Livox Mid-360。
+架空 = **轮子能空转、车体不能动、室内无星**，所以这一轮只覆盖"不依赖车体运动/GNSS"
+的部分，并顺手改掉了三个只有真硬件才暴露的问题。
+
+### 10.1 实测数据
+
+| 项 | 实测 | 说明 |
+| --- | --- | --- |
+| 下位机握手 | `STATUS state=0 yaw=-16.4 ready=1 yawv=1` | 固件在跑，QMI8658 航向可用 |
+| `T` 遥测 | 10 Hz 可轮询，`TELEM l= r= sl= sr= lp= rp=` | 只是**不能和 `V` 挤同一个窗口**（见 10.2）|
+| 雷达 | 10.00 Hz，20003 点/帧，`frame_id=livox_frame`，帧间隔 100.0 ms | 1.2 MB/s，符合基准 |
+| IMU | 200.1 Hz，`|a|=0.995` → **单位 g**，静止陀螺零偏 ≈0.21 °/s | `_gravity_up` 归一化后单位无关 |
+| 安装倾角 | 重力根 `(-0.068,+0.017,+0.992)` → **≈4.0°**（横滚 1.0°）；12-06 老 bag 上算得 **5.30°**（横滚 0.3°） | 两份数据一致：真机确实前倾约 5° |
+| 驱动 orientation | **常数恒等四元数 (0,0,0,1)**，200 Hz 全是它 | ⚠ 见 10.2 第 1 条 |
+| 前进符号 | `l=+0.425 r=+0.393`（`V,0.5,0.5`），`lp` 减小、`rp` 增大 | 符号全对 |
+| 后退 | `d = -0.120 m` | 符号对 |
+| 差速右转 | `dyaw = -88.2°`，平移 ≈0 | 符号对、几何对（`track_gauge=0.150` 合理）|
+| 里程计闭环 | `v=0.2 m/s` 跑 6 s → `/a3d/odom_cmd` Σd=**1.173 m**（理论 1.20），`/a3d/body_odom` x=**1.173 m** | 尺度误差 <3%（含启停斜坡）|
+| PC 契约 | `/a3d/status` 10 Hz（含 x/y/yaw/goal/gate）、`/a3d/sectors` 1.8 Hz、`/a3d/ssmap`、`/odom` 16 Hz、TF `odom→base_link` 与 `base_link→livox_frame`(z=0.195) 均可查 | PC 侧一行不改 |
+| 复位服务 | `/a3d/clear_map` → `killed: [a3d_e_node:ok, a3d_odom:ok]`，看护循环 12 s 内拉起 | 复位链路可用 |
+| 扫描超时 | `SCAN (startup) … SCAN done: 4 deg in 25.0s (timeout)`，之后继续规划 | 车体不动时靠 timeout 兜底，不卡死 |
+| 算力 | `proc=42–52 ms` / 10 Hz 帧；整栈约 2 核；SoC **41 °C**，load 5.0 | 比 V2（LIO）明显轻 |
+| GNSS | `{"fix":0,"sats":0,"hdop":25.5,"alive":true}` | 室内无星，ENU 无法初始化（预期）|
+
+### 10.2 台架上发现并修掉的三个问题
+
+1. **驱动给的 orientation 是恒等四元数 → V3 的重力补偿其实没生效。**
+   `_gravity_up()` 原本"四元数优先"，而板上驱动 200 Hz 全发 `(0,0,0,1)`，
+   于是 `up=+z`、等于**不做倾斜补偿**，实测约 5° 的安装倾角原样留在图里；
+   再叠上静态 TF 里那 5° 就是重复计数。
+   改法：`_gravity_up` **加速度优先**（四元数只作兜底），静态 TF 的旋转改成 **0**。
+2. **固件 `s_host_pending` 只有一个槽，`V` 和 `T` 会互相覆盖。**
+   `app.c` 的主循环是"解析所有完整行 → 应用最后一条"，所以同一 10 ms 窗口里的
+   `V` 和 `T` 只有后到的生效。台架上直接表现为"发了 V 轮子不动"（被紧随的 T 吃掉）。
+   改法：`lower_bridge` 里 **发过 `T` 之后 20 ms 内不发 `V`**（V 才是安全相关的）。
+   顺带发现 `V` 在固件里是**锁存 60 s**（`HOST_MOTION_DIRECT` + `HOST_LINEAR_TIMEOUT_MS`），
+   不需要 30 Hz 心跳。
+3. **`lp`/`rp` 是 PWM 占空比，不是编码器计数。**
+   `app.c` 的注释就写着「实测 rps、目标 rps、PWM」，台架实测也印证：
+   0.333 rps 跑 2.6 s 只回 249/281，而 1980 counts/rev 应该上千（比值 0.14）。
+   改法：编码器里程计**只用 `l`/`r`（实测履带 rps）**；`wheel_source=pulses` 会告警并回退。
+
+另外两处小修：串口 `readline()` 会把回包读成碎片（丢 ~25% 的 TELEM）→ 改成按 `\n`
+缓冲组行；轮询阈值从 `1.0×周期` 改成 `0.9×周期`（20 Hz 定时器抖动会让有效轮询率掉到
+7.6 Hz）→ 现在实测 **9.4 Hz**（要 10 Hz）。`scan_timeout` 60 s → 25 s
+（标称 2π/0.5 = 12.6 s，给 2× 余量，免得打滑时白等一分钟）。
+
+### 10.3 台架**验不了**的三件事（都要靠户外那趟 bag）
+
+| 项 | 为什么台架验不了 | 户外怎么验 |
+| --- | --- | --- |
+| 陀螺符号/尺度（P0 航向融合） | 轮子空转时**车体不转**，陀螺读数≈0（实测原地"转 107°"时陀螺只积出 0.011 rad=0.6°）。这是台架的正常结果，不是故障 | ③ 原地转 360°，`analyze_bag_v3.py` 会算编码器 dyaw / 陀螺 ∫wz 的符号与比值 |
+| `initial_psi`（odom→ENU） | 需要 GNSS 走出 ≥5 m 的航迹 | ② 直线 15–20 m，脚本直接给出 `initial_psi` |
+| 地面坡度/格内 z 极差 | 架空后 6 m 内只有墙和"斜着看下去的地面"，A3D 场几乎全空（实测 `valid_cells=2~10/144`），此时 `field_blind` 正确地接管 | ④ 正常跑一段，看地面带法向倾角应 <1°、`>0.45 m` 占比 |
+
+> 台架上"`valid_cells` 几乎为 0 → 进 ESCAPE → `v_ratio=0.25` 盲走"这条链路
+> 反而**被顺带验证了**：没有可行扇区时车不是停在原地，而是按
+> `escape_min_v_ratio` 继续走 —— 就是"不停车"那条红线。
+
+## 11. 户外那趟怎么做（一次性收齐所有标定）
+
+1. 车上：`./run_a3de.sh --no-pc`，等 `a3d.log` 出现 `A3D-E enabled`，`/gnss/status` 的 `fix>0`。
+2. **平地**、周围 6 m 空、上方有星；`rm -f .estop`。
+3. 另开终端：`tools/a3de_selftest/record_bag.sh`（话题白名单已经配好）。
+4. 按提示做 4 段动作：**静止 30 s → 直线 15–20 m → 原地左转 360° → PC 下发目标自己跑一段**。
+5. 回来跑：`python3 tools/a3de_selftest/analyze_bag_v3.py bags/v3_<时间戳>`，
+   它会直接打印 `initial_psi`、`odom_v_scale`、`odom_w_scale`、陀螺符号、
+   地面倾角、格内 z 极差、`field_blind` 次数。
+6. 把前三个数字填进 `src/a3d_board_io/config/a3d_robot_overlay.yaml`，重跑一次复验。
