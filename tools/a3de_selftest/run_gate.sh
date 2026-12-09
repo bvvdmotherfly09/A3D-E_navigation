@@ -4,7 +4,8 @@
 #   用法：WS=~/work_space_A3DE/host_stack bash tools/a3de_selftest/run_gate.sh
 #
 # 起一个 a3d_pc_telemetry，灌合成的 /a3d/status_raw + /a3d/motion_setpoint_raw
-# + /lio/odometry，验证四条门控规则：
+# + ENU 位姿（V3 = /a3d/odometry；V2 用 A3DE_POSE_TOPIC=/lio/odometry），
+# 验证四条门控规则：
 #   无目标→零速 / 有目标→透传 / 停机闩锁→零速 / 解除→恢复
 set +u
 WS=${WS:-$HOME/work_space_A3DE/host_stack}

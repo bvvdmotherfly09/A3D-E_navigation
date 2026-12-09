@@ -21,9 +21,14 @@ IO="$(ros2 pkg prefix a3d_board_io)/share/a3d_board_io/config"
 echo "a3d_nav=$SHARE"
 
 PR=""
+# `ros2 run` 只是个壳：kill 它带不走真正的节点（本仓库踩过这个坑），
+# 所以按安装路径 pkill，方括号用来防止匹配到本脚本自己。
 cleanup() {
   for p in $A3 $OD $TF $PR; do kill $p 2>/dev/null; done
   sleep 1
+  pkill -f "a3d_nav/lib/a3d_nav/a3d_e_nod[e]" 2>/dev/null
+  pkill -f "a3d_nav/lib/a3d_nav/a3d_odo[m]" 2>/dev/null
+  pkill -f "static_transform_publishe[r]" 2>/dev/null
   for p in $A3 $OD $TF $PR; do kill -9 $p 2>/dev/null; done
 }
 trap cleanup EXIT INT TERM
