@@ -39,6 +39,16 @@ done
 # `python3 .../a3d_e_node` 形式启动的，进程名是 python3，-x 匹配不到，
 # 而且 `ros2 run` 只是个壳，kill 壳带不走真正的节点（本机实测踩过）。
 stop_all() {
+  # 先杀看护循环，否则下面杀掉节点后 3 s 又会被拉起来
+  if [ -f "$L/watchdogs.pid" ]; then
+    while read -r p; do
+      [ -n "$p" ] || continue
+      if tr '\0' ' ' < "/proc/$p/cmdline" 2>/dev/null | grep -q "a3d_nav\|a3d_board_io"; then
+        kill -9 "$p" 2>/dev/null
+      fi
+    done < "$L/watchdogs.pid"
+    rm -f "$L/watchdogs.pid"
+  fi
   for n in a3d_e_node a3d_node a3d_odom fastlio_mapping lower_bridge \
            lower_emulator a3d_gnss_fix gnss_fix a3d_pc_telemetry; do
     pkill -x "$n" 2>/dev/null
@@ -77,6 +87,8 @@ stop_all() {
   [ "$left" -gt 0 ] && echo "   ! 强制结束了 $left 个残留进程"
 }
 
+L="$HERE/.a3d_run"; mkdir -p "$L"
+
 if [ "$STOP" = "1" ]; then
   stop_all
   echo "已停止 A3DE 全部进程"
@@ -85,7 +97,6 @@ fi
 
 source "$HERE/env_a3de.sh"
 
-L="$HERE/.a3d_run"; mkdir -p "$L"
 say(){ printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 ok(){  printf '   \033[32m✔\033[0m %s\n' "$*"; }
 bad(){ printf '   \033[31m✘\033[0m %s\n' "$*"; }
@@ -95,12 +106,20 @@ st(){ local n=$1; shift; "$@" > "$L/$n.log" 2>&1 & local p=$!; PIDS+=($p);
       echo "   $n (pid $p) → $L/$n.log"; }
 # 看护循环：进程退出后 3 s 自动拉起。
 # PC 的「清空地图」= pkill a3d_e_node + a3d_odom，靠这里复活（复位功能的前提）。
+#
+# ⚠ 看护循环自己的命令行里**没有** host_stack/install 路径，所以 --stop 的
+# 兜底 pkill 抓不到它 —— 单独杀节点会被 3 s 后重新拉起，多来几次就叠出
+# 好几个 a3d_odom 同时发 /a3d/body_odom（实测踩过：三个 odom 抢同一话题，
+# 航向读数在三个独立位姿之间跳）。所以把看护 PID 记下来，--stop 先杀循环。
+WATCHDOGS="$L/watchdogs.pid"
 st_sup(){ local n=$1; shift
   st "$n" bash -c 'while :; do
       "$@" 
       echo "[watchdog $(date +%H:%M:%S)] 进程退出（code $?），3 s 后重启" 
       sleep 3
     done' _ "$@"
+  # st 里已经把 PID 追加到 PIDS；这里再单独记一份给跨进程的 --stop 用
+  echo "${PIDS[-1]}" >> "$WATCHDOGS"
 }
 temp(){ echo "   SoC=$(( $(cat /sys/class/thermal/thermal_zone0/temp)/1000 ))°C"; }
 trap 'echo; echo "停止全部…"; for p in "${PIDS[@]}"; do kill $p 2>/dev/null; done;
