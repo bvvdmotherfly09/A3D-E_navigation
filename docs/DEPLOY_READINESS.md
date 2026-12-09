@@ -222,7 +222,9 @@ ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=6 goal_y:=0
 
 1. 真实 20k 点/帧下的 LIO 单帧耗时与 10 Hz 稳定性（A1/C1）。
 2. Mid-360 的 LiDAR-IMU 外参与时间戳语义（A2/A3/A5）。
-3. IMU 噪声/零偏参数与实车 yaw 漂移（A4）。
+3. IMU 噪声/零偏参数与实车 yaw 漂移（A4）。P0 实现见
+   [`docs/YAW_P0.md`](YAW_P0.md)：`yaw_source=fused` 做 ZARU + 零偏补偿，
+   需实车确认零偏收敛和标定。
 4. GNSS 多径/丢星下的目标方位修正（D9）。
 5. 履带在草地/沙地的真实打滑与转向增益（B1 的实车数值）。
 6. 长跑内存平台期与散热降频（C2/C4）。

@@ -253,7 +253,8 @@ actions 的 Jerk/yaw rate 更低，direct 的速度标准差略低、完成时�
 2. **下位机轮距 150 mm vs 仿真 640 mm**：`angle` 模式不把仿真差速参数发给下位机，
    所以不受影响；但如果以后改回连续速度模式，必须按 150 mm 重算。
 3. **绝对 yaw**：QMI8658 / ICM40609 都是 6 轴，无磁力计；长时间绝对航向会漂，
-   需要 GNSS/RTK 双天线、磁力计或 SLAM。
+   需要 GNSS/RTK 双天线、磁力计或 SLAM。P0 的零偏补偿见
+   [`docs/YAW_P0.md`](YAW_P0.md)（`yaw_source=fused`）。
 4. **动作级延迟**：真实 UART1 10 ms 主循环 + 115200 波特率，`F/L/R` 的 `OK/DONE`
    往返约几十 ms；bridge 以 DONE 为节拍，控制周期会随动作长度变化。
 5. **USART3 包协议未启用**：如果以后打开 `packet_handle_init()`，可走 1 Mbps 的

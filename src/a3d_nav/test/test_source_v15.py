@@ -4,6 +4,7 @@ import math
 import numpy as np
 
 from a3d_nav.source_v15 import body_to_world
+from a3d_nav.yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
 
 def test_identity_pose():
@@ -28,3 +29,81 @@ def test_translation_and_z():
 def test_empty():
     out = body_to_world(np.empty((0, 3)), np.zeros(4))
     assert out.shape == (0, 3)
+
+
+def test_wrap_angle():
+    assert abs(wrap_angle(0.0)) < 1e-12
+    assert abs(wrap_angle(2.0 * math.pi) - 0.0) < 1e-12
+    assert abs(abs(wrap_angle(-math.pi)) - math.pi) < 1e-12
+    assert abs(wrap_angle(math.pi + 0.1) - (-math.pi + 0.1)) < 1e-12
+
+
+def test_static_gyro_bias_is_estimated_and_removed():
+    """A stationary biased gyro must not integrate the whole bias into yaw."""
+    dt = 0.02
+    bias = 0.10
+    est = YawFusion(YawFusionParams(
+        mode='fused', static_hold=0.5, bias_tau=1.0))
+    for i in range(1, 2501):                 # 50 s at 50 Hz
+        t = i * dt
+        est.update(t, 0.0, bias, 0.0, bias * t)
+    assert abs(est.bias - bias) < 5e-3
+    # The unavoidable drift during the first static_hold is bounded.
+    assert abs(est.yaw) < 0.12
+
+
+def test_fused_removes_a_static_bias_that_legacy_integrates():
+    """The P0 value: same input, legacy drifts, fused stays bounded."""
+    dt = 0.02
+    bias = 0.05
+    legacy = YawFusion(YawFusionParams(mode='imu'))
+    fused = YawFusion(YawFusionParams(mode='fused', static_hold=0.5,
+                                      bias_tau=1.0))
+    for i in range(1, 2001):                 # 40 s at 50 Hz
+        t = i * dt
+        yaw_imu = bias * t
+        legacy.update(t, 0.0, bias, 0.0, yaw_imu)
+        fused.update(t, 0.0, bias, 0.0, yaw_imu)
+    assert abs(legacy.yaw) > 1.5
+    assert abs(fused.yaw) < 0.12
+
+
+def test_fused_with_zero_bias_matches_the_imu():
+    """An ideal IMU must pass through unchanged; fused is opt-in, not a filter
+    that invents a correction when there is no bias."""
+    dt = 0.02
+    est = YawFusion(YawFusionParams(mode='fused', static_hold=999.0))
+    for i in range(1, 1001):                 # 20 s at 50 Hz
+        t = i * dt
+        est.update(t, 0.2, 0.0, 0.0, 0.0)
+    assert abs(est.bias) < 1e-9
+    assert abs(est.yaw) < 1e-9
+
+
+def test_imu_mode_is_legacy_passthrough_with_offset():
+    est = YawFusion(YawFusionParams(mode='imu', imu_yaw_offset=0.5))
+    est.update(1.0, 0.0, 0.0, 0.0, 0.0)
+    assert abs(est.yaw - 0.5) < 1e-12
+    est.update(1.02, 0.0, 0.0, 0.0, 0.1)
+    assert abs(est.yaw - 0.6) < 1e-12
+
+
+def test_slip_is_detected_without_dragging_yaw():
+    """A wheel yaw rate that disagrees with the gyro is flagged, not followed."""
+    dt = 0.02
+    est = YawFusion(YawFusionParams(
+        mode='fused', static_hold=999.0,
+        slip_thresh=0.15, slip_hold=0.5))
+    for i in range(1, 151):                  # 3 s at 50 Hz
+        t = i * dt
+        est.update(t, 0.2, 0.0, 0.5, 0.0)    # wheel says turning, gyro says no
+    assert est.slip
+    assert abs(est.yaw) < 0.35               # not the 1.5 rad of the wheel yaw
+
+
+def test_large_timestamp_gap_is_not_integrated():
+    est = YawFusion(YawFusionParams(mode='fused'))
+    est.update(1.0, 0.0, 0.0, 0.0, 0.0)
+    yaw = est.yaw
+    est.update(2.0, 0.0, 0.0, 0.0, 0.0)      # 1 s > max_dt
+    assert est.yaw == yaw

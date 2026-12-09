@@ -26,6 +26,7 @@ from sensor_msgs.msg import Imu, PointCloud2
 
 from .a3d_core import align_up_to_z, quat_to_matrix, up_from_imu_quaternion
 from .local_map_v15 import LocalMap
+from .yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
 
 def _quat_yaw(x: float, y: float, z: float, w: float) -> float:
@@ -114,8 +115,44 @@ class SourceV15:
         self.source_warmup_frames = int(node.declare_parameter(
             'source_warmup_frames', 10).value)
 
+        # ---- yaw source (P0) ------------------------------------------------
+        # 'imu'    : legacy behaviour, pose[3] = IMU yaw every frame.
+        # 'fused'  : bias-corrected absolute yaw + ZARU.  Opt-in for the P0
+        #            validation runs; 'imu' remains the default so the 36-run
+        #            paper comparison stays reproducible.
+        # 'odom'   : integrate /odom twist.angular.z only (diagnostic).
+        self.yaw_source = str(node.declare_parameter(
+            'yaw_source', 'imu').value).lower()
+        if self.yaw_source not in ('imu', 'fused', 'odom'):
+            raise ValueError(f'unknown yaw_source {self.yaw_source!r}')
+        self.yaw_imu_offset = float(node.declare_parameter(
+            'yaw_imu_offset', 0.0).value)
+        self.yaw_imu_scale = float(node.declare_parameter(
+            'yaw_imu_scale', 1.0).value)
+        self.yaw_odom_scale = float(node.declare_parameter(
+            'yaw_odom_scale', 1.0).value)
+        self.yaw_static_lin = float(node.declare_parameter(
+            'yaw_static_lin', 0.02).value)
+        self.yaw_static_ang = float(node.declare_parameter(
+            'yaw_static_ang', 0.03).value)
+        self.yaw_static_hold = float(node.declare_parameter(
+            'yaw_static_hold', 1.0).value)
+        self.yaw_bias_tau = float(node.declare_parameter(
+            'yaw_bias_tau', 5.0).value)
+        self.yaw_est = YawFusion(YawFusionParams(
+            mode=self.yaw_source,
+            imu_yaw_offset=self.yaw_imu_offset,
+            imu_yaw_scale=self.yaw_imu_scale,
+            odom_yaw_scale=self.yaw_odom_scale,
+            static_lin=self.yaw_static_lin,
+            static_ang=self.yaw_static_ang,
+            static_hold=self.yaw_static_hold,
+            bias_tau=self.yaw_bias_tau,
+        ))
+
         self.imu_q = None
         self.imu_acc = None
+        self.imu_gyro = None
         self.imu_hist = deque(maxlen=600)
         self.cloud_imu_q = None
         self.cloud_imu_acc = None
@@ -145,7 +182,7 @@ class SourceV15:
         node.get_logger().info(
             f'SourceV15: cloud={self.cloud_topic} odom={self.odom_topic} '
             f'map_res={self.map_res:.2f} window={self.map_window_dist:.0f}m '
-            f'icp={self.icp_mode}')
+            f'icp={self.icp_mode} yaw={self.yaw_source}')
 
     # ------------------------------------------------------------- interface
     def pose_and_stamp(self):
@@ -167,6 +204,7 @@ class SourceV15:
                          if self.map is not None else float('nan')),
             'frames': self.frames,
             'map_points': int(len(self.world)),
+            **self.yaw_est.status(),
         }
 
     # ------------------------------------------------------------- callbacks
@@ -175,35 +213,64 @@ class SourceV15:
         self.imu_q = (q.x, q.y, q.z, q.w)
         a = msg.linear_acceleration
         self.imu_acc = np.array([a.x, a.y, a.z])
+        g = msg.angular_velocity
+        self.imu_gyro = np.array([g.x, g.y, g.z])
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         if stamp > 0.0:
-            self.imu_hist.append((stamp, self.imu_q, self.imu_acc))
+            self.imu_hist.append((stamp, self.imu_q, self.imu_acc,
+                                  self.imu_gyro))
 
     def _imu_at(self, stamp: float):
         if not self.imu_hist or stamp <= 0.0:
-            return self.imu_q, self.imu_acc
+            return self.imu_q, self.imu_acc, self.imu_gyro
         best = min(self.imu_hist, key=lambda item: abs(item[0] - stamp))
-        return best[1], best[2]
+        return best[1], best[2], best[3]
+
+    def _yaw_inputs(self, msg: Odometry, stamp: float):
+        """IMU yaw and gyro z at the *odometry* time stamp.
+
+        Using the latest IMU sample instead of the one belonging to the odom
+        stamp adds a heading error proportional to yaw rate and transport
+        delay; it is small per frame but systematic while turning.
+        """
+        if self.yaw_source == 'imu':
+            # Exact legacy path: the latest IMU sample, not the time-aligned
+            # one, so the 36-run comparison remains reproducible.
+            q, gyro = self.imu_q, self.imu_gyro
+        else:
+            q, _, gyro = self._imu_at(stamp)
+        if q is not None and np.linalg.norm(q) > 0.5:
+            yaw_imu = _quat_yaw(*q)
+            wz_gyro = float(gyro[2]) if gyro is not None else None
+        else:
+            q = msg.pose.pose.orientation
+            yaw_imu = _quat_yaw(q.x, q.y, q.z, q.w)
+            wz_gyro = None
+        return yaw_imu, wz_gyro
 
     def on_odom(self, msg: Odometry) -> None:
         self.odom = msg
-        if not self.use_odom_twist:
-            return
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if stamp <= 0.0:
+            stamp = self.node.get_clock().now().nanoseconds * 1e-9
+        dt = 0.0
         if self.last_odom_stamp is None:
             self.last_odom_stamp = stamp
-            return
-        dt = stamp - self.last_odom_stamp
-        self.last_odom_stamp = stamp
-        if dt <= 0.0 or dt > 0.2:
-            return
-        if self.imu_q is not None and np.linalg.norm(self.imu_q) > 0.5:
-            yaw = _quat_yaw(*self.imu_q)
         else:
-            q = msg.pose.pose.orientation
-            yaw = _quat_yaw(q.x, q.y, q.z, q.w)
-        vx = msg.twist.twist.linear.x
-        vy = msg.twist.twist.linear.y
+            dt = stamp - self.last_odom_stamp
+            self.last_odom_stamp = stamp
+            if dt <= 0.0 or dt > 0.2:
+                return
+
+        yaw_imu, wz_gyro = self._yaw_inputs(msg, stamp)
+        wz_odom = float(msg.twist.twist.angular.z)
+        vx = float(msg.twist.twist.linear.x)
+        vy = float(msg.twist.twist.linear.y)
+        self.yaw_est.update(stamp, vx, wz_gyro, wz_odom, yaw_imu)
+
+        if not self.use_odom_twist:
+            return
+        yaw = self.yaw_est.yaw
         c, s = math.cos(yaw), math.sin(yaw)
         self.odom_xy[0] += (c * vx - s * vy) * dt
         self.odom_xy[1] += (s * vx + c * vy) * dt
@@ -232,7 +299,7 @@ class SourceV15:
         if pts.shape[0] < 50:
             return
         stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        self.cloud_imu_q, self.cloud_imu_acc = self._imu_at(stamp)
+        self.cloud_imu_q, self.cloud_imu_acc, _ = self._imu_at(stamp)
 
         frame = msg.header.frame_id or 'livox_frame'
         if frame != self.base_frame:
@@ -258,25 +325,44 @@ class SourceV15:
             odom_xy = self.odom_xy.copy()
         else:
             odom_xy = np.array([pose_msg.position.x, pose_msg.position.y])
-        if self.cloud_imu_q is not None and np.linalg.norm(self.cloud_imu_q) > 0.5:
-            imu_yaw = _quat_yaw(*self.cloud_imu_q)
+        if (self.yaw_source == 'fused' and self.yaw_est.valid
+                and abs(stamp - self.yaw_est.stamp) < 0.5):
+            # Use the IMU yaw at the cloud stamp (not the odom-stamp value) so
+            # the map pose does not lag by one odom period, and add the slow
+            # bias correction from the estimator.
+            if (self.cloud_imu_q is not None
+                    and np.linalg.norm(self.cloud_imu_q) > 0.5):
+                yaw = wrap_angle(_quat_yaw(*self.cloud_imu_q)
+                                 + self.yaw_imu_offset
+                                 + self.yaw_est.yaw_corr)
+            else:
+                yaw = self.yaw_est.yaw
+        elif self.yaw_source == 'odom':
+            yaw = _quat_yaw(pose_msg.orientation.x,
+                            pose_msg.orientation.y,
+                            pose_msg.orientation.z,
+                            pose_msg.orientation.w)
+        elif (self.cloud_imu_q is not None
+              and np.linalg.norm(self.cloud_imu_q) > 0.5):
+            yaw = wrap_angle(_quat_yaw(*self.cloud_imu_q)
+                             + self.yaw_imu_offset)
         else:
-            imu_yaw = _quat_yaw(pose_msg.orientation.x,
-                                pose_msg.orientation.y,
-                                pose_msg.orientation.z,
-                                pose_msg.orientation.w)
+            yaw = _quat_yaw(pose_msg.orientation.x,
+                            pose_msg.orientation.y,
+                            pose_msg.orientation.z,
+                            pose_msg.orientation.w)
         rr = np.hypot(pts[:, 0], pts[:, 1])
         scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
 
         if self.map is not None:
             if self.frames < self.source_warmup_frames:
-                self.map.predict(odom_xy, imu_yaw)
+                self.map.predict(odom_xy, yaw)
                 self.map.pose[2] = 0.0
-                self.map.pose[3] = imu_yaw
+                self.map.pose[3] = yaw
                 pose = self.map.pose.copy()
                 pts_body = scan
             else:
-                self.map.predict(odom_xy, imu_yaw)
+                self.map.predict(odom_xy, yaw)
                 if int((self.map.cnt > 0).sum()) >= 60:
                     pose, _ = self.map.register(scan, self.map.pose.copy(),
                                                 iters=self.icp_iters,
@@ -292,7 +378,7 @@ class SourceV15:
                 else:
                     pts_body = scan
         else:
-            pose = np.array([odom_xy[0], odom_xy[1], 0.0, imu_yaw])
+            pose = np.array([odom_xy[0], odom_xy[1], 0.0, yaw])
             pts_body = scan
         if len(pts_body) < 40:
             pts_body = scan

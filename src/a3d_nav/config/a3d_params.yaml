@@ -144,3 +144,16 @@
     max_point_range: 13.0
     min_point_range: 0.5
     source_warmup_frames: 10
+
+    # ---- V1.5 yaw fusion (P0) --------------------------------------------
+    # 'imu' keeps the historical behaviour (pose[3] = IMU yaw) so old runs
+    # remain reproducible.  'fused' adds gyro-bias ZARU and a bias-corrected
+    # absolute yaw; 'odom' is a diagnostic fallback.
+    yaw_source: imu
+    yaw_imu_offset: 0.0        # [rad] IMU -> base_link yaw offset
+    yaw_imu_scale: 1.0         # gyro scale used by the bias estimator
+    yaw_odom_scale: 1.0        # wheel yaw-rate scale (status/straight gate)
+    yaw_static_lin: 0.02       # [m/s]
+    yaw_static_ang: 0.03       # [rad/s]
+    yaw_static_hold: 1.0       # [s]
+    yaw_bias_tau: 5.0          # [s]

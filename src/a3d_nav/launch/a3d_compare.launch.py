@@ -184,6 +184,7 @@ def generate_launch_description() -> LaunchDescription:
                 'odom_topic': '/odom',
                 'use_odom_twist': True,
                 'icp_mode': LaunchConfiguration('icp_mode'),
+                'yaw_source': LaunchConfiguration('yaw_source'),
                 'source_warmup_frames': 10,
             },
         ],
@@ -256,6 +257,10 @@ def generate_launch_description() -> LaunchDescription:
         # obstacles/slopes (see README §0.5). Default remains 'none'.
         DeclareLaunchArgument('icp_mode', default_value='none',
                               choices=['none', 'z', '4dof']),
+        # V1.5 yaw source: 'imu' is the historical behaviour, 'fused' enables
+        # the P0 gyro-bias/ZARU correction.  V2 ignores this parameter.
+        DeclareLaunchArgument('yaw_source', default_value='imu',
+                              choices=['imu', 'fused', 'odom']),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser(
             '~/.ros/a3d_compare.csv')),
         DeclareLaunchArgument('enu_log_csv', default_value=''),

@@ -76,12 +76,13 @@ ARGS=(
 )
 if [[ "${SOURCE}" == "localmap_v15" ]]; then
   ARGS+=("icp_mode:=${ICP_MODE:-none}")
+  ARGS+=("yaw_source:=${YAW_SOURCE:-imu}")
 fi
 if [[ -n "${SURFACE_DUMP_DIR:-}" ]]; then
   ARGS+=("surface_dump_dir:=${SURFACE_DUMP_DIR}")
 fi
 
-echo "=== ${SOURCE}/${MAP}${TAG:+_$TAG} world=${WORLD} goal=(${GOAL},${GOAL_Y}) seed=${SEED} wall<=${WALL}s icp=${ICP_MODE:-none}"
+echo "=== ${SOURCE}/${MAP}${TAG:+_$TAG} world=${WORLD} goal=(${GOAL},${GOAL_Y}) seed=${SEED} wall<=${WALL}s icp=${ICP_MODE:-none} yaw=${YAW_SOURCE:-imu}"
 echo "=== started $(date -Is)"
 START=$(date +%s)
 
@@ -147,6 +148,7 @@ sleep 3
   echo "tag=${TAG}"
   echo "seed=${SEED}"
   echo "icp_mode=${ICP_MODE:-none}"
+  echo "yaw_source=${YAW_SOURCE:-imu}"
   echo "world=${WORLD}"
   echo "goal_x=${GOAL}"
   echo "goal_y=${GOAL_Y}"
