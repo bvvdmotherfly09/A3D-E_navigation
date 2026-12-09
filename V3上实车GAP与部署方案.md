@@ -510,6 +510,29 @@ status: {'state': 'NAVIGATE', 'source': 'localmap_v15', 'dist': 39.709,
 
 ## 11. 户外那趟怎么做（一次性收齐所有标定）
 
+### 11.0 台架上已经把 PC 那一整条链跑通了（2026-12-10 实测）
+
+| 操作 | 板端接口 | 台架结果 |
+| --- | --- | --- |
+| 下发任务 | `POST /goto?x=&y=` | `{"ok":true,"confirmed":true}`，A3D 回显确认；**会自动解除停机闩锁** |
+| 锁机 | `POST /estop` | `{"ok":true,"latched":true}`，写 `.estop`；门控 4/4 PASS 已有单测 |
+| 清空点云 | `POST /map/clear` | `{"ok":true,"action":"a3de_restart","killed":[a3d_e_node:ok,a3d_odom:ok]}`，14 s 后节点已重启 |
+| 录制 rosbag | `POST /record?action=start|stop` | 12 s 录出 **60.7 MB**；22 个话题（含 `/a3d/odom_cmd`、`/a3d/body_odom`、`/a3d/local_map`、`/a3d_e/status`）；`/cloud_registered`、`/a3d/map_cleared` 是 V2 遗留、自动跳过 |
+| 任务控制 | `POST /mission?action=start|stop|home` | 同上链路 |
+
+⚠ 两点台架踩到的：
+1. `web_ui.py` 必须**不带** `--no-lidar` 起，否则它不建 ROS 节点，`/goto` 与
+   `/map/clear` 会回 `ros_unavailable`（`run_a3de.sh` 里本来就没带，没问题）。
+2. 锁机时**不要**再直接写 `/dev/ttyACM0` —— 串口归 `lower_bridge` 独占，
+   两进程同写会把 `V,<l>,<r>` 的帧打散。已改成：闩锁为主，`--no-chassis`
+   时跳过直写（回复里带 `"latched":true` 与说明）。
+
+录像占用：**约 5 MB/s ≈ 300 MB/分钟**（1.8 GB/6 分钟）。本机剩余 35 GB
+≈ 可录 110 分钟，`bag_start` 自带 2 GB 余量下限检查。
+
+### 11.1 操作步骤
+
+
 1. 车上：`./run_a3de.sh --no-pc`，等 `a3d.log` 出现 `A3D-E enabled`，`/gnss/status` 的 `fix>0`。
 2. **平地**、周围 6 m 空、上方有星；`rm -f .estop`。
 3. 另开终端：`tools/a3de_selftest/record_bag.sh`（话题白名单已经配好）。

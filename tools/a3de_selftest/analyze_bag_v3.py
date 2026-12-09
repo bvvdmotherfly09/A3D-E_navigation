@@ -253,6 +253,10 @@ def report_gyro_vs_encoder(data):
     t1 = t0 + 3.0
     enc = dth[(ts >= t0) & (ts <= t1)].sum()
     g = [(t, m.angular_velocity.z) for t, m in imu if t0 <= t <= t1]
+    if span < math.radians(5.0):
+        print(f'  这段没有明显转向（编码器 Σdθ 最大窗口只有 '
+              f'{math.degrees(span):.1f}°）—— 户外需要一段原地转 360°')
+        return
     if len(g) < 20:
         print('  该窗口没有 IMU 数据')
         return
