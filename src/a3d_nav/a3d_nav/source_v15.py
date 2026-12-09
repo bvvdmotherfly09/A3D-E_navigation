@@ -69,6 +69,26 @@ def smooth_up(acc, prev, dt: float, tau: float):
     return out
 
 
+def attitude_ok(q) -> bool:
+    """``q`` 看起来是**真姿态**而不是常数恒等四元数？
+
+    Mid-360 的 IMU 按协议只发 gyro+acc（6 个 float），``livox_ros_driver2``
+    从不填 ``orientation``，所以每一帧都是 ROS 默认的 (0,0,0,1)。
+    把它当"水平、航向 0"会让规划器的航向被**冻在 0**（V3 的 ``fused``
+    路径是 ``yaw = imu_yaw + yaw_corr``，``imu_yaw`` 恒为 0 就只剩零偏修正），
+    所以这里把恒等四元数判成"没有姿态"，由调用方回退到 ``/odom`` 的 yaw。
+    """
+    if q is None:
+        return False
+    try:
+        n = math.sqrt(sum(float(v) * float(v) for v in q))
+    except (TypeError, ValueError):
+        return False
+    if not math.isfinite(n) or n < 0.5:
+        return False
+    return (abs(float(q[0])) + abs(float(q[1])) + abs(float(q[2]))) > 1e-3
+
+
 def _quat_yaw(x: float, y: float, z: float, w: float) -> float:
     return math.atan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z))
 
@@ -557,13 +577,16 @@ class SourceV15:
             q, gyro = self.imu_q, self.imu_gyro
         else:
             q, _, gyro = self._imu_at(stamp)
-        if q is not None and np.linalg.norm(q) > 0.5:
+        # gyro z 无论有没有姿态都要给出去：零偏估计（ZARU）只靠它。
+        wz_gyro = float(gyro[2]) if gyro is not None else None
+        if attitude_ok(q):
             yaw_imu = _quat_yaw(*q)
-            wz_gyro = float(gyro[2]) if gyro is not None else None
         else:
+            # 驱动不发姿态（板上实际情形）：航向改用 /odom 的 yaw
+            # —— 那是 a3d_odom 里陀螺积分出来的，已经在 90° 手转上验过
+            # （bias 去掉后与下位机 QMI8658 yaw 差 0.2°）。
             q = msg.pose.pose.orientation
             yaw_imu = _quat_yaw(q.x, q.y, q.z, q.w)
-            wz_gyro = None
         return yaw_imu, wz_gyro
 
     def on_odom(self, msg: Odometry) -> None:
@@ -615,7 +638,7 @@ class SourceV15:
             if n > 1e-3:
                 return acc / n
         q = self.cloud_imu_q if self.cloud_imu_q is not None else self.imu_q
-        if q is not None and np.linalg.norm(q) > 0.5:
+        if attitude_ok(q):
             try:
                 return up_from_imu_quaternion(*q)
             except Exception:  # noqa: BLE001
@@ -660,8 +683,7 @@ class SourceV15:
             # Use the IMU yaw at the cloud stamp (not the odom-stamp value) so
             # the map pose does not lag by one odom period, and add the slow
             # bias correction from the estimator.
-            if (self.cloud_imu_q is not None
-                    and np.linalg.norm(self.cloud_imu_q) > 0.5):
+            if attitude_ok(self.cloud_imu_q):
                 yaw = wrap_angle(_quat_yaw(*self.cloud_imu_q)
                                  + self.yaw_imu_offset
                                  + self.yaw_est.yaw_corr)
@@ -672,8 +694,7 @@ class SourceV15:
                             pose_msg.orientation.y,
                             pose_msg.orientation.z,
                             pose_msg.orientation.w)
-        elif (self.cloud_imu_q is not None
-              and np.linalg.norm(self.cloud_imu_q) > 0.5):
+        elif attitude_ok(self.cloud_imu_q):
             yaw = wrap_angle(_quat_yaw(*self.cloud_imu_q)
                              + self.yaw_imu_offset)
         else:

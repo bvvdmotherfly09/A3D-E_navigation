@@ -85,6 +85,11 @@ if(BUILD_TESTING)
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 60
   )
+  ament_add_pytest_test(test_attitude_fallback test/test_attitude_fallback.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 60
+  )
   ament_add_pytest_test(test_gravity_lpf test/test_gravity_lpf.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}

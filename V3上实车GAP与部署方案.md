@@ -518,3 +518,56 @@ status: {'state': 'NAVIGATE', 'source': 'localmap_v15', 'dist': 39.709,
    它会直接打印 `initial_psi`、`odom_v_scale`、`odom_w_scale`、陀螺符号、
    地面倾角、格内 z 极差、`field_blind` 次数。
 6. 把前三个数字填进 `src/a3d_board_io/config/a3d_robot_overlay.yaml`，重跑一次复验。
+
+---
+
+## 12. IMU 到底能给什么 + 手转 90° 实测（2026-12-10）
+
+### 12.1 结论：gyro + acc 都是好的，姿态（四元数）**不存在**
+
+| 来源 | 证据 |
+| --- | --- |
+| Livox 协议 | `livox_ros_driver2/src/comm/lidar_imu_data_queue.h`：IMU 数据结构只有 `gyro_x/y/z`(rad/s) + `acc_x/y/z`(g) 六个 float，注释写明 "Based on the IMU Data Type in Livox communication protocol" |
+| 驱动 | `lddc.cpp:490-495` 只映射这六个字段，**从不给 `orientation` 赋值** → 恒为 ROS 默认 (0,0,0,1)，协方差全 0；`lddc.cpp` 里没有任何姿态解算 |
+| SDK | `LivoxLidarInstallAttitude{roll_deg,pitch_deg,yaw_deg}` 是 `SetLivoxLidarInstallAttitude()` 的**安装外参设置**，不是测量值 |
+
+⇒ Mid-360 是 6 轴 IMU（无磁力计、无 AHRS），**姿态在物理上不存在**，不是驱动 bug。
+
+### 12.2 实时数据（200 Hz）
+
+```
+accel = (-0.063, +0.027, +0.996) g   |a|≈0.99 → 单位 g，安装倾角 4.0–5.0°
+gyro 零偏：z +0.19 °/s，y −0.17 °/s；噪声 std 0.06 °/s
+下位机 QMI8658：STATUS yaw=，漂 −0.21 °/s（第二路、固件融合过的航向）
+```
+
+### 12.3 手转 90°（逆时针）实测 —— 陀螺直接可用
+
+`probe_imu_live.py` 同屏记录雷达陀螺与下位机 yaw，人工把车体逆时针转 90°：
+
+| | 起点(t=2.6 s) | 终点(t=11.3 s) | 变化 |
+| --- | ---: | ---: | ---: |
+| `∫gyro_z`（雷达） | +0.5° | +91.9° | **+91.4°** |
+| 下位机 QMI8658 yaw | +1.9° | +91.7° | **+89.8°** |
+
+- 静态零偏实测 +0.19 °/s，8.7 s 期间贡献 ≈1.65° → **去零偏后 ∫gyro_z ≈ 89.75°**，与
+  下位机 yaw 差 **0.05–0.2°**（90° 上 0.2% 量级）→ **`gyro_scale = 1.0` 直接可用**。
+- 符号：逆时针 → gyro z **为正**，下位机 yaw 也是**增大** → **`gyro_scale` 不用取负**。
+- 之前观察到的"两路零偏漂移符号相反（+0.19 vs −0.21 °/s）"是**巧合**，已排除反装。
+- 转动过程中安装倾角稳定在 4.0–5.0°（手转带来的线加速度没污染倾角估计）。
+
+### 12.4 由此发现的**第三个**硬件不兼容：航向会被冻住
+
+V3 的 `yaw_source=fused` 是 `yaw = imu_yaw + yaw_corr`，其中 `imu_yaw` 取自 IMU 姿态、
+`yaw_corr` 只修零偏。而板上 `imu_q` 恒为 (0,0,0,1) → `imu_yaw ≡ 0`
+→ **`yaw = yaw_corr ≈ 0`，规划器航向永远不动**（地面上任何转向都会把 2.5D 图揉烂）。
+
+修法（`source_v15.py`，与重力那条同源）：新增 `attitude_ok(q)`，把"恒等四元数"
+判定为**没有姿态**；此时航向回退到 `/a3d/body_odom` 的 yaw（那是 `a3d_odom` 里陀螺
+积分出来的，就是 12.3 验过的那条）。`gyro z` 仍然照给，ZARU 零偏估计不受影响。
+新增 `test_attitude_fallback.py`（8 项）覆盖：恒等/真姿态/NaN/全零、回退到 `/odom`、
+`imu` 模式也回退、有真姿态时仍取最新样本。台架全量 **134 tests 通过**。
+
+> 现场验这条修复：`./run_a3de.sh --no-pc` 起着，另开终端
+> `python3 tools/a3de_selftest/probe_stack_yaw.py`，手转车体 90–360°，
+> 它会打印 `∫gyro_z 变化` vs `节点 yaw 变化`，差值 ≤5° 即通过。

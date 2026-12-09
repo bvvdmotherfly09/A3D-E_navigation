@@ -108,7 +108,10 @@ def main() -> int:
 
     def spin() -> None:
         while not spin_stop.is_set():
-            rclpy.spin_once(tap, timeout_sec=0.02)
+            try:
+                rclpy.spin_once(tap, timeout_sec=0.02)
+            except (KeyboardInterrupt, Exception):  # noqa: BLE001
+                return
 
     threading.Thread(target=spin, daemon=True).start()
     time.sleep(1.5)
@@ -130,7 +133,8 @@ def main() -> int:
         print('（没给 --port，只显示雷达 IMU；加上 --port /dev/ttyACM0 可同时看下位机 yaw）')
     print('  t[s]  |a|[g]  倾角     gyro(x,y,z) [deg/s]        ∫z[deg]  ∫y[deg]'
           + ('   下位机yaw[deg]' if ser else ''))
-    while time.monotonic() - t0 < args.secs:
+    try:
+      while time.monotonic() - t0 < args.secs:
         if ser is not None and time.monotonic() - t0 > 0.2:
             ser.poll()
         m = tap.latest
@@ -171,6 +175,8 @@ def main() -> int:
                 print(line, flush=True)
         time.sleep(0.02)
 
+    except KeyboardInterrupt:
+        print('\n(Ctrl-C：提前收尾，下面照常出汇总)')
     spin_stop.set()
     if ser is not None:
         ser.close()
