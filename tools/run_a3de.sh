@@ -204,13 +204,22 @@ for i in $(seq 1 25); do grep -q "A3D-E enabled" "$L/a3d.log" 2>/dev/null && bre
 grep -q "A3D-E enabled" "$L/a3d.log" && ok "A3D-E 已就绪" || bad "A3D-E 未就绪（看 $L/a3d.log）"
 grep -E "SourceV15|A3D ready" "$L/a3d.log" | tail -3 | sed 's/^/      /'
 # ENU 初始化与 GNSS 原点（1 Hz 下约 3 s）
-for i in $(seq 1 20); do grep -q "V15 ENU initialised" "$L/a3d.log" 2>/dev/null && break; sleep 1; done
+if [ "$FRAME" = "enu" ]; then
+  for i in $(seq 1 20); do grep -q "V15 ENU initialised" "$L/a3d.log" 2>/dev/null && break; sleep 1; done
+else
+  :
+fi
 if grep -q "V15 ENU initialised" "$L/a3d.log"; then
   grep -E "V15 ENU origin|V15 ENU initialised" "$L/a3d.log" | sed 's/^/      /'
   ok "ENU 已初始化（psi 就是 initial_psi，现场要标定）"
 else
   if [ "$FRAME" = "enu" ]; then
-    warn "ENU 还没初始化：GNSS 没数据/不够 3 帧，或 --no-gnss（室内无星时用 A3D_LOCALMAP_FRAME=odom）"
+    bad "ENU 没初始化 → 整条腿出不了位姿（/a3d/odometry 不发、/a3d/status 没有 x/y/yaw）"
+    if [ $GNSS -eq 1 ] && [ -x "$(command -v timeout)" ]; then
+      fix="$(grep -o '"fix":[0-9]*' "$L/gnss.log" 2>/dev/null | tail -1)"
+      warn "GNSS: ${fix:-没有 fix 日志}（室内无星就是这个原因）"
+    fi
+    warn "台架/室内请改成：A3D_LOCALMAP_FRAME=odom ./run_a3de.sh --no-pc"
   else
     ok "localmap_frame=$FRAME（跳过 ENU 判定）"
   fi

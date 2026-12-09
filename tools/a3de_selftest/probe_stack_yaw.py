@@ -69,9 +69,28 @@ def main() -> int:
     print('  t[s]   ∫gyro_z[deg]   节点yaw[deg]   state')
     base_i = base_n = None
     nxt = t0
+    seen_status = 0
+    seen_yaw = 0
+    warned = False
     try:
         while time.monotonic() - t0 < args.secs:
             rclpy.spin_once(tap, timeout_sec=0.02)
+            if tap.node_state:
+                seen_status += 1
+            if tap.node_yaw is not None:
+                seen_yaw += 1
+            if (not warned and time.monotonic() - t0 > 6.0
+                    and tap.node_yaw is None):
+                warned = True
+                print('  ! 6 s 还没拿到 /a3d/status 的 yaw。常见原因：')
+                if seen_status == 0:
+                    print('    · 没收到 /a3d/status  —— 栈起来了吗？门控层在跑吗？')
+                else:
+                    print('    · 收到了 status 但没有 yaw 字段 —— 说明 /a3d/odometry')
+                    print('      没在发，也就是 SourceV15 没出位姿。')
+                    print('      室内没有 GNSS 时，localmap_frame=enu 会一直等 ENU 初始化；')
+                    print('      台架请这样起栈：')
+                    print('        A3D_LOCALMAP_FRAME=odom ./run_a3de.sh --no-pc')
             if time.monotonic() >= nxt and tap.node_yaw is not None:
                 nxt = time.monotonic() + args.every
                 if base_i is None:
@@ -95,8 +114,11 @@ def main() -> int:
             print('  ✘ 不通过：节点 yaw 没动 —— 修复没生效（检查是否装到了旧包）')
         else:
             print('  ! 有偏差：看符号是否相反 / 是否 ZARU 把零偏估歪了')
-    tap.destroy_node()
-    rclpy.shutdown()
+    try:
+        tap.destroy_node()
+        rclpy.shutdown()
+    except Exception:  # noqa: BLE001 - Ctrl-C 已经把 context 关掉了
+        pass
     return 0
 
 
