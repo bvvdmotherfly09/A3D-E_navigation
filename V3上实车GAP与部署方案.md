@@ -682,6 +682,26 @@ bag 里直接能看出"这一轮修了几次、有没有被拒、尺度估到多
 
 ```bash
 grep -E "V15 GNSS (修正|rejected|连续被拒)" .a3d_run/a3d.log | tail -20
-# 正常：每 5 s 一条 "修正 #N ... sigma≈0.5–0.9m d2≈1–5"
+# 正常：每 5 s 一条 "V15 GNSS 修正 #N: E=.. N=.. (5 fix, 5s 均值) sigma=.. d2=.."
 # 异常：连续 rejected → 看是否 scale 飘了 / initial_psi 错 / GNSS 跳变
 ```
+
+不上车的验证（用带 GNSS 的真实 bag 离线跑整条 ENU 腿）：
+
+```bash
+tools/a3de_selftest/run_enu_smoke.sh ~/work_space_A3DE/bags/a3d_20261209_161822 65
+```
+
+实测（2026-12-09 夜，`161822` 跑 65 s）：
+
+| 指标 | 结果 |
+|---|---|
+| ENU 初始化 | ✔（3 个 fix 后，约 3 s）|
+| GNSS 修正 | **12 次 / 65 s ≈ 0.2 Hz** |
+| 被拒 | **0 次**（旧配置在同一段上 109 次修正只接受 15 次）|
+| d2 中位 / 最大 | 8.3 / 12.8（门限 13.8）|
+| 位置 σ | 0.38–0.60 m |
+
+> 踩坑记录：回放时**必须把 `/tf_static` 一起放**。`SourceV15.on_cloud` 要查
+> `base_link <- livox_frame`，查不到就直接 `return`，整帧点云被丢掉 ——
+> 表现就是"ENU 永远不初始化、GNSS 一次都没修正"，第一次跑就中招了。
