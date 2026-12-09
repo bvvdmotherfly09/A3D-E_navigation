@@ -44,6 +44,11 @@ SLAVECOMPUTER 只负责固件与串口协议。
 > `explore_return.py`）没有进入 `integration-final`。它们属于被淘汰的
 > Nav2 尝试，保留在 `53e103a^2` 中，不在工作树里。
 
+> **`main` 的临时状态**：GitHub 不允许删除当前默认分支。`main` 现在仅是
+> 仓库默认分支，内容为初始 README；把默认分支切到 `INTEGRATION` 后，
+> 执行 `git push origin --delete main` 即可完成“只保留三条分支”。
+> 在此之前 `main` 会作为第四条分支暂时存在。
+
 ---
 
 ## 2. HOSTCOMPUTER 版本树
@@ -227,7 +232,9 @@ git merge --no-ff v3.1-deploy-ready
 ## 4. 核对命令
 
 ```bash
-# 远端应只剩三条分支
+# 目标：只有三条长期分支
+# 当前 main 仍是 GitHub 默认分支，暂留；切默认到 INTEGRATION 后删除：
+#   git push origin --delete main
 git ls-remote --heads origin
 
 # 版本树/合并关系

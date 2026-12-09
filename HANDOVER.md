@@ -542,7 +542,7 @@ python3 /tmp/cleanup_sim.py     # 或 kill_stack.sh（注意 §11.2）
 - 关键数据（清理后仅保留成功 run）：
   - **最新成功**：`runs/test_router/concave/a3de_router4`（waypoint + M1/M2/A3D-E，284 s，真值距目标 4.70 m）。
   - 旧 `compare_v1v2/`、`m2_test/`、`keyframe/`、失败 `test_*` 已清理；V1.5 数据可用 tag `v1.5` 重新跑。
-- 远程：`origin` 只保留 `HOSTCOMPUTER`、`SLAVECOMPUTER`、`INTEGRATION` 三条长期分支；`main`、`Host_Computer*`、`feat/enu-b2`、`Slave_Computer`、`integration*`、`test` 已合并/重命名并退休。旧 tip 仍可从新分支历史到达；版本树见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+- 远程：`origin` 保留 `HOSTCOMPUTER`、`SLAVECOMPUTER`、`INTEGRATION` 三条长期分支；`main` 暂时作为 GitHub 默认分支保留（切默认到 `INTEGRATION` 后删除）；`Host_Computer*`、`feat/enu-b2`、`Slave_Computer`、`integration*`、`test` 已合并/重命名并退休。旧 tip 仍可从新分支历史到达；版本树见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ---
 
