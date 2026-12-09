@@ -17,7 +17,9 @@
 # 这里只是「选包 + 换包」的外壳。
 set -u
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+# readlink -f：本脚本同时在 ~/work_space_A3DE/view_bag.sh 做了软链接，
+# 用 $0 的 dirname 会解析到链接所在目录（= 上一级），ROOT 就错了。
+HERE="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 INNER="$ROOT/experiments/2026-11-30_outdoor/analysis/view_bag.sh"
 BAGS_DIR="${A3D_BAGS_DIR:-$HOME/work_space_A3DE/bags}"
