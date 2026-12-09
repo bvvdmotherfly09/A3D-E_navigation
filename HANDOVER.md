@@ -1,8 +1,8 @@
 # UGV 履带车 A3D / A3D-E 导航 —— 交接手册
 
 > 仓库：`ugv_tracked_sim`（工作区根目录）
-> 分支：`feat/enu-b2`（2026-12-07 已提交/ push；见文末 §0.1）
-> 最后更新：2026-12-07
+> 分支：`HOSTCOMPUTER`（原 `feat/enu-b2`；2026-12-09 V3 已归档）
+> 最后更新：2026-12-09
 > 运行环境：Ubuntu 26.04 / ROS 2 Lyrical / Gazebo Jetty (gz-sim 10.5) / Python 3.14
 
 ---
@@ -30,6 +30,23 @@
   `runs/compare/run_compare.sh`、`runs/compare/analyze.py`；`colcon test` 106/106。
 - **注意**：1 m 到达 + 1 m GNSS 很紧，报告必须分开 `planner_arrived` 与
   `truth_arrived`；V1.5 不消费 GNSS，S2 消费，不能把差异全归因于 localmap。
+
+### 0.2 2026-12-09 V3 交付（覆盖本节 V2 主线的下一步）
+
+- **V3 = V1.5 主线 + P0 航向 + 低频 GNSS ENU，不引入 LIO**。它继承 V1.5 的
+  `/odom` + IMU + 0.15 m 2.5D `LocalMap`，只加 P0 零偏补偿和 `[E,N,ψ]` ENU EKF。
+  V2 是并行的 FAST-LIO2/M1/M2 尝试，**不是 V3 的父版本**；V3 不启动
+  `fast_lio`、`surface_builder`、`enu_bridge`。
+- **交付**：tag `v3.1-deploy-ready`；`src/a3de_deploy` 已由 V2 替换为 V3
+  （`a3de_odom` + `a3d_e_node` + `lower_bridge`），preflight/bench 同步重写；
+  `colcon test` 122/122。
+- **仿真**：规划 12/13、严格真值 9/13；失败集中在 slalom 末端 1.14–1.24 m
+  与 concave seed1 STALLED。1 m GNSS 绝对误差是主因；2 km 现场未验收。
+- **本文第 1/8/10 节的 V2/LIO/M2/P2 内容保留为历史**；V3 的架构、参数、
+  测试矩阵与上车步骤见 [docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)
+  与 [src/a3de_deploy/README.md](src/a3de_deploy/README.md)。
+- **版本树**见 [ARCHITECTURE.md](ARCHITECTURE.md)：V1.0–V1.5 主线，V2 并行，
+  V3 继承 V1.5。
 
 ---
 
@@ -449,11 +466,12 @@ p_enu = T_fb · p_map
 ### 12.1 当前状态
 
 ```text
-分支：feat/enu-b2
-状态：大量修改未提交；未 push
+分支：HOSTCOMPUTER（原 feat/enu-b2）
+状态：V3 已提交并 push；tag v3.1-deploy-ready
 remote：ssh://git@ssh.github.com:443/bvvdmotherfly09/A3D-E_navigation.git
 SSH：.a3d_ssh/id_ed25519；.a3d_ssh/known_hosts；需要 GIT_SSH_COMMAND
 V1.5 基线：tag v1.5（原 ../ugv_v1 worktree 已清理；恢复：`git worktree add ../ugv_v1 v1.5`）
+分支模型：HOSTCOMPUTER / SLAVECOMPUTER / INTEGRATION，见 ARCHITECTURE.md
 ```
 
 ### 12.2 提交前检查
@@ -524,7 +542,7 @@ python3 /tmp/cleanup_sim.py     # 或 kill_stack.sh（注意 §11.2）
 - 关键数据（清理后仅保留成功 run）：
   - **最新成功**：`runs/test_router/concave/a3de_router4`（waypoint + M1/M2/A3D-E，284 s，真值距目标 4.70 m）。
   - 旧 `compare_v1v2/`、`m2_test/`、`keyframe/`、失败 `test_*` 已清理；V1.5 数据可用 tag `v1.5` 重新跑。
-- 远程：`origin` 的 `feat/enu-b2`；`origin/main` 只有 Initial commit；其他分支 `Host_Computer_fastlio`、`Host_Computer`、`Slave_Computer`、`integration-final`。
+- 远程：`origin` 只保留 `HOSTCOMPUTER`、`SLAVECOMPUTER`、`INTEGRATION` 三条长期分支；`main`、`Host_Computer*`、`feat/enu-b2`、`Slave_Computer`、`integration*`、`test` 已合并/重命名并退休。旧 tip 仍可从新分支历史到达；版本树见 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ---
 

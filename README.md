@@ -7,10 +7,15 @@
 > **[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)**，上车步骤见
 > **[src/a3de_deploy/README.md](src/a3de_deploy/README.md)**。
 >
-> 上一交付 `v2.1-deploy-ready`（V1.5 + V2 双源交付）仍保留；
-> 其说明见 **[docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md)**。
+> 仓库采用 **HOSTCOMPUTER / SLAVECOMPUTER / INTEGRATION** 三分支模型；
+> V1.0–V1.5 是上位机主线，V2 是并行尝试，V3 继承 V1.5。分支与版本树见
+> **[ARCHITECTURE.md](ARCHITECTURE.md)**。
 >
-> 当前分支 `feat/enu-b2`：`source:=localmap_v15` 走 V1.5 的 `/odom` + IMU +
+> V2 线交付 `v2.1-deploy-ready`（V1.5 + V2 双源 A/B）仍保留；其说明见
+> **[docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md)**。它是 V2 线的归档，
+> **不是 V3 的父版本**。
+>
+> 当前分支 `HOSTCOMPUTER`：`source:=localmap_v15` 走 V1.5 的 `/odom` + IMU +
 > 2.5D `LocalMap`（`localmap_frame:=odom|enu`），`source:=fastlio_m2` 走
 > FAST-LIO2 + M1→M2 + ENU。同条件 A/B（1 m GNSS、1 m 到达、16 Hz、scan off）
 > 见 **§0** 与 **[docs/COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)**。
@@ -21,11 +26,12 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 
 ## 0. A3D-E 项目大版本总览（2026-12）
 
-> 本节把当前 `feat/enu-b2` 上的代码、git tag 与仿真数据放在一起做跨版本总结。
+> 本节把当前 `HOSTCOMPUTER` 上的代码、git tag 与仿真数据放在一起做跨版本总结。
 > 单版本细节仍在 `docs/` 下；同条件 A/B 的原始汇总见
 > [runs/compare/summary.csv](runs/compare/summary.csv)。
 > **口径警告**：V1.2–V1.6、V2、统一 A/B 的世界、GNSS 误差、到达阈值、
 > scan 开关不同，跨行数字只用于看趋势；同一行才是同口径。
+> 版本血缘（V2 并行、V3 继承 V1.5）以 **[ARCHITECTURE.md](ARCHITECTURE.md)** 为准。
 
 ### 0.1 一句话结论
 
@@ -51,6 +57,9 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
 
 ### 0.2 版本谱系与各版本要点
 
+**主线是 V1.0 → V1.5；V2 是并行尝试，V3 继承 V1.5。** 下图是算法/代码血缘，
+不是 git 提交先后；完整分支说明见 [ARCHITECTURE.md](ARCHITECTURE.md)。
+
 ```text
 V1.0 A3D-E 原型 (11-09)
   └─ V1.1 多帧 2.5D 局部图 (11 月初, 感知层)
@@ -59,17 +68,29 @@ V1.0 A3D-E 原型 (11-09)
             └─ V1.3 分级逃逸 + 自动出生高度 (11-17)
                  └─ V1.4 节点级 360° scan + 绕圈兜底 (11-17)
                       └─ V1.5 参数键修复 + 转向增益 + 可复现编排 (11-17)
-                           └─ V1.6 6 世界户外场景集 (11-22, 代码仍 V1.5)
-
-V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
-  └─ V2.0-deploy-ready (12-02): fr1/fr2、串口、preflight、correction cap
-       └─ V2.1 ENU B2 (12-04): 1 Hz 门控 GNSS + [E,N,ψ] EKF
-            └─ V2.1 M2 (12-06): M1→2.5D 地面 + 盲逃逸 + ZUPT
-                 └─ 统一 A/B (12-07): source=localmap_v15|fastlio_m2
-                      ├─ v2.1-deploy-ready (12-09): P0 yaw + 双源交付
-                      └─ v3.0 (12-09): P0 + GNSS ENU + no LIO
-                           └─ v3.1-deploy-ready (12-09): a3de_deploy V3
+                           │  ★ 主线算法基线
+                           ├─ V1.6 6 世界户外评测集 (11-22, 代码仍 V1.5)
+                           │
+                           ├─ V2 并行尝试 (11-30): FAST-LIO2 iEKF + 15 m 3D M1
+                           │    └─ V2.0-deploy-ready (12-02)
+                           │         └─ V2.1 ENU B2 + M2 (12-04/06)
+                           │              └─ v2.1-deploy-ready (12-09, V2 线交付)
+                           │
+                           └─ V3 继承 V1.5 (12-09): 2.5D LocalMap + P0 + GNSS ENU
+                                ├─ v3.0 (12-09)
+                                └─ v3.1-deploy-ready (12-09, a3de_deploy V3)
 ```
+
+读法：
+
+- **V1.0–V1.5 是主版本**，V1.5 是算法基线；V1.6 只是评测集，不是新算法。
+- **V2 从 V1.5 分出**，换掉定位/局部图（FAST-LIO2 + M1/M2），是并行尝试；
+  它没有进入 V1 主线。
+- **V3 从 V1.5 分出**，保留 2.5D `LocalMap` 与 `/odom`+IMU，只加 P0 航向和
+  低频 GNSS ENU，**不启动 LIO**。
+- `v2.1-deploy-ready` 是 V2 线的交付归档，同时打包 `localmap_v15` 源做 A/B；
+  它不是 V3 的父版本。git 提交图上 V3 接在它之后，只是为了保持
+  A3D/A3D-E 只有一份代码。
 
 | 版本 | 时间 | 定位/局部图 | A3D-E 关键点 | 代表结果 |
 | --- | --- | --- | --- | --- |
@@ -121,17 +142,27 @@ slalom 187–189 s、trap 347–508 s，末端 0.33–0.45 m。
 **偏置窄门 gate 5/8→4/8**，A3D-E 的 wall-follow 会把车带离门口；
 gate t1 的 4 次在截断前一直 wall-follow、从未 ESCAPE，加时间不改变结论，按失败计。
 
-**V2 / V2.1（定位与局部图升级）**：V2 用 FAST-LIO2 iEKF 取代 `/odom` twist +
-IMU yaw + 高度 ICP，用 15 m 3D `M1` 取代 2.5D `LocalMap`；V2.0-deploy-ready
-加 fr1/fr2 位姿解耦、串口链路、preflight、correction cap，故障注入三组
-（理想/扰动/标定预测）全部 ARRIVED（ATE 0.56–0.70 m，预测误差 2.0–2.4 cm）。
-V2.1 加 ENU B2（1 Hz 门控 GNSS + `[E,N,ψ]` EKF）与 M2（M1→0.2 m 2.5D 地面）。
-M2 修好了“垂直墙面让 A3D `h=0`”的场表达，但没修 FAST-LIO 在停死/原地转时的
-x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊后目标。
-统一实现还修了 M1 停更时 `surface_builder` 提前 return、M2 冻结导致 A3D
-`map_timeout` 停摆的问题：现在 M1 stale 时继续重发缓存 M2。
-注意：`v2.0-deploy-ready` tag 是 ENU/M2 **之前**的部署硬化版，ENU/M2 在
-`feat/enu-b2` 后续提交中。
+**V2 / V2.1（并行尝试：定位与局部图替换）**：V2 从 V1.5 分出，用 FAST-LIO2 iEKF
+取代 `/odom` twist + IMU yaw + 高度 ICP，用 15 m 3D `M1` 取代 2.5D `LocalMap`；
+V2.0-deploy-ready 加 fr1/fr2 位姿解耦、串口链路、preflight、correction cap，
+故障注入三组（理想/扰动/标定预测）全部 ARRIVED（ATE 0.56–0.70 m，预测误差
+2.0–2.4 cm）。V2.1 加 ENU B2（1 Hz 门控 GNSS + `[E,N,ψ]` EKF）与 M2
+（M1→0.2 m 2.5D 地面）。M2 修好了“垂直墙面让 A3D `h=0`”的场表达，
+但没修 FAST-LIO 在停死/原地转时的 x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，
+仍不能稳定到达脊后目标。统一实现还修了 M1 停更时 `surface_builder` 提前
+return、M2 冻结导致 A3D `map_timeout` 停摆的问题：现在 M1 stale 时继续重发
+缓存 M2。注意：`v2.0-deploy-ready` tag 是 ENU/M2 **之前**的部署硬化版；
+ENU/M2 在 `v2.1-deploy-ready` 之前的 V2 源提交中，该 tag 是 V2 线归档，
+**不是 V3 的父版本**。
+
+**V3（继承 V1.5，不是 V2 的继任者）**：V3 保留 V1.5 的 `/odom` + IMU +
+0.15 m 2.5D `LocalMap`，只加两件事：① P0 航向（ZARU + 零偏补偿，
+`yaw_source=fused`），② 低频 GNSS ENU（`[E,N,ψ]` EKF、1 Hz 中值/门控更新，
+`enu->odom`）。它**不启动 FAST-LIO/M1/M2**，A3D/A3D-E 直接在 ENU 规划。
+同条件仿真（1 m GNSS、1 m 到达）规划 **12/13**、严格真值 **9/13**；
+失败集中在 slalom 末端 1.14–1.24 m 与 concave seed1 STALLED，主因是
+1 m GNSS 绝对误差和 2 km 现场尚未验收。设计与参数见
+[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)。
 
 ### 0.3 性能与开销
 
@@ -259,9 +290,9 @@ x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊�
 - 1 m 到达 + 1 m GNSS 很紧：报告必须分开 `planner_arrived` 与 `truth_arrived`。
   本节口径：`planner_arrived` = 终端 `ARRIVED` 且规划系 `dist<=1.0`；
   `truth_arrived` = 真值终点距目标 `<=1.0`；`mission_success` = 两者同时。
-- 当前 `feat/enu-b2`：A3D/A3D-E 一份代码/一套参数，`source` 只提供
+- 当前 `HOSTCOMPUTER`：A3D/A3D-E 一份代码/一套参数，`source` 只提供
   `pose=(x,y,z,yaw)` 与重力对齐世界点，A3D/A3D-E 不感知 source；
-  `colcon test` **106/106**。
+  `colcon test` **122/122**。
 - **完整论文稿**：[OUTDOOR_LOCALMAP_STABILITY.md](docs/OUTDOOR_LOCALMAP_STABILITY.md)
   ——室外稀疏场景下 2.5D 里程计局部图 vs FAST-LIO2 的受控对照、失效数据与截图。
 
@@ -357,53 +388,46 @@ x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊�
 ## 2. 目录结构
 
 ```
-ugv_tracked_sim/
-├── README.md
-├── build.sh                     # 跨 x86_64/arm64 的构建入口
-├── colcon_defaults.yaml         # Release + ctest 默认参数
-├── scripts/check_env.sh         # 环境自检（ROS/gz/Python/依赖）
-├── docs/terrain_preview.png
-├── docs/A3D复现备忘录.md       # A3D 复现的设计/参数/实验/局限（含 V1.1）
-├── docs/a3d_course_result.png
-├── docs/a3d_trap_result.png
-├── docs/a3d_local_map_fusion.png
-├── docs/a3d_dbscan_occlusion.png
-├── docs/a3d_tfsf_heatmap.png
-├── docs/a3d_svd_cells.png
-├── docs/a3d_course_map_result.png
-├── docs/a3d_params_snapshot.json
-├── docs/ARM_DEPLOY.md           # Ubuntu arm64 迁移/部署说明
-├── docs/LOWER_INTEGRATION.md    # STM32 下位机动作协议适配与仿真
-├── docs/thesis/                 # 三地形长距离实验：CSV/参数/图像/说明
+ugv_tracked_sim/                     # HOSTCOMPUTER 分支
+├── ARCHITECTURE.md                 # 三分支模型 + HOSTCOMPUTER 版本树
+├── README.md                       # 本文
+├── HANDOVER.md                     # 交接手册
+├── build.sh                        # 跨 x86_64/arm64 构建入口
+├── colcon_defaults.yaml            # Release + ctest 默认参数
+├── scripts/check_env.sh            # 环境自检（ROS/gz/Python/依赖）
+├── docs/
+│   ├── V3_GNSS_LOCALIZATION.md     # V3 设计、参数、测试矩阵、部署
+│   ├── YAW_P0.md                   # P0 航向零偏补偿
+│   ├── COMPARE_V15_V2.md           # V1.5 vs V2 同条件 A/B 设计
+│   ├── COMPARE_RESULTS.md          # 统一 A/B 结果
+│   ├── OUTDOOR_LOCALMAP_STABILITY.md  # 论文稿
+│   ├── DELIVERY_V2.1.md            # V2.1 历史交付
+│   └── ...                         # 复现备忘录、性能、场景图
+├── runs/compare/                   # 统一 runner、summary、失败截图
 └── src/
-    ├── ugv_description/          # 机器人模型（唯一数据源）
-    │   ├── urdf/ugv.urdf.xacro   # 车体、履带、雷达/IMU/GNSS、Gazebo 插件
-    │   └── rviz/ugv.rviz
-    ├── ugv_gazebo/               # 世界、桥接、启动
-    │   ├── worlds/terrain.sdf    # 起伏地形世界（默认）
-    │   ├── worlds/flat.sdf       # 平地世界（调试用）
-    │   ├── worlds/a3d_course.sdf # A3D 主场景（偏置陡丘绕行）
-    │   ├── worlds/a3d_trap.sdf   # A3D 对照（正对陡丘的局部极小）
-    │   ├── worlds/a3d_occlusion.sdf # 遮挡演示（矮墙阴影 + 浅台阶）
-    │   ├── worlds/heightmap.png  # 256×256 高度图（0–4 m）
-    │   ├── worlds/terrain_texture.png, flat_normal.png
-    │   ├── config/ugv_bridge.yaml
-    │   ├── launch/sim.launch.py
-    │   └── scripts/
-    │       ├── gen_heightmap.py  # 地形生成器
-    │       ├── odom_tf.py        # odom → base_link TF
-    │       └── sim_selftest.py   # 自动自检
-    ├── livox_mid360_sim/         # 点云清洗（去 inf / 去近距自遮挡）
-    │   └── src/livox_clean.cpp
-    ├── a3de_deploy/               # 实车部署层（launch/参数/里程计/自检/systemd）
-    └── a3d_nav/                  # A3D 吸引力势场寻路复现
-        ├── a3d_nav/a3d_core.py   # 纯 NumPy 算法（SS-Map/TFSH/TFSF/转向因子/DBSCAN）
-        ├── a3d_nav/local_map.py  # 2.5D 局部地图 + 高度 ICP（轻量局部 SLAM）
-        ├── a3d_nav/a3d_node.py   # ROS 2 节点 + 控制 + RViz marker + 快照
-        ├── a3d_nav/plot_debug.py # DBSCAN/TFSF/SVD/地图对比图
-        ├── launch/a3d_demo.launch.py
-        ├── config/a3d_params.yaml
-        └── test/test_a3d_core.py
+    ├── a3d_nav/                    # 一份 A3D/A3D-E + 两套 source
+    │   ├── a3d_nav/a3d_core.py     # SS-Map/DBSCAN/SVD/TFSI-TFSH-TFSF/λ
+    │   ├── a3d_nav/a3d_e_core.py   # D1–D4、SA、虚拟点、侧链、L1/L2
+    │   ├── a3d_nav/a3d_e_node.py   # V3 节点入口
+    │   ├── a3d_nav/source_v15.py   # V1.5/V3：odom+IMU+2.5D+GNSS ENU
+    │   ├── a3d_nav/local_map_v15.py # V1.5 2.5D LocalMap
+    │   ├── a3d_nav/yaw_fusion.py   # P0：ZARU + 零偏补偿
+    │   ├── a3d_nav/enu_kf.py       # [E,N,ψ] ENU EKF
+    │   ├── a3d_nav/enu_node.py     # V2 ENU bridge
+    │   ├── a3d_nav/surface_builder.py # V2 M1→M2
+    │   ├── a3d_nav/lio_supervisor.py  # V2 LIO 复位看护
+    │   ├── launch/a3d_e_demo.launch.py    # V1.5
+    │   ├── launch/a3d_compare.launch.py   # V1.5/V2 统一 A/B
+    │   └── config/a3d_e_params.yaml
+    ├── a3de_deploy/                # V3 实车部署层
+    │   ├── a3de_deploy/odom.py     # a3de_odom：指令 + IMU → /odom
+    │   ├── a3de_deploy/preflight.py
+    │   ├── a3de_deploy/bench_turn.py
+    │   └── launch/a3de_robot.launch.py
+    ├── fast_lio/                   # V2 并行源（V3 不启动）
+    ├── ugv_description/            # 车体/履带/雷达/IMU/GNSS 模型
+    ├── ugv_gazebo/                 # 世界、桥接、启动、自检
+    └── livox_mid360_sim/           # 点云清洗（去 inf / 去近距自遮挡）
 ```
 
 ---
