@@ -1,5 +1,10 @@
 # FAST-LIO2 + A3D-E 实机部署：风险、仿真验证与 deploy-ready 说明
 
+> **2026-12-09 更新**：实车部署已替换为 **V3**（V1.5 2.5D + P0 + GNSS ENU，
+> 无 LIO）；本文件是 V2 的历史风险记录。V3 部署见
+> [src/a3de_deploy/README.md](../src/a3de_deploy/README.md) 与
+> [docs/V3_GNSS_LOCALIZATION.md](V3_GNSS_LOCALIZATION.md)。
+>
 > 日期：2026-12-02　分支：`Host_Computer`（本文件随 deploy-ready 版本提交）
 > 基线：`Host_Computer_fastlio` @ `80694a5`（位姿解耦 + 16 Hz 控制帧）
 > 目标硬件：RK3588/Jetson 级 arm64 + Livox Mid-360 + STM32F407 RRC 履带底盘 + GNSS

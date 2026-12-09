@@ -6,9 +6,9 @@ Checks, in the order you would check them on the bench:
   1. /clock is NOT required (real robot, use_sim_time=false)
   2. /livox/imu        >= 150 Hz, |a| ~ 9.8
   3. cloud topic       >= 7 Hz, finite points, frame present
-  4. /lio/odometry     >= 8 Hz, finite pose, EKF covariance non-zero
-  5. /lio/local_map    >= 3 Hz, 15 m local map (FAST-LIO)
-  6. TF map -> base_link and base_link <- sensor frames
+  4. /odom             >= 10 Hz, finite pose, non-zero covariance
+  5. TF enu -> base_link and odom -> base_link
+  6. /gnss/fix         >= 5 Hz, valid fix
   7. lower link        '?' answered with STATUS within 2 s
   8. optional --drive  a short V command produces a yaw change
 
@@ -49,6 +49,8 @@ class Preflight(Node):
         self.counts = {}
         self.n = {}               # per-topic message counter (direct rate)
         self.imu = None
+        self.gyro_yaw = 0.0
+        self.last_imu_stamp = None
         self.cloud_ok = None
         self.odom = None
         self.local_map_ok = False
@@ -60,8 +62,7 @@ class Preflight(Node):
         qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Imu, '/livox/imu', self._imu, qos)
         self.create_subscription(PointCloud2, cloud_topic, self._cloud, qos)
-        self.create_subscription(Odometry, '/lio/odometry', self._odom, 20)
-        self.create_subscription(PointCloud2, '/lio/local_map', self._local_map, qos)
+        self.create_subscription(Odometry, '/odom', self._odom, 20)
         self.create_subscription(String, '/lower/reply', self._reply, 50)
         self.create_subscription(String, '/a3d/status', self._status, 20)
         self.create_subscription(NavSatFix, '/gnss/fix', self._gnss, 10)
@@ -101,6 +102,11 @@ class Preflight(Node):
         self._bump('imu')
         self.n['imu'] = self.n.get('imu', 0) + 1
         self.imu = msg
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if self.last_imu_stamp is not None and 0.0 < stamp - self.last_imu_stamp < 0.1:
+            self.gyro_yaw += float(msg.angular_velocity.z) * (
+                stamp - self.last_imu_stamp)
+        self.last_imu_stamp = stamp
 
     def _cloud(self, msg: PointCloud2) -> None:
         self._bump('cloud')
@@ -108,16 +114,11 @@ class Preflight(Node):
         self.cloud_ok = int(msg.width) * int(msg.height) > 0 and bool(msg.header.frame_id)
 
     def _odom(self, msg: Odometry) -> None:
-        self._bump('lio_odom')
-        self.n['lio_odom'] = self.n.get('lio_odom', 0) + 1
+        self._bump('odom')
+        self.n['odom'] = self.n.get('odom', 0) + 1
         self.odom = msg
         self.odom_stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
         self.wall_at_odom = time.time()
-
-    def _local_map(self, msg: PointCloud2) -> None:
-        self._bump('lio_map')
-        self.n['lio_map'] = self.n.get('lio_map', 0) + 1
-        self.local_map_ok = int(msg.width) * int(msg.height) > 0
 
     def _status(self, msg: String) -> None:
         try:
@@ -159,36 +160,33 @@ class Preflight(Node):
             return False, 'empty cloud'
         return True, f'{rate:.1f} Hz'
 
-    def check_lio(self):
-        rate = self.measure('lio_odom', 2.0)
-        # 10 Hz is the target; the planner tolerates a few dropped frames, so
-        # only a hard floor fails the gate (a loaded VM can sit at 7-8 Hz).
-        if rate < 5.0 or self.odom is None:
-            return False, f'{rate:.1f} Hz (<5) on /lio/odometry'
+    def check_odom(self):
+        rate = self.measure('odom', 2.0)
+        if rate < 10.0 or self.odom is None:
+            return False, f'{rate:.1f} Hz (<10) on /odom'
         p = self.odom.pose.pose.position
         q = self.odom.pose.pose.orientation
         if any(math.isnan(v) for v in (p.x, p.y, p.z, q.x, q.y, q.z, q.w)):
-            return False, 'nan LIO pose'
-        # A healthy iEKF has a non-zero position covariance; an all-zero block
-        # usually means the node never ran an update.
+            return False, 'nan /odom pose'
         cov = self.odom.pose.covariance
         if abs(cov[0]) + abs(cov[7]) + abs(cov[14]) < 1e-12:
-            return False, 'LIO covariance is zero (no update?)'
-        map_rate = self.measure('lio_map', 2.0)
-        if map_rate < 3.0 or not self.local_map_ok:
-            return False, f'local map {map_rate:.1f} Hz / empty'
-        return True, f'odom {rate:.1f} Hz, map {map_rate:.1f} Hz'
+            return False, '/odom covariance is zero'
+        tw = self.odom.twist.twist
+        return True, (f'{rate:.1f} Hz, v={tw.linear.x:+.2f} '
+                      f'w={tw.angular.z:+.2f}')
 
     def check_tf(self):
-        if not self.tf.can_transform('map', 'base_link', rclpy.time.Time()):
-            return False, 'map -> base_link missing (FAST-LIO not publishing?)'
-        # The deploy launch publishes lio_body -> base_link itself; the Livox
-        # driver's sensor frames are informational only.
-        extra = []
-        for child in ('lio_body', 'livox_frame'):
-            if not self.tf.can_transform('base_link', child, rclpy.time.Time()):
-                extra.append(child)
-        return True, 'ok' if not extra else f'map->base_link ok ({"/".join(extra)} absent)'
+        # The ENU TF appears only after the first GNSS window; wait a little
+        # instead of reporting a startup race as a failure.
+        for _ in range(20):
+            if self.tf.can_transform('enu', 'base_link', rclpy.time.Time()):
+                break
+            self.spin(0.1)
+        if not self.tf.can_transform('enu', 'base_link', rclpy.time.Time()):
+            return False, 'enu -> base_link missing (GNSS/source not up?)'
+        if not self.tf.can_transform('odom', 'base_link', rclpy.time.Time()):
+            return False, 'odom -> base_link missing (a3de_odom not up?)'
+        return True, 'enu->base_link and odom->base_link ok'
 
     def check_lower(self):
         self.replies.clear()
@@ -206,10 +204,10 @@ class Preflight(Node):
         return True, got[-1][:40]
 
     def check_drive(self):
-        """A 3 s in-place spin must change the IMU yaw."""
-        yaw0 = self._yaw()
-        if yaw0 is None:
-            return False, 'no LIO yaw'
+        """A 3 s in-place spin must change the *measured* IMU yaw."""
+        if self.imu is None:
+            return False, 'no /livox/imu'
+        yaw0 = self.gyro_yaw
         msg = Twist()
         msg.angular.z = 0.2
         end = self.now() + 3.0
@@ -225,8 +223,8 @@ class Preflight(Node):
         else:
             self.twist.publish(Twist())
         self.spin(0.5)
-        yaw1 = self._yaw()
-        d = abs(math.degrees((yaw1 - yaw0 + math.pi) % (2 * math.pi) - math.pi))
+        yaw1 = self.gyro_yaw
+        d = abs(math.degrees(yaw1 - yaw0))
         if d < 10.0:
             return False, f'yaw changed only {d:.1f} deg'
         return True, f'{d:.0f} deg in 3 s (~{math.radians(d) / 3.0:.2f} rad/s)'
@@ -239,23 +237,24 @@ class Preflight(Node):
             return False, 'pose_predict is disabled in the running node'
         fr1 = float(st.get('fr1_hz', 0.0))
         if fr1 < 2.0:
-            return False, f'LIO anchor rate {fr1:.1f} Hz (<2)'
+            return False, f'source anchor rate {fr1:.1f} Hz (<2)'
         if fr1 > 12.5:
-            return False, f'LIO anchor rate {fr1:.1f} Hz (>12.5; clock mix-up?)'
+            return False, f'source anchor rate {fr1:.1f} Hz (>12.5; clock mix-up?)'
         perr = float(st.get('pred_err_m', 0.0))
         if perr > 0.5:
             return False, f'dead-reckoning error {perr * 100:.0f} cm (>50)'
         mp = int(st.get('map_points', 0))
         if mp < 200:
             return False, f'local map only {mp} points'
-        return True, (f'{st.get("state")}, fr1={fr1:.1f} Hz, '
+        return True, (f'{st.get("state")}, source={st.get("source")}, '
+                      f'fr1={fr1:.1f} Hz, '
                       f'pred_err={perr * 100:.0f} cm, map={mp}')
 
     def check_time_sync(self):
         """The anchor-age compensation assumes sensor time ~= system time."""
         self.spin(0.3)                       # refresh the odometry callback
         if self.odom_stamp is None or self.wall_at_odom is None:
-            return False, 'no /lio/odometry stamp'
+            return False, 'no /odom stamp'
         age = self.wall_at_odom - self.odom_stamp
         if abs(age) > 0.5:
             return False, f'odometry stamp is {age:+.2f} s from the system clock'
@@ -271,7 +270,7 @@ class Preflight(Node):
         return True, f'{rate:.1f} Hz, status={st}'
 
     def _yaw(self):
-        # The Livox IMU does not provide orientation; use FAST-LIO's yaw.
+        # V3's a3de_odom integrates the IMU gyro, so its yaw is always present.
         if self.odom is None:
             return None
         q = self.odom.pose.pose.orientation
@@ -309,7 +308,7 @@ def main() -> int:
     node.spin(4.0)                      # let the rate estimators settle
 
     checks = [('imu', node.check_imu), ('cloud', node.check_cloud),
-              ('lio', node.check_lio), ('tf', node.check_tf),
+              ('odom', node.check_odom), ('tf', node.check_tf),
               ('planner', node.check_planner)]
     if not args.skip_time:
         checks.append(('time', node.check_time_sync))

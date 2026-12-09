@@ -1,28 +1,73 @@
-# A3D-E real-robot parameter set.
+# A3D-E V3 real-robot parameter set.
 #
-# Loaded AFTER a3d_params.yaml / a3d_e_params.yaml by a3de_robot.launch.py, so
-# it only carries what differs on the vehicle.  The wildcard key matters:
-# launch_ros writes its per-run overrides into a "/**" file and rclpy gives an
-# exact node-name block precedence over a wildcard block, so an
-# "a3d_e_node:" key here would silently defeat every launch argument.
+# Loaded AFTER a3d_params.yaml / a3d_e_params.yaml by
+# a3de_robot.launch.py, so it only carries what differs on the vehicle.
+# The wildcard key matters: launch_ros writes per-run overrides into a "/**"
+# file, and an exact "a3d_e_node:" block here would silently defeat every
+# launch argument.
 #
-# Odometry and the local point-cloud map come from FAST-LIO (/lio/odometry and
-# /lio/local_map).  There is no wheel-odometry / GNSS / ICP code any more.
+# V3 = V1.5 2.5D LocalMap (localmap_frame=enu) + P0 yaw + 1 Hz GNSS.
+# There is no FAST-LIO, no M1/M2 and no enu_bridge in this stack.
 /**:
   ros__parameters:
     use_sim_time: false
 
-    # ---- ENU global frame ---------------------------------------------
-    # enu_bridge (a3d_nav) turns FAST-LIO's map pose + 15 m map into ENU and
-    # consumes GNSS there.  A3D/A3D-E plan in ENU.
-    local_map_topic: /enu/local_map
+    # ---- V3 source / frames -------------------------------------------
+    source: localmap_v15
+    localmap_frame: enu          # LocalMap stays in odom; output is ENU
+    yaw_source: fused            # P0 ZARU + bias-corrected absolute yaw
     map_frame: enu
     base_frame: base_link
     map_timeout: 1.0
-    use_gnss_goal: false
+    use_gnss_goal: false         # goal_x/goal_y are already ENU
 
-    # ---- chassis limits (measured no-load: left 2.0 / right 1.9 rps) ---
-    # 2*pi*0.025*1.9 = 0.298 m/s; cruise 0.26 leaves margin for slip.
+    # ---- topics -------------------------------------------------------
+    cloud_topic: /livox/lidar
+    imu_topic: /livox/imu
+    odom_topic: /odom
+    gnss_topic: /gnss/fix
+    use_odom_twist: true
+
+    # ---- GNSS ENU (low-rate correction) -------------------------------
+    gnss_ref_mode: first         # median of the first 10 fixes
+    gnss_ref_lat: 0.0
+    gnss_ref_lon: 0.0
+    gnss_sigma: 1.0              # [m] fallback
+    gnss_min_sigma: 0.6          # [m] after median; 1 m GNSS is not 0.3 m
+    gnss_update_hz: 1.0          # [Hz] low-rate correction
+    gnss_window: 10              # 10 Hz fixes -> ~1 s median
+    gnss_min_fixes: 5
+    gnss_max_age: 0.5            # [s]
+    gnss_gate_chi2: 13.8         # 2D, ~3.7 sigma
+    initial_psi: 0.0             # [rad] odom -> ENU; set from known heading
+    gnss_update_psi: false       # position alone weakly observes yaw
+
+    # ---- V1.5 LocalMap ------------------------------------------------
+    map_enabled: true
+    use_map_for_a3d: true
+    map_res: 0.15
+    map_half_extent: 60.0
+    map_radius: 15.0
+    map_window: 40.0
+    map_window_mode: distance
+    map_window_dist: 10.0
+    map_window_ticks: 400
+    icp_iters: 6
+    icp_mode: none
+    max_point_range: 13.0
+    min_point_range: 0.5
+    source_warmup_frames: 10
+
+    # ---- P0 yaw calibration -------------------------------------------
+    yaw_imu_offset: 0.0          # [rad] IMU -> base_link
+    yaw_imu_scale: 1.0
+    yaw_odom_scale: 1.0
+    yaw_static_lin: 0.02         # [m/s]
+    yaw_static_ang: 0.03         # [rad/s]
+    yaw_static_hold: 1.0         # [s]
+    yaw_bias_tau: 5.0            # [s]
+
+    # ---- chassis limits (measured no-load: L 2.0 / R 1.9 rps) ----------
     drive_mode: angle
     v_max: 0.26
     v_min: 0.16
@@ -31,43 +76,33 @@
     lookahead: 1.0
     goal_tolerance: 0.5
 
-    # ---- scan (replaces the lower-bridge L,90x4 action spin) -----------
+    # ---- scan ---------------------------------------------------------
     scan_enabled: true
-    scan_rate: 0.5            # 360 deg in ~12.6 s; raise to 0.8 if the
-                              # chassis turns cleanly at that rate
+    scan_rate: 0.5
     scan_angle_deg: 360.0
     scan_timeout: 60.0
-    startup_spin: false       # keep the bridge from spinning twice
+    startup_spin: false
 
     # ---- logging ------------------------------------------------------
     log_csv: ~/.ros/a3de/run.csv
-    debug_period: 40          # 16 Hz -> every 2.5 s in the log
-    control_rate_hz: 16.0     # fr2: control frames, decoupled from LIO
+    debug_period: 40
+    control_rate_hz: 16.0
     a3d_voxel: 0.20
 
-    # ---- pose decoupling (fr1 = LIO anchor, fr2 = control) --------------
-    # See docs/A3DE_POSE_DECOUPLING.md.  The dead reckoning runs on the
-    # *commanded* track speeds, so calibrate both scales on the vehicle:
-    #   v: 2 m straight line, predict_v_scale = measured/commanded
-    #   w: a3de_bench_turn,   predict_w_scale = measured/commanded
-    # A wrong scale is corrected by every LIO anchor (10 Hz) and only affects
-    # the pose between anchors; it is a refinement, not a safety item.
+    # ---- pose decoupling (fr1=V1.5 anchor, fr2=control) ----------------
     pose_predict: true
-    pose_update_hz: 0.0       # 0 = every FAST-LIO frame
+    pose_update_hz: 0.0
     predict_max_dt: 0.25
     predict_v_scale: 1.0
     predict_w_scale: 1.0
     predict_reset_blend: 1.0
-    predict_max_correction: 0.10  # cap one LIO correction (jump smoothing)
+    predict_max_correction: 0.10
 
     # ---- A3D-E --------------------------------------------------------
     escape_enabled: true
     escape_selector: sa
     escape_csv: ~/.ros/a3de/escape.csv
-    # The vehicle is slower than the sim: give the escape more wall time
-    # before ABORT (the counter is wall-clock based).
     max_escape_time: 420.0
     max_escape_resets: 3
     vp_progress_frames: 200
-    vp_progress_radius: 1.0   # ~0.08 m/s ground speed -> relax the 0.5 m/10 s
-                              # gate so a slow-but-real approach is not flagged
+    vp_progress_radius: 1.0

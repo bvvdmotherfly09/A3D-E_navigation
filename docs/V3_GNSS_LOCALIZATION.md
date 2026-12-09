@@ -2,6 +2,8 @@
 
 > **定位**：V1.5 的 2.5D 局部图 + P0 零偏补偿航向，输出从 `odom` 改为
 > **GNSS ENU**；低频 GNSS 修正，不引入 FAST-LIO / M1 / M2。
+>
+> **部署归档**：`v3.1-deploy-ready`；`src/a3de_deploy/a3de_robot.launch.py` 已替换为 V3。
 
 ## 1. 数据流
 
@@ -102,19 +104,30 @@ V15 ENU initialised: E=... N=... psi=+0.0deg
 V3 是“V1.5 的稳定性 + GNSS 全局坐标”，不是 V2 的替代；V2 在几何丰富场景
 仍有优势。
 
-## 6. 实车接入还需要
+## 6. 实车部署：`a3de_deploy` 已替换为 V3
 
-V3 的 `SourceV15` 需要：
+`src/a3de_deploy/a3de_robot.launch.py` 现在是 V3，不再启动 `fast_lio`、
+`surface_builder`、`enu_bridge`。节点只有：
 
-1. 轮速 `/odom`（`nav_msgs/Odometry`，含 `twist.linear/angular`）；
-2. `/livox/imu` 与 `/livox/lidar/points`；
-3. `/gnss/fix`；
-4. `odom -> base_link` TF（或由轮速节点发布）；
-5. `enu -> odom` 由 `SourceV15` 发布。
+1. `a3de_odom`：`/a3d/motion_setpoint` + `/livox/imu` → `/odom` +
+   `TF odom->base_link`；无编码器，指令+陀螺死推算，10–20 m 内可用；
+2. `a3d_e_node`：`source=localmap_v15`，`localmap_frame=enu`，
+   `yaw_source=fused`；`SourceV15` 发布 `TF enu->odom`；
+3. `lower_bridge`：串口 `V,<l>,<r>` / 动作协议。
 
-当前 `a3de_deploy` 默认仍是 V2（FAST-LIO2 + M2 + ENU），因为 V2 的部署层已经
-有 preflight/串口/标定；V3 的实车 launch 需要先把轮速 odom 接进来，属于下一步
-集成工作。**仿真 V3 已确认不启动 LIO。**
+需要的外部输入：`/livox/lidar`（PointCloud2）、`/livox/imu`、
+`/gnss/fix`。Livox 驱动不由此 launch 启动。
+
+```bash
+ros2 launch livox_ros_driver2 msg_MID360_launch.py   # xfer_format:=1
+ros2 launch a3de_deploy a3de_robot.launch.py goal_x:=8 goal_y:=0
+ros2 run a3de_deploy a3de_preflight --port /dev/a3de_lower
+ros2 run a3de_deploy a3de_bench_turn --pose-topic /odom
+```
+
+局限：`a3de_odom` **没有轮速编码器**，打滑/侧滑不可观；P0 只修零偏，没有绝对
+航向；1 m GNSS 的全局误差会进入末端真值。实车 2 km 前应换轮速编码器或加
+双天线 RTK。详见 [../src/a3de_deploy/README.md](../src/a3de_deploy/README.md)。
 
 ## 7. 复现命令
 

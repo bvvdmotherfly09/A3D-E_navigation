@@ -29,6 +29,7 @@ install(DIRECTORY systemd udev
 install(PROGRAMS
   scripts/a3de_preflight
   scripts/a3de_bench_turn
+  scripts/a3de_odom
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -43,6 +44,11 @@ install(PROGRAMS scripts/install_on_robot.sh
 if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_config test/test_config.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 60
+  )
+  ament_add_pytest_test(test_odom test/test_odom.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 60

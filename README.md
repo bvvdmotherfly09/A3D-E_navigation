@@ -1,10 +1,13 @@
 # 履带式地面机器人 Gazebo 仿真与 A3D-E 导航
 
-> **V3 归档（2026-12-09）：`v3.0`**。V1.5 2.5D 局部图 + P0 零偏补偿航向 +
-> 低频 GNSS ENU，**不引入 LIO**；A3D/A3D-E 直接在 ENU 规划。设计、参数与
-> 测试见 **[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)**。
+> **V3 部署归档（2026-12-09）：`v3.1-deploy-ready`**。V1.5 2.5D 局部图 +
+> P0 零偏补偿航向 + 低频 GNSS ENU，**不引入 LIO**；A3D/A3D-E 直接在 ENU
+> 规划。`a3de_deploy` 已由 V2 替换为 V3（`a3de_odom` + V1.5 source，
+> preflight/bench 同步更新）。设计见
+> **[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)**，上车步骤见
+> **[src/a3de_deploy/README.md](src/a3de_deploy/README.md)**。
 >
-> 上一交付 `v2.1-deploy-ready`（V1.5 + V2 双源 + `a3de_deploy`）仍保留；
+> 上一交付 `v2.1-deploy-ready`（V1.5 + V2 双源交付）仍保留；
 > 其说明见 **[docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md)**。
 >
 > 当前分支 `feat/enu-b2`：`source:=localmap_v15` 走 V1.5 的 `/odom` + IMU +
@@ -65,6 +68,7 @@ V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
                  └─ 统一 A/B (12-07): source=localmap_v15|fastlio_m2
                       ├─ v2.1-deploy-ready (12-09): P0 yaw + 双源交付
                       └─ v3.0 (12-09): P0 + GNSS ENU + no LIO
+                           └─ v3.1-deploy-ready (12-09): a3de_deploy V3
 ```
 
 | 版本 | 时间 | 定位/局部图 | A3D-E 关键点 | 代表结果 |
@@ -81,6 +85,7 @@ V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
 | **V2.1 / M2** | 12-04/06 | ENU + M1→M2 2.5D | 盲逃逸、ZUPT、close-goal、goal-side | waypoint 4.70 m；统一 concave 0/3 |
 | **v2.1-deploy-ready** | 12-09 | 统一两源 + P0 yaw | ZARU、零偏补偿、按场景选源 | 交付说明见 [docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md) |
 | **v3.0** | 12-09 | V1.5 2.5D + GNSS ENU | 1 Hz 中值/门控 GNSS、无 LIO | 规划 12/13；见 [docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md) |
+| **v3.1-deploy-ready** | 12-09 | 同上 + `a3de_deploy` V3 | 指令+陀螺 odom、preflight/bench 重写 | 122 tests；实车 2 km 待跑 |
 
 **V1.0/V1.1（原型与感知层）**：V1.0 把 A3D-E 定为 A3D 的唯一 planning hook，
 加入 D1–D4、虚拟目标扇区与 SA 选点；trap 能触发逃逸，但 concave 会退到凹口后 ABORT。
@@ -322,10 +327,11 @@ x/y 退化；盲逃逸 + ZUPT 能把车退出陷阱，仍不能稳定到达脊�
 > 0.361 m ARRIVED**。完整算法与参数见
 > **[docs/A3D_E_V1.2_算法与参数总览.md](docs/A3D_E_V1.2_算法与参数总览.md)**。
 
-**实车部署**：`src/a3de_deploy` 提供完整的上车材料——`a3de_robot.launch.py`、
-`config/robot.yaml`、指令级里程计 `a3de_odom`、上电自检 `a3de_preflight`、车上转向
-标定 `a3de_bench_turn`、systemd/udev 资产；步骤见
-**[src/a3de_deploy/README.md](src/a3de_deploy/README.md)**。
+**实车部署**：`src/a3de_deploy` 已替换为 **V3**：`a3de_robot.launch.py`（无 LIO）、
+`config/robot.yaml`、指令+陀螺里程计 `a3de_odom`、上电自检 `a3de_preflight`、
+车上转向标定 `a3de_bench_turn`、systemd/udev 资产；步骤见
+**[src/a3de_deploy/README.md](src/a3de_deploy/README.md)** 与
+**[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)**。
 
 ![terrain](docs/terrain_preview.png)
 

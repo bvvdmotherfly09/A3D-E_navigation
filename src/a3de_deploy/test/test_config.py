@@ -9,7 +9,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 YAML = os.path.join(HERE, "..", "config", "robot.yaml")
 
 REQUIRED = [
-    "local_map_topic", "map_frame", "base_frame", "drive_mode",
+    "source", "localmap_frame", "yaw_source", "map_frame", "base_frame",
+    "odom_topic", "gnss_topic", "drive_mode",
     "v_max", "v_min", "scan_enabled", "scan_rate", "log_csv",
     "control_rate_hz", "pose_predict", "pose_update_hz",
     "predict_v_scale", "predict_w_scale", "predict_max_correction",
@@ -44,12 +45,23 @@ def test_no_simulation_leftovers():
     assert params["v_min"] < params["v_max"]
 
 
+def test_v3_source_is_configured():
+    params = _params()["/**"]["ros__parameters"]
+    assert params["source"] == "localmap_v15"
+    assert params["localmap_frame"] == "enu"
+    assert params["yaw_source"] == "fused"
+    assert params["map_frame"] == "enu"
+    assert params["use_gnss_goal"] is False
+    assert 0.1 <= params["gnss_update_hz"] <= 5.0
+    assert params["gnss_min_sigma"] >= 0.5, "1 m GNSS must not be over-trusted"
+
+
 def test_pose_decoupling_is_configured():
     params = _params()["/**"]["ros__parameters"]
     assert params["pose_predict"] is True
     assert 4.0 <= params["control_rate_hz"] <= 20.0
-    # fr2 must be able to give at least two control frames per LIO frame
-    assert params["control_rate_hz"] >= 10.0, "fr2 must not be below the LIO rate"
+    # fr2 must be able to give at least two control frames per source anchor
+    assert params["control_rate_hz"] >= 10.0, "fr2 must not be below the source rate"
     assert params["pose_update_hz"] >= 0.0
     assert params["predict_v_scale"] > 0.0
     assert params["predict_w_scale"] > 0.0
