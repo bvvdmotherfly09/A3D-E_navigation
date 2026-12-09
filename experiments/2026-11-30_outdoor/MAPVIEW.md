@@ -37,6 +37,7 @@ view_bag.sh <bag目录> --3d            # ★ 3D 视角（Orbit，左键拖拽�
 view_bag.sh <bag目录> --rate 0.5      # 半速，方便看
 view_bag.sh <bag目录> --no-rviz       # 只回放，自己再开 rviz
 view_bag.sh <bag目录> --cfg my.rviz
+view_bag.sh <bag目录> --stop          # 换包前收掉上一次的 bag play / rviz / 标记节点
 view_bag.sh                           # 不带参数会列出所有 bag
 ```
 

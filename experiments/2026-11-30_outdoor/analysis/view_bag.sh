@@ -11,6 +11,7 @@
 #   --cloud /a3d/local_map     点云话题（默认自动：有 local_map 就用它，否则 ssmap）
 #   --r-min 0.6 --r-max 6.0    FOV/TFSH 半径（跟 a3d_params.yaml 的 r_min/r_max 一致）
 #   --force                    已经有回放在跑时也强行再开一个（会双 /clock，rviz 会乱）
+#   --stop                     停掉正在看的回放（切换 bag 前先跑这条）
 #
 # 注意：不要在同一个终端里把 `ros2 bag play` 和 `rviz2` 两条命令直接贴在一起 ——
 # bag play 会占住前台，等它结束才轮到 rviz2，那时已经没数据源了（2026-11-30 踩过）。
@@ -22,6 +23,7 @@ RATE=1.0
 VIEW3D=0
 NO_RVIZ=0
 FORCE=0
+STOP=0
 BAG=""
 FRAME=""          # 空 = 自动探测
 CLOUD=""          # 空 = 自动探测
@@ -38,6 +40,7 @@ while [ $# -gt 0 ]; do
     --r-max)   R_MAX="$2"; shift ;;
     --no-rviz) NO_RVIZ=1 ;;
     --force)   FORCE=1 ;;               # 允许同时开第二个回放（会双 /clock，慎用）
+    --stop)    STOP=1 ;;                # 停掉正在看的回放（bag play + rviz + 标记）
     --3d|--3D) VIEW3D=1 ;;
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *)         BAG="$1" ;;
@@ -46,6 +49,18 @@ while [ $# -gt 0 ]; do
 done
 
 [ "$VIEW3D" = 1 ] && CFG="$HERE/localmap3d.rviz"
+
+# --stop：换包看的时候用，一条命令收掉上一次的 bag play / rviz / 标记节点
+if [ "$STOP" = 1 ]; then
+  found=0
+  for pat in 'ros2 bag pla[y]' 'robot_marker[.]py' 'rviz2 -[d] '; do
+    for pid in $(pgrep -f "$pat"); do
+      kill "$pid" 2>/dev/null && { echo "已停止 $pid  ($(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | cut -c1-90))"; found=1; }
+    done
+  done
+  [ "$found" = 0 ] && echo "没有正在跑的回放"
+  exit 0
+fi
 
 if [ -z "$BAG" ]; then
   echo "用法: $0 <bag目录或 bag_0.db3> [--rate R] [--3d] [--cfg FILE] [--no-rviz] [--frame F] [--cloud T]" >&2
