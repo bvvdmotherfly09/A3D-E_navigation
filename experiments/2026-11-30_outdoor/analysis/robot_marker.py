@@ -22,6 +22,7 @@
 | `a3d_best` | ARROW | A3D 选中的方向 `best_path`（红）|
 | `a3d_goal_dir` | ARROW | 目标方位 `goal_bearing`（品红）|
 | `robot_label` | TEXT | `state / dist / v_ratio` |
+| `robot_trail` | LINE_STRIP | 走过的轨迹（永久保留，便于回放时看整段路径）|
 
 **只显示"当下这一帧"**，每帧都会：
 
@@ -88,6 +89,9 @@ class RobotView(Node):
         self.n_sect = args.sectors
         self.tfsh = not args.no_tfsh
         self.tfsh_w = args.tfsh_width
+        self.trail_on = not args.no_trail
+        self.trail_max = int(args.trail_max)
+        self._trail = []
         self._last = 0.0
         self._prev_keys = set()
         self._cur_keys = set()
@@ -291,7 +295,24 @@ class RobotView(Node):
         m.color.a = 0.95
         self._add(arr, m)
 
-        # ---- 6) 本帧没再发的 (ns,id) 一律显式删除，彻底避免残留
+        # ---- 6) 走过的轨迹（只在回放/实时都保留，life=0 表示永久）
+        if self.trail_on:
+            if (not self._trail) or math.hypot(x - self._trail[-1][0],
+                                               y - self._trail[-1][1]) > 0.02:
+                self._trail.append((x, y))
+                if len(self._trail) > self.trail_max:
+                    del self._trail[:len(self._trail) - self.trail_max]
+            if len(self._trail) > 1:
+                m = self._base('robot_trail', 40, Marker.LINE_STRIP, stamp)
+                m.lifetime.sec = 0
+                m.lifetime.nanosec = 0
+                m.scale.x = 0.05
+                m.color.r, m.color.g, m.color.b, m.color.a = 0.25, 0.75, 1.0, 0.85
+                for (tx, ty) in self._trail:
+                    m.points.append(_point(tx, ty, z0 + 0.02))
+                self._add(arr, m)
+
+        # ---- 7) 本帧没再发的 (ns,id) 一律显式删除，彻底避免残留
         # （典型：h 掉到 0 的 TFSH 条、best_path 变成 -1 时的红色箭头）
         for (ns, mid) in sorted(self._prev_keys - self._cur_keys):
             self._delete(arr, ns, mid, stamp)
@@ -316,6 +337,8 @@ def main(argv=None):
     ap.add_argument('--sectors', type=int, default=24)
     ap.add_argument('--no-tfsh', action='store_true', help='不画 TFSH 直方图')
     ap.add_argument('--tfsh-width', type=float, default=0.16, help='TFSH 条宽 [m]')
+    ap.add_argument('--no-trail', action='store_true', help='不画走过的轨迹')
+    ap.add_argument('--trail-max', type=int, default=5000, help='轨迹最多保留点数')
     a = ap.parse_args(argv)
     a.body = tuple(float(v) for v in a.body.split(','))
 

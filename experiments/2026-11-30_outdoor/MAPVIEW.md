@@ -40,6 +40,30 @@ view_bag.sh <bag目录> --cfg my.rviz
 view_bag.sh                           # 不带参数会列出所有 bag
 ```
 
+### V3 的包（2026-12-09 起的 `enu` 帧 / `/a3d/local_map`）不用改任何东西
+
+脚本会自动探测两个关键值，打印在第一行（`固定帧=…  点云=…`）：
+
+| 来源 | V2（11-30 那批）| V3（`localmap_v15`，没有 LIO）|
+|---|---|---|
+| 固定帧 | `map` | **`enu`**（无 GNSS 时是 `odom`）—— 从 `/a3d/status` 的 `odom_frame` 读 |
+| 点云话题 | `/a3d/ssmap` | **`/a3d/local_map`**（有就用它；`/a3d/ssmap` 是 `pc_telemetry` 转发给 PC 的同一份）|
+| 机器人位姿 | `/a3d/status` 里 `x/y/yaw`（map 系）| 同左，但坐标系是 `enu` |
+| FOV 半径 | 1.0–6.0 m | **0.6–6.0 m**（`a3d_params.yaml: r_min/r_max`）|
+
+探测到的帧和话题会写进一份**临时 rviz 配置**（`/tmp/view_bag_*.rviz`）再喂给 rviz2，
+所以 `localmap.rviz` / `localmap3d.rviz` 本身不用改，V2/V3 的包共用同一套模板。手动覆盖：
+
+```bash
+view_bag.sh <bag目录> --frame odom --cloud /a3d/ssmap --r-min 1.0 --r-max 6.0
+```
+
+> 帧选错的表现：rviz 里点云和标记**全空**，Log 面板成片
+> `No transform from [enu] to frame [map]`。这时看脚本第一行打印的 `固定帧=` 对不对。
+
+`/a3d/robot_view` 里同时在 `robot_trail` 画**走过的轨迹**（永久保留，life=0），
+回放长包时能直接看出这段跑的是直线、绕圈还是原地打转。
+
 ### 两个视角配置
 
 | 文件 | 视角 | 用途 |
