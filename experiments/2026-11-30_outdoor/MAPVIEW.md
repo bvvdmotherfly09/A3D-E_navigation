@@ -23,7 +23,21 @@ bags/a3d_20261130_144004/mapview/
 
 ## 二、交互式：真 rviz2（本板已确认可用，OpenGL 3.3 / 1920×1080）
 
-**一条命令搞定**（回放 + rviz 自动配对，Ctrl-C 一起停）：
+**★ 最省事：菜单选包**（脚本会列出所有 bag，选完自动换包，默认 3D）：
+
+```bash
+~/work_space_A3DE/A3D-E_navigation/scripts/view_bag.sh          # 菜单选包 → 3D 拖拽查看
+~/work_space_A3DE/A3D-E_navigation/scripts/view_bag.sh 2        # 直接选第 2 号
+~/work_space_A3DE/A3D-E_navigation/scripts/view_bag.sh 20261209_162605
+~/work_space_A3DE/A3D-E_navigation/scripts/view_bag.sh --list   # 只列 bag
+~/work_space_A3DE/A3D-E_navigation/scripts/view_bag.sh --stop   # 停掉正在看的
+```
+
+菜单里每行是 `序号 | 名字 | 时长 | 大小 | V2/V3 | 帧提示`；选包时如果已经有一个回放在跑，
+它会先把旧的收掉（两个 `ros2 bag play` 会各发一份 `/clock`，rviz 会不停重置）。
+`--2d` 切俯视，`--rate 0.5` 半速，`A3D_BAGS_DIR=...` 换目录。
+
+**底层一条命令**（回放 + rviz 自动配对，Ctrl-C 一起停）：
 
 ```bash
 ~/work_space_A3DE/A3D-E_navigation/experiments/2026-11-30_outdoor/analysis/view_bag.sh \

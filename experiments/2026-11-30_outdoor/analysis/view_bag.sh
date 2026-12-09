@@ -42,6 +42,7 @@ while [ $# -gt 0 ]; do
     --force)   FORCE=1 ;;               # 允许同时开第二个回放（会双 /clock，慎用）
     --stop)    STOP=1 ;;                # 停掉正在看的回放（bag play + rviz + 标记）
     --3d|--3D) VIEW3D=1 ;;
+    --2d|--2D) VIEW3D=0 ;;              # 显式俯视（默认就是 2D，方便脚本传参）
     -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *)         BAG="$1" ;;
   esac
