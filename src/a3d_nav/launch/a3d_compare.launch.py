@@ -167,8 +167,9 @@ def generate_launch_description() -> LaunchDescription:
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool),
                 'map_frame': PythonExpression([
-                    "'odom' if '", LaunchConfiguration('source'),
-                    "' == 'localmap_v15' else 'enu'"]),
+                    "'enu' if '", LaunchConfiguration('source'),
+                    "' == 'fastlio_m2' or '", LaunchConfiguration('localmap_frame'),
+                    "' == 'enu' else 'odom'"]),
                 'local_map_topic': '/a3d/local_surface',
                 'use_gnss_goal': False,
                 'log_csv': LaunchConfiguration('log_csv'),
@@ -185,6 +186,7 @@ def generate_launch_description() -> LaunchDescription:
                 'use_odom_twist': True,
                 'icp_mode': LaunchConfiguration('icp_mode'),
                 'yaw_source': LaunchConfiguration('yaw_source'),
+                'localmap_frame': LaunchConfiguration('localmap_frame'),
                 'source_warmup_frames': 10,
             },
         ],
@@ -261,6 +263,10 @@ def generate_launch_description() -> LaunchDescription:
         # the P0 gyro-bias/ZARU correction.  V2 ignores this parameter.
         DeclareLaunchArgument('yaw_source', default_value='imu',
                               choices=['imu', 'fused', 'odom']),
+        # V1.5 output frame: 'odom' is the historical baseline; 'enu' is V3
+        # (local map still in odom, pose/world re-expressed by GNSS EKF).
+        DeclareLaunchArgument('localmap_frame', default_value='odom',
+                              choices=['odom', 'enu']),
         DeclareLaunchArgument('log_csv', default_value=os.path.expanduser(
             '~/.ros/a3d_compare.csv')),
         DeclareLaunchArgument('enu_log_csv', default_value=''),

@@ -87,8 +87,14 @@ class A3DNode(Node):
             'local_map_topic', '/lio/local_map').value
         self.map_frame = self.declare_parameter('map_frame', 'map').value
         if self.source_name == 'localmap_v15':
-            # LocalMap is expressed in its own odom frame, not ENU.
-            self.map_frame = 'odom'
+            # V1.5 LocalMap is built in odom.  V3 optionally re-expresses the
+            # pose and the map in ENU via the GNSS EKF inside SourceV15.
+            self.localmap_frame = str(self.declare_parameter(
+                'localmap_frame', 'odom').value).lower()
+            if self.localmap_frame not in ('odom', 'enu'):
+                raise ValueError(
+                    f'unknown localmap_frame {self.localmap_frame!r}')
+            self.map_frame = self.localmap_frame
         self.base_frame = self.declare_parameter('base_frame', 'base_link').value
         self.map_timeout = float(
             self.declare_parameter('map_timeout', 1.0).value)

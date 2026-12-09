@@ -144,6 +144,21 @@
     max_point_range: 13.0
     min_point_range: 0.5
     source_warmup_frames: 10
+    # 'odom' = historical V1.5; 'enu' = V3 GNSS localization (no LIO).
+    localmap_frame: odom
+    gnss_topic: /gnss/fix
+    gnss_ref_mode: first       # first | fixed
+    gnss_ref_lat: 0.0
+    gnss_ref_lon: 0.0
+    gnss_sigma: 1.0            # [m] fallback when covariance is absent
+    gnss_min_sigma: 0.60       # [m]
+    gnss_update_hz: 1.0        # low-rate correction
+    gnss_window: 10            # 10 Hz fixes -> ~1 s median
+    gnss_min_fixes: 5
+    gnss_max_age: 0.5          # [s]
+    gnss_gate_chi2: 13.8       # 2D, 99%
+    initial_psi: 0.0           # [rad] odom -> ENU frame rotation
+    gnss_update_psi: false     # GNSS position alone weakly observes yaw
 
     # ---- V1.5 yaw fusion (P0) --------------------------------------------
     # 'imu' keeps the historical behaviour (pose[3] = IMU yaw) so old runs

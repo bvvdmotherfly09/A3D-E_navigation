@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-from a3d_nav.source_v15 import body_to_world
+from a3d_nav.source_v15 import SourceV15, body_to_world
 from a3d_nav.yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
 
@@ -29,6 +29,15 @@ def test_translation_and_z():
 def test_empty():
     out = body_to_world(np.empty((0, 3)), np.zeros(4))
     assert out.shape == (0, 3)
+
+
+def test_world_to_enu_rigid_transform():
+    pts = np.array([[1.0, 0.0, 2.0], [0.0, 1.0, -1.0]])
+    out = SourceV15._world_to_enu(pts, math.pi / 2.0, 10.0, 20.0)
+    # +x odom -> +y ENU, then translate
+    np.testing.assert_allclose(out, np.array([[10.0, 21.0, 2.0],
+                                              [9.0, 20.0, -1.0]]),
+                               atol=1e-9)
 
 
 def test_wrap_angle():

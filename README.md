@@ -1,14 +1,16 @@
 # 履带式地面机器人 Gazebo 仿真与 A3D-E 导航
 
-> **交付归档（2026-12-09）：`v2.1-deploy-ready`**。综合最推荐上车版本：
-> 统一 A3D/A3D-E + V1.5 2.5D（P0 yaw）+ V2 FAST-LIO2/M2/ENU + `a3de_deploy`
-> 实车层；按场景选源，不承诺单一算法全局最优。交付说明见
-> **[docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md)**。
+> **V3 归档（2026-12-09）：`v3.0`**。V1.5 2.5D 局部图 + P0 零偏补偿航向 +
+> 低频 GNSS ENU，**不引入 LIO**；A3D/A3D-E 直接在 ENU 规划。设计、参数与
+> 测试见 **[docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md)**。
+>
+> 上一交付 `v2.1-deploy-ready`（V1.5 + V2 双源 + `a3de_deploy`）仍保留；
+> 其说明见 **[docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md)**。
 >
 > 当前分支 `feat/enu-b2`：`source:=localmap_v15` 走 V1.5 的 `/odom` + IMU +
-> 2.5D `LocalMap`，`source:=fastlio_m2` 走 FAST-LIO2 + M1→M2 + ENU。同条件
-> A/B（1 m GNSS、1 m 到达、16 Hz、scan off）见 **§0** 与
-> **[docs/COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)**。
+> 2.5D `LocalMap`（`localmap_frame:=odom|enu`），`source:=fastlio_m2` 走
+> FAST-LIO2 + M1→M2 + ENU。同条件 A/B（1 m GNSS、1 m 到达、16 Hz、scan off）
+> 见 **§0** 与 **[docs/COMPARE_RESULTS.md](docs/COMPARE_RESULTS.md)**。
 
 ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机器人仿真，
 包含 **Livox Mid-360 激光雷达 + 雷达内置 IMU + GNSS** 三类虚拟传感器，以及
@@ -39,10 +41,10 @@ ROS 2 **Lyrical** + Gazebo **Jetty**（gz-sim 10.5）下的履带差速地面机
    V2 的 concave 失败首先是 **3D 图场表达**（垂直墙面让 `h=0`、`cells=0`），
    停死后才触发 FAST-LIO x/y 退化；ENU 重锚只改 E/N，不修复 M1/M2。
    **不要把 V2 的坡面失败归因于 A3D-E 逃逸层。**
-5. **推荐**：平地/短程用 V2 `fastlio_m2`；坡面/凹腔/长程优先 V1.5
-   `localmap_v15`（实车建议 `yaw_source=fused`）或 P2 的 `M2_fb`
-   （M1 + V1.5 位姿），再跑 2 km 现场。交付归档见
-   [`docs/DELIVERY_V2.1.md`](docs/DELIVERY_V2.1.md)。
+5. **推荐**：V3（`localmap_v15` + `localmap_frame=enu` + `yaw_source=fused`）
+   作为无 LIO 的 ENU 基线；平地/短程仍可用 V2 `fastlio_m2`；坡面/凹腔/长程
+   优先 V3/V1.5，再跑 2 km 现场。V3 设计与测试见
+   [`docs/V3_GNSS_LOCALIZATION.md`](docs/V3_GNSS_LOCALIZATION.md)。
 
 ### 0.2 版本谱系与各版本要点
 
@@ -61,7 +63,8 @@ V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
        └─ V2.1 ENU B2 (12-04): 1 Hz 门控 GNSS + [E,N,ψ] EKF
             └─ V2.1 M2 (12-06): M1→2.5D 地面 + 盲逃逸 + ZUPT
                  └─ 统一 A/B (12-07): source=localmap_v15|fastlio_m2
-                      └─ v2.1-deploy-ready (12-09): P0 yaw + 交付归档
+                      ├─ v2.1-deploy-ready (12-09): P0 yaw + 双源交付
+                      └─ v3.0 (12-09): P0 + GNSS ENU + no LIO
 ```
 
 | 版本 | 时间 | 定位/局部图 | A3D-E 关键点 | 代表结果 |
@@ -77,6 +80,7 @@ V2 (11-30): FAST-LIO2 iEKF + 15 m 3D 图，删除混合里程计/2.5D LocalMap
 | **V2.0-deploy** | 12-02 | 同上 | 串口、preflight、correction cap | 故障注入三组全到达 |
 | **V2.1 / M2** | 12-04/06 | ENU + M1→M2 2.5D | 盲逃逸、ZUPT、close-goal、goal-side | waypoint 4.70 m；统一 concave 0/3 |
 | **v2.1-deploy-ready** | 12-09 | 统一两源 + P0 yaw | ZARU、零偏补偿、按场景选源 | 交付说明见 [docs/DELIVERY_V2.1.md](docs/DELIVERY_V2.1.md) |
+| **v3.0** | 12-09 | V1.5 2.5D + GNSS ENU | 1 Hz 中值/门控 GNSS、无 LIO | 规划 12/13；见 [docs/V3_GNSS_LOCALIZATION.md](docs/V3_GNSS_LOCALIZATION.md) |
 
 **V1.0/V1.1（原型与感知层）**：V1.0 把 A3D-E 定为 A3D 的唯一 planning hook，
 加入 D1–D4、虚拟目标扇区与 SA 选点；trap 能触发逃逸，但 concave 会退到凹口后 ABORT。
