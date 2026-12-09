@@ -31,7 +31,10 @@ install(PROGRAMS
   scripts/lower_bridge
   scripts/lower_emulator
   scripts/a3d_odom
-  scripts/gnss_fix
+  scripts/enu_bridge
+  scripts/surface_builder
+  scripts/lio_supervisor
+  scripts/goal_router
   DESTINATION lib/${PROJECT_NAME}
 )
 
@@ -42,37 +45,52 @@ if(BUILD_TESTING)
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120
   )
-  ament_add_pytest_test(test_scan test/test_scan.py
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
-    TIMEOUT 120
-  )
-  ament_add_pytest_test(test_odom_gate test/test_odom_gate.py
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
-    TIMEOUT 120
-  )
-  # 2026-11-30 实车 bug 的回归测试（见各文件 docstring）：
-  #   test_pose_clear   —— 清图/自愈不能把 A3D 位姿清零
-  #   test_startup_spin —— 启动自转不能一个 ERR 就宣布完成
-  ament_add_pytest_test(test_pose_clear test/test_pose_clear.py
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
-    TIMEOUT 120
-  )
-  ament_add_pytest_test(test_startup_spin test/test_startup_spin.py
-    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
-    TIMEOUT 120
-  )
-  # Host_Computer 分支已在仿真验证过的 A3D-E（D1-D4 脱困）单元测试，原样移植。
   ament_add_pytest_test(test_a3d_e_core test/test_a3d_e_core.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120
   )
-  # M2：重力方向低通（修复融合地图被抹开）
+  ament_add_pytest_test(test_scan test/test_scan.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_pose_predictor test/test_pose_predictor.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_gnss_align test/test_gnss_align.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_enu_kf test/test_enu_kf.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_surface_map test/test_surface_map.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_source_v15 test/test_source_v15.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_lower_telem test/test_lower_telem.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 60
+  )
   ament_add_pytest_test(test_gravity_lpf test/test_gravity_lpf.py
+    WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
+    TIMEOUT 120
+  )
+  ament_add_pytest_test(test_odom test/test_odom.py
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     APPEND_ENV PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}
     TIMEOUT 120

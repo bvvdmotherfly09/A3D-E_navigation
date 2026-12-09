@@ -1,0 +1,446 @@
+# A3D-E V3 上实车：GAP 与部署方案
+
+> 对象：tag `v3.1-deploy-ready`（commit `0b90f6a`，2026-12-09 13:26 +0800，分支 `feat/enu-b2`）
+> 本机工作树：`/home/cat/work_space_A3DE/v3_host`（稀疏检出，排除 `runs/test_*` 大日志）
+> 基线（板上在跑的）：`/home/cat/work_space_A3DE/host_stack` + `run_a3de.sh`
+> 编写日期：2026-12-10
+
+---
+
+## 0. 结论先说
+
+**V3 不是"V2 的新版本"，是换了一条定位腿。**
+
+| | 板上现在跑的（V2） | V3 |
+| --- | --- | --- |
+| 定位 | FAST-LIO2（`/lio/odometry` + TF `map→base_link`） | `a3de_odom`（**指令 + 陀螺**死推算）+ P0 航向融合 |
+| 局部图 | FAST-LIO 的 15 m 3D 点云 `/lio/local_map` | 节点内 2.5D `LocalMap`（0.15 m、R=15、10 m 距离窗） |
+| 规划坐标系 | `map`（LIO 世界系，原点=上电位姿） | `enu`（GNSS ENU，原点=前 10 帧中值） |
+| 全局修正 | GNSS 只修目标方位/距离 | 1 Hz GNSS→ENU EKF 修 `[E,N]` |
+| PC 侧 | `a3d_pc_telemetry` 门控 + `web_ui` 推送 | **无**（launch 里没有） |
+
+**A3D/A3D-E 算法本体在 V3 里反而是变好的**（这一段是净收益）：
+
+- `field_blind` 盲逃逸：A3D 场里**一个可行扇区都没有**时，不再 `v_ratio=0` 停住，而是以 `escape_min_v_ratio=0.25` 的速度下限盲走 → **正好对上你"不停车"的红线**；
+- P0.5 goal-side 绕行点：目标是"脊挡住目标扇区"时，第一次逃逸点往**目标侧**（35–100°）取，而不是往后方抽；
+- `close_goal_*`：最后 15 m 削弱后向偏置 + 目标扇区空了就提前退出逃逸；
+- 帧数按 **16 Hz** 重标定（`d1_frames` 60→48、`progress_frames` 300→240 …），板上恰好就是 16 Hz。
+
+**要付的代价**：定位从"激光惯性里程计"降级成"开环指令推算"，而且 PC 侧那一整层安全门控/可视化都得重建。
+
+**本机兼容性已实测**（这是最容易担心的坑，已经排除）：
+
+```
+Ubuntu 22.04.5 / ROS 2 humble / Python 3.10.12 / numpy 1.21.5
+v3_host/src/a3d_nav     → 100 passed
+v3_host/src/a3de_deploy →  12 passed
+```
+
+tag 里说 122 passed，本机 112（差的是 `livox_mid360_sim`/`ugv_*` 仿真包的测试，没检出）。`launch_ros.parameter_descriptions.ParameterValue` 在 Humble 里存在，launch 不用改。
+
+---
+
+## 1. 现在板上是什么（基线清单）
+
+| 位置 | 内容 |
+| --- | --- |
+| 工作区 | `/home/cat/work_space_A3DE/host_stack`（`colcon build` 于 12-06 09:55） |
+| 包 | `a3d_nav`、`a3d_board_io`、`a3d_bringup`、`fast_lio`、`a3de_deploy`(V2 版) |
+| 启动 | `run_a3de.sh`：雷达 → `a3d_gnss_fix` → `a3d_imu_si` → `fast_lio` → 静态 TF `lio_body→base_link` → `a3d_e_node`(重映射成 `_raw`) → `a3d_pc_telemetry` → `lower_bridge` → （可选）`web_ui` + `livox_bridge_tx` |
+| 安全 | `a3d_pc_telemetry` 门控：`require_goal` / `.estop` 闩锁 / `lio_timeout` / `max_pose_radius` / `setpoint_timeout` |
+| PC | `/a3d/status`、`/a3d/sectors`(27)、`/a3d/ssmap`、`/odom`、`/a3d/clear_map` |
+| 已知硬件事实 | 下位机 `/dev/ttyACM0`、GNSS `/dev/ttyUSB0` 都在；`/dev/a3de_lower` **未安装**；`.estop` 闩锁**当前存在**；GNSS **固定 1 Hz** |
+
+---
+
+## 2. GAP 清单
+
+等级：**P0** = 不做就会撞车/撞墙/白跑；**P1** = 首跑必须标定或观察；**P2** = 已知限制，可接受。
+
+### 2.1 G1（P0）PC 侧安全门控整层缺失
+
+V3 的 launch 只有 `a3de_odom` + `a3d_e_node` + `lower_bridge` 三个节点，**没有** `a3d_pc_telemetry`。丢掉的是：
+
+| 丢失项 | 原实现 | 后果 |
+| --- | --- | --- |
+| `require_goal` | `pc_telemetry.py:291` | 没收到 `/goal_pose` 就发零速 → V3 下**没有这层** |
+| `.estop` 闩锁 | `pc_telemetry.py:271-285` | PC"停机"按钮/`touch .estop` 失效 |
+| `lio_timeout` / `lio_far` | `:295-299` | 定位断流不再拦 |
+| `/a3d/sectors`、`/a3d/ssmap` | `:346-360`、`:408` | PC 2D 扇区图与局部图黑屏 |
+| `/a3d/clear_map` | `:204-233` | PC"清空地图/复位"按钮失效 |
+| LIO 掉线自愈 | `:382-400` | 无 |
+
+### 2.2 G2（P0）V3 启动即自转 + 启动即开走
+
+两个独立原因，都在 `a3d_node.py`：
+
+1. `self.state = 'NAVIGATE'`（`:258`）是初值，且 `scan_done = not scan_enabled`（`:164`）→ V3 的 `scan_enabled: true` 让**第一帧就进 `SCAN`**（`:525-527`）：车一 launch 就原地转 360°（0.5 rad/s，约 12.5 s），**不等任何目标**。
+2. launch 默认 `goal_x:=8.0 goal_y:=0.0` → 扫完就朝 (8, 0) 开。
+
+板上原来的组合拳是 `goal_x=0/goal_y=0` + `require_goal` 门控 + `scan_enabled: false`，V3 三个都反了。
+
+### 2.3 G3（P0）GNSS 1 Hz 与 V3 里"10 Hz"的假设硬冲突
+
+V3 的 GNSS 调理按 **10 Hz** 设计（`gnss_window: 10` ≈ 1 s 中值）。板上接收机是**固定 1 Hz**（`a3d_robot_overlay.yaml:26` 已记过这个坑），于是：
+
+| 参数 | V3 默认 | 1 Hz 下的实际含义 | 后果 |
+| --- | --- | --- | --- |
+| `gnss_window` | 10 | 中值窗 = **10 s** | 0.26 m/s 行驶时中值滞后最多 **≈2.6 m**，ENU 位置被系统性拖后 |
+| `gnss_min_fixes` | 5 | 要 **5 s** 才定 ENU 原点 | 上电后 5 s 内不出 pose，preflight `planner` 项会先失败 |
+| `gnss_max_age` | 0.5 (s) | 最新 fix 平均已老 0.5 s、最坏 1.0 s（`source_v15.py:375` 用 `now - 最新stamp > 0.5` 直接丢弃） | **约一半的 1 Hz 更新被丢**，ENU 修正时断时续 |
+
+这不是代码 bug，是**采样率假设**没跟硬件对齐；改 3 个数字即可。
+
+### 2.4 G4（P0）`initial_psi` 只能人工给，且没有自动标定
+
+`source_v15.py:384` `self.ekf.initialize(e, n, self.initial_psi)`；`gnss_update_psi: false` → psi **运行期永不被修正**。`gnss_align.py` 里其实有 Umeyama/Huber 的 2D 配准（就是用来算 psi 的），但 `SourceV15` 只从它 import 了 `wrap_angle`，**没接进来**。
+
+psi 错了会怎样：ENU 系整体相对真实东北旋转 → PC 下发的 `(x, y)` 目标点方位系统偏 → 车朝错方向开，而且**不会自愈**。
+
+### 2.5 G5（P1）TF 树整棵换掉
+
+| | V2（现在） | V3 |
+| --- | --- | --- |
+| TF 发布者 | `fast_lio` 发 `map→lio_body`；`run_a3de.sh` 发静态 `lio_body→base_link`（z=−0.195, pitch=−5°） | `a3de_odom` 发 `odom→base_link`；`SourceV15` 发 `enu→odom` |
+| 雷达帧 | FAST-LIO 直接吃 `/livox/lidar`（不做 TF 查询） | `SourceV15.on_cloud` 要 `base_link ← <点云 frame>`（`source_v15.py:558-570`），拿不到就 **整帧丢弃** |
+
+→ 必须新发一条 **`base_link → livox_frame`** 静态 TF（父是 base_link），并且要重新核符号：现在那条是给 FAST-LIO 的 `lio_body`（相机系 z-前）用的，**不能直接照抄**。判据：平地静止时 `enu→base_link` 的 roll/pitch < 1°。
+
+### 2.6 G6（P1）`/odom` 双发布 + 门控拓扑
+
+- V3 的 `a3de_odom` 发 `/odom` 和 TF `odom→base_link`；`pc_telemetry.publish_odom`（`:316-323`）也在发 `/odom`（frame 写死 `map`）→ 两个发布者抢同一话题。
+- 门控要插在 `a3d_e_node` 与 `{a3de_odom, lower_bridge}` 之间，**且 `a3de_odom` 必须订阅门控后的 setpoint**，否则 estop 期间 `a3de_odom` 会照着"没被拦住的指令"积分，位姿越漂越远。
+
+正确拓扑（改动很小）：
+
+```
+a3d_e_node --/a3d/motion_setpoint_raw--> pc_telemetry(门控) --/a3d/motion_setpoint--> a3de_odom
+                                                                                  \--> lower_bridge
+```
+
+### 2.7 G7（P1）编码器遥测没用上 —— 本车本来能做得比 V3 好
+
+`a3de_odom` 的自我定位很克制（`odom.py:8-17`）：`v ← /a3d/motion_setpoint.linear.x`（**指令**）、`yaw ← 陀螺`，"track slip and lateral motion are not observed… 10–20 m 内可用"。
+
+但本车下位机是**有编码器**的：`lower_emulator.py:153-156` 证明 `T` 会回 `TELEM l= r= sl= sr= lp= rp=`（目标/实际 rps），硬件是 JGB37 1980 计数/圈、轮径 50 mm、中心距 150 mm（`docs/LOWER_INTEGRATION.md` §1）。而 `lower_bridge.py` 只解析 `READY/OK/DONE/ERR/WARN/STATUS`，**没有 `T` 分支**（`:239-271`）。
+
+→ 花 ~40 行在 `lower_bridge` 里加 `T` 轮询（10 Hz）+ 发 `/wheel/twist`，把 `a3de_odom` 的 `v` 从"指令"换成"实测"，直接消掉 V3 最大的那条局限。这是**唯一一个"部署 V3 反而能比 V3 更好"的点**。
+
+### 2.8 G8（P1）V3 没有重力低通，我们在 M2 上验证过它有用
+
+`SourceV15._gravity_up()`（`source_v15.py:533-548`）用**单帧** IMU 加速度（或四元数）来 `align_up_to_z`，没有任何时域平滑。两边 `a3d_core.py` 是**同一版**（25248 字节，逐字节相同）→ 我们 11-30 加在 M2 上的 `smooth_up(τ=0.3 s)` **不在 V3 里**。
+
+11-30 实测（地面层、只统计地面带）：格内 z 极差 0.300–0.344 m / `>0.45` 占比 11–18% → 加低通后 0.111–0.299 m / 0–6%。V3 换成了 `sum_z/cnt` 均值（比 last-writer-wins 抗噪一些），但单帧重力方向抖会同时污染 **z 和坡度门控**，建议照搬 `smooth_up`（约 20 行，接口不变）。
+
+### 2.9 G9（P1）静态参数语义变了，别照抄 robot.yaml
+
+| 参数 | 板上 overlay | V3 | 说明 |
+| --- | --- | --- | --- |
+| `map_frame` | `map` | `enu` | 坐标系换了，PC 下发的 `(x,y)` 语义也换：V2 是"上电点前 8 m"，V3 是"原点以东 8 m" |
+| `goal_tolerance` | 0.5 | 1.0 | V3 默认放宽到 1 m（配合 1 m GNSS） |
+| `predict_max_correction` | 0.10 | 0.0 | V3 认为"信任锚点、硬重置"，注释说 0.10 的帽会让 erreached 5 m；**但我们那条 0.10 是给 LIO 跳变兜底的**，换 ENU 后要不要保留得在车上验 |
+| `use_gnss_goal` | true | **false** | V3 由 `SourceV15` 内部消费 GNSS，节点不再做目标方位校正 |
+| `gnss_hold` | **3.0** | 参数**不存在**（硬编码 0.5，`a3d_node.py:447`） | 只在 `use_gnss_goal=true` 时生效，V3 下 moot；但如果谁把它打开就又踩 1 Hz 的坑 |
+| `map_timeout` | 3.0 | 1.0 | 原来 3.0 是因为 `/lio/local_map` p95 2.2 s；V3 的图在节点内生成，1.0 够 |
+| `scan_enabled` / `scan_before_escape` | false / false | true / (params 里 true) | 原来是怕 LIO 纯旋转退化；**V3 没 LIO，可以开**，但见 G2 |
+| `detect_grace_frames` | 200 | 960 | 200 帧@16 Hz=12.5 s 就开始判失败；V3 要 60 s。首跑建议折中取 400–600 |
+
+### 2.10 G10（P2）`local_map_v15.clear()` 仍会把位姿清零
+
+`local_map_v15.py:284` `self.pose[:] = 0.0` —— 和我们在 `local_map.py` 里修的 B1 是同一类隐患。V3 没有清图服务，暂时不会被触发；**但 G1 要重建"清空地图=复位"**，那时候就会踩。改法同 B1：`self.pose = np.zeros(4)`。
+
+### 2.11 G11（P2）B2 那条修复在 V3 里"用不上了"，但别当成已修
+
+V3 的 `startup_spin: false` + `scan` 走**节点级 setpoint**（`scan.py` 注释：「This replaces the old `lower_bridge` action sequence (`L,90` x 4), which depended on a DONE handshake that could report success after a timeout」）→ 我们 B2 修的"`ERR` 之后 `_finish_spin()` 谎报 360°"整条路径被绕开。**不是修好了，是不再走那条路**。`lower_bridge.py` 两边字节相同，B2 的代码**不在 V3 里**；只要有人把 `startup_spin_deg` 打开，坑就回来了。
+
+### 2.12 G12（P2）部署资产缺口
+
+| 项 | 状态 | 处理 |
+| --- | --- | --- |
+| `/dev/a3de_lower` udev 链接 | **未安装** | `sudo install -m644 src/a3de_deploy/udev/99-a3de-lower.rules /etc/udev/rules.d/` + reload；或先 `port:=/dev/ttyACM0` |
+| `.estop` 闩锁 | **存在**（`1796524889`） | 动车轮前 `rm -f .estop` |
+| `a3d_imu_si`（g→m/s²） | 现在必需（FAST-LIO 用） | V3 下**可以去掉**：陀螺已是 rad/s，加速度只用方向（`_gravity_up` 归一化）。少一个节点 |
+| `livox_bridge_tx`（推 PC 点云） | `--mode auto` | V3 下 `cloud` 源（配准后的世界系点云）没了，会退到 `points`（`/livox/lidar` 原始系）→ PC 3D 还能看，但不再是配准图 |
+
+---
+
+## 3. 部署方案
+
+原则：**先把"能开走"和"能停住"分开验**，任何一阶段不达标就停在这一阶段。全程 `.estop` 是最后一道闸，物理急停不撤。
+
+### 阶段 0 — 落盘与静态检查（不接底盘，10 分钟）
+
+```bash
+cd /home/cat/work_space_A3DE
+# 1) V3 源码就位（已做到：v3_host 稀疏检出）
+ls v3_host/src/{a3d_nav,a3de_deploy}
+
+# 2) 单测（已实测 112 passed）
+source env_a3de.sh
+cd v3_host/src/a3d_nav && PYTHONPATH=$PWD:$PYTHONPATH python3 -m pytest test -q
+cd ../a3de_deploy && PYTHONPATH=$PWD:$PYTHONPATH python3 -m pytest test -q
+cd /home/cat/work_space_A3DE
+```
+
+**新建一个 V3 工作区**，不要就地覆盖 `host_stack`（回退要一秒）：
+
+```bash
+mkdir -p v3_ws/src && cd v3_ws/src
+ln -s /home/cat/work_space_A3DE/v3_host/src/a3d_nav .
+ln -s /home/cat/work_space_A3DE/v3_host/src/a3de_deploy .
+# 只补板上要用的：点云/PC 通道沿用 host_stack 的 a3d_bringup
+ln -s /home/cat/work_space_A3DE/host_stack/src/a3d_board_io .
+ln -s /home/cat/work_space_A3DE/host_stack/src/a3d_bringup .
+cd .. && colcon build --symlink-install --packages-up-to a3d_nav a3de_deploy a3d_board_io a3d_bringup \
+  --cmake-args -DCMAKE_BUILD_TYPE=Release
+colcon test --packages-select a3d_nav a3de_deploy && colcon test-result --verbose
+```
+
+验收：`ros2 pkg prefix a3d_nav` 指到 `v3_ws/install/`；`colcon test-result` 无 failed；`fast_lio` **不出现在** `a3d_e_node` 的依赖链里。
+
+### 阶段 1 — 参数落盘（3 个文件，先改这 3 处就能跑，其余沿用 V3 默认）
+
+新建 `v3_ws/src/a3d_board_io/config/a3d_v3_overlay.yaml`（在 `robot.yaml` 之后加载）：
+
+```yaml
+/**:
+  ros__parameters:
+    # ---- 1 Hz GNSS 对齐（G3）----
+    gnss_window: 3          # 3 帧中值 ≈ 3 s；原来是 10 帧=10 s
+    gnss_min_fixes: 3       # 3 s 出原点；原来 5 帧=5 s
+    gnss_max_age: 1.5       # 容忍 1 Hz 的 1 s 间隔；原来 0.5 s 会丢一半更新
+    gnss_update_hz: 1.0
+    gnss_min_sigma: 0.6
+    gnss_gate_chi2: 13.8
+
+    # ---- 起步安全（G2）----
+    scan_enabled: false          # 首跑关掉；阶段 3 再用 launch 参数临时打开
+    scan_before_escape: true     # 逃逸前扫描：收益大，且不需要目标
+    startup_spin: false
+
+    # ---- 目标（配合门控，没目标不许走）----
+    goal_x: 0.0
+    goal_y: 0.0
+    goal_tolerance: 1.0
+
+    # ---- 首跑保守（G9）----
+    v_max: 0.16                  # 先用下限，稳了再抬到 0.26
+    detect_grace_frames: 600
+    log_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_run.csv
+    escape_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_escape.csv
+```
+
+启动参数里替换掉 `fast_lio` 那一档（`run_a3de_v3.sh`，从 `run_a3de.sh` 改 3 段）：
+
+```bash
+# 4. LIO → 换成 a3de_odom（不再启动 fast_lio、不再 source a3d_imu_si）
+st_sup odom ros2 run a3de_deploy a3de_odom --ros-args \
+   -p twist_topic:=/a3d/motion_setpoint -p imu_topic:=/livox/imu \
+   -p odom_topic:=/odom -p publish_tf:=true -p rate:=30.0
+
+# 5. 静态 TF：父 base_link、子 livox_frame（G5；符号要现场核，见下）
+st tf ros2 run tf2_ros static_transform_publisher \
+   --x 0 --y 0 --z 0.195 --roll 0 --pitch 0.0872665 --yaw 0 \
+   --frame-id base_link --child-frame-id livox_frame
+
+# 6. A3D-E：source 换成 localmap_v15，frame 换成 enu
+st_sup a3d ros2 run a3d_nav a3d_e_node --ros-args "${PARAMS[@]}" \
+   -r /a3d/status:=/a3d/status_raw \
+   -r /a3d/motion_setpoint:=/a3d/motion_setpoint_raw \
+   -p use_sim_time:=false -p startup_spin:=false -p scan_enabled:=false
+```
+
+### 阶段 2 — 干跑 + 自检（不接底盘）
+
+```bash
+ros2 launch livox_ros_driver2 msg_MID360s_launch.py          # 雷达，PointCloud2
+./run_a3de_v3.sh --no-chassis                                 # 全栈但不接底盘
+ros2 run a3de_deploy a3de_preflight                           # V3 版自检
+```
+
+日志必须逐条对上（`docs/V3_GNSS_LOCALIZATION.md` §3 给的判据）：
+
+```
+SourceV15: ... yaw=fused frame=enu
+A3D ready: source=localmap_v15 ... frame=enu
+V15 ENU origin lat=... lon=... (first)
+V15 ENU initialised: E=... N=... psi=+0.0deg
+```
+
+`a3de_preflight` 的 V3 项：`imu ≥150 Hz`、`cloud ≥7 Hz`、`odom ≥10 Hz`、`tf`（`enu→base_link` **和** `odom→base_link` 都可查）、`planner`（`/a3d/status` 有、`source anchor ≥2 Hz`、`map_points≥200`）、`gnss ≥5 Hz` ← **这一项在板上必然 FAIL（1 Hz）**，要么把判据改成 ≥0.8 Hz，要么加 `--skip gnss`。
+
+TF 符号核对（G5，关键）：
+```bash
+ros2 run tf2_ros tf2_echo base_link livox_frame     # 应 z≈+0.195, pitch≈+5°
+ros2 run tf2_ros tf2_echo enu base_link             # 平地静止：roll/pitch < 1°
+```
+
+### 阶段 3 — 标定（车轮会转，留 1.5 m 净空，`.estop` 撤掉但手不离开急停）
+
+1. **转向尺度**：`ros2 run a3de_deploy a3de_bench_turn --pose-topic /odom` → 填 `odom_w_scale`。
+2. **前进尺度**：直线 10–20 m，比较指令/实测距离 → `odom_v_scale`；再填 `predict_v_scale`。
+3. **`initial_psi`（G4，最容易翻车的一步）**：两种办法，建议 ②-
+   - ① 摆位法：上电前把车头对准**正东**（ENU +x），`initial_psi: 0.0`。简单粗，但受"对准"精度限制（±3° → 20 m 后 ±1 m）。
+   - ② **用 GNSS 反算（推荐）**：车直行 15–20 m（>10 m 才有可观性），记 `/odom` 的 yaw 与 `/gnss/fix` 两端点的 ENU 位移方位角 `atan2(ΔN, ΔE)`，
+     `initial_psi = bearing_gnss − yaw_odom`，回填后再直行一次复验（目标：指向误差 < 5°）。
+   - ③ 远期：把 `gnss_align.py` 的 Umeyama 接进 `SourceV15` 做在线 psi 初值，或开 `gnss_update_psi: true` 试（V3 标为 experimental）。
+4. **扫描**：`scan_enabled:=true` 跑一次 360°，看是否真的是 12.5 s 转满一圈、`scan.result='angle'`（不是 `timeout`）。
+
+验收：直行 20 m 后 `/odom` 与 GNSS 位置差 < 1.5 m；转向 90° 后 yaw 误差 < 5°。
+
+### 阶段 4 — 低速首跑（接底盘，v_max=0.16）
+
+```bash
+rm -f /home/cat/work_space_A3DE/.estop
+./run_a3de_v3.sh --pc <PC_IP>        # 或先不加 --pc，只看板端日志
+```
+
+观察顺序（每 30 s 一句）：
+- `state=NAVIGATE dist=… theta=… vR=…` 在动、`vR>0`；
+- `escape.mode` 不进 `ESCAPE` 最好；进了就看 `/a3d_e/status` 的 `field_blind` 是不是 `true`（true = 盲逃逸在起作用，**不是停车**）；
+- `V15 GNSS fixes=…` 每 100 帧一条，`sigma` 应该 ~0.6–1.5；
+- `tail -f .a3d_run/telemetry.log` 的 `gate` 字段应为空（`no_goal`/`estop`/`lio_timeout` 都不该出现）。
+
+### 阶段 5 — 接回 PC（G1，这是工作量最大的一块）
+
+`a3d_pc_telemetry` 要改 6 处：
+
+| # | 改法 |
+| --- | --- |
+| 1 | `/lio/odometry` → 订阅 `/odom`（`a3de_odom` 发的），`publish_odom()` 关掉或改成纯透传（G6） |
+| 2 | `lio_timeout` / `lio_far` / `_check_lio_health`：`/odom` 由本进程自己积分，不会再断流 → 这段改成"`/odom` 停滞 >2 s 就报 gate"，自愈逻辑删掉（没东西可重启，除非重启 `a3de_odom`） |
+| 3 | `/a3d/ssmap`：`/lio/local_map` 没了 → 在 `a3d_e_node` 里把 `SourceV15.world_points()`（`source_v15.py:270`）按 `map_frame` 打成 PointCloud2 发出来（约 10 行），`pc_telemetry` 改成订阅它 |
+| 4 | `/a3d/clear_map`：不再重启 LIO，只重启 `a3d_e_node`（+ `a3de_odom`），并把 `restart_patterns` 改成 `a3d_nav/lib/a3d_nav/a3d_e_nod[e],a3de_deploy/lib/a3de_deploy/a3de_odo[m]`；顺手把 G10 的 `local_map_v15.clear()` 改掉 |
+| 5 | 门控策略**加一条**：`require_goal` 同时挡 `SCAN`（否则扫完自转/启动自转仍会被放行，G2） |
+| 6 | 目标坐标系：`/goal_pose` 的 `frame_id` 从 `map` 改成 `enu`（纯标签，节点不校验），但**给操作员的语义要写进页面**：`(x,y)` 现在是"ENU 原点以东/以北" |
+
+验收：PC 上能看到扇区图、局部图、位姿；点"停机"→ 车立刻停；点"前往目标"→ 车动；点"清空地图"→ 12 s 后以当前位姿为原点。
+
+### 回退（1 分钟）
+
+```bash
+./run_a3de_v3.sh --stop
+./run_a3de.sh --stop                      # 旧链路全停
+# 需要回到 V2：直接跑原来的
+./run_a3de.sh --pc <PC_IP>
+```
+
+`host_stack` 一个文件都没动，回退就是换一条启动命令。
+
+---
+
+## 4. 建议顺带做的两件（都小、都直击 V3 的短板）
+
+### 4.1 编码器里程计（G7，~40 行）
+
+`lower_bridge` 加 `T` 轮询（10 Hz，和 `V` 流交错），解析 `TELEM l= r= sl= sr= lp= rp=`，用 `(sl+sr)/2 · 轮径 · 2π` 算 `v_wheel`、`(sr−sl) · 轮距` 算 `ω`，发 `/wheel/twist`；`a3de_odom` 加一个 `use_wheel:=true` 分支用它替代指令 `v`。
+
+价值：把"打滑/侧滑不可观、10–20 m 内可用"变成"实测轮速闭环"，这是 V3 在别的车上做不到、**在你这台车上能做到**的事。风险低（新话题、默认关）。
+
+### 4.2 重力低通（G8，~20 行）
+
+把 11-30 在 M2 上验过的 `smooth_up(acc, prev, dt, tau)` 搬到 `SourceV15.on_imu` + `_gravity_up`，`gravity_lpf_tau: 0.3`。判据用同一套：地面带格内 z 极差 / `>0.45` 占比。
+
+---
+
+## 5. 一行一行的改动清单（照做即可）
+
+| 文件 | 改动 | GAP |
+| --- | --- | --- |
+| `v3_ws/src/a3d_board_io/config/a3d_v3_overlay.yaml` | **新建**，见阶段 1 | G3/G2/G9 |
+| `run_a3de_v3.sh` | 由 `run_a3de.sh` 改：删 `a3d_imu_si`+`fast_lio` 两段，加 `a3de_odom` 段，静态 TF 改父/子帧 | G5/G12 |
+| `v3_host/src/a3d_nav/a3d_nav/source_v15.py` | `on_imu` 加 LPF；（可选）发 `/a3d/ssmap` | G8/G1-3 |
+| `v3_host/src/a3d_nav/a3d_nav/local_map_v15.py:284` | `self.pose[:] = 0.0` → `self.pose = np.zeros(4)` | G10 |
+| `host_stack/src/a3d_board_io/a3d_board_io/pc_telemetry.py` | 6 处，见阶段 5 | G1/G6 |
+| `host_stack/src/a3d_nav/a3d_nav/lower_bridge.py` | 加 `T` 解析 + `/wheel/twist`（可选） | G7 |
+| `a3de_deploy/preflight.py` | `gnss` 判据 ≥5 Hz → ≥0.8 Hz（板上 1 Hz） | G3 |
+
+> 注：前 4 项在 `v3_host`（V3 侧），后 3 项在 `host_stack`（板端适配侧）。**不要**把 `host_stack/src/a3d_nav` 的旧 `a3d_node.py` 覆盖到 V3 上——那会把 `source`/`localmap_frame`/`SourceV15` 全删掉（`a3d_node.py` 的差异只有 229 行 / 18 处 hunk，看着像"小改"，实际是入口）。
+
+---
+
+## 6. 要你定的三件事
+
+1. **定位腿**：直接上 V3（无 LIO，指令推算 + 1 Hz GNSS），还是先做 **V3 + 编码器里程计**（4.1）再上车？后者多半天工作量，但把"打滑不可观"这个最大退化解掉了。我倾向后者。
+2. **PC 侧**：阶段 5 的 `pc_telemetry` 改造（6 处）是现在就做，还是先让 V3 **裸跑**（`--no-pc`，只有板端日志 + `.estop` 手动）跑一轮看算法本体？裸跑最快，但没有 PC 门控，"没目标不走"要靠 `goal_x=0/goal_y=0` + 人盯。
+3. **`predict_max_correction`**：V3 主张 `0.0`（硬重置），我们板上是 `0.10`（给 LIO 跳变兜底）。换 ENU 后 LIO 跳变没有了，但 `a3de_odom` 的积分误差会以其它形式出现——建议首跑先用 `0.0`（V3 默认）并在 CSV 里盯 `perr`，你有空时回一句倾向。
+
+---
+
+## 附：本次取到的 V3 与板上代码的实证差异（备查）
+
+| 文件 | 板上字节 | V3 字节 | 差异性质 |
+| --- | ---: | ---: | --- |
+| `a3d_core.py` | 25248 | 25248 | **完全相同** |
+| `lower_bridge.py` / `lower_emulator.py` / `scan.py` / `plot_*.py` | — | — | **完全相同** |
+| `a3d_e_core.py` | 34848 | 39305 | +4457：`field_blind` 盲逃逸、`goal_side_*`、`close_goal_*`、`goal_tolerance`、`_select_for_dist` |
+| `a3d_e_node.py` | 15259 | 21996 | +6737：`on_goal` 清逃生状态、`force_vp/force_side`、`field_blind` 上报、CSV 追加 |
+| `a3d_node.py` | 43730 | 45736 | +2006 / 229 行 diff：`source`、`localmap_frame`、`SourceV15`、`_pose_from_source`、状态里加 `source`；**删掉 `gnss_hold`** |
+| `pose_predictor.py` | 5943 | 6008 | 微调 |
+| 新增 | — | — | `source_v15.py`(29131)、`local_map_v15.py`(12699)、`yaw_fusion.py`(10147)、`enu_kf.py`(10086)、`gnss_align.py`(7515)、`surface.py`/`surface_map.py`/`surface_builder.py`/`enu_node.py`/`goal_router.py`/`lio_supervisor.py` |
+| `a3de_deploy` | V2 版（launch 起 `fast_lio`+静态TF+`a3d_e_node`+`lower_bridge`；preflight 查 `lio`） | V3 版（`a3de_odom` 替代 `fast_lio`；preflight 查 `odom`；新增 `odom.py`/`odom_math.py`/`a3de_odom`） | 整包替换 |
+
+---
+
+## 9. 实施记录（2026-12-10，落地版）
+
+按"V3 为准 + 编码器里程计 + PC 侧要改"执行完毕，落在分支 **`v3-board`**。
+**没有采用 V3.1 的 `a3de_deploy` 包**（systemd/udev/preflight/turn-bench 那套），
+而是把 V3 的算法本体移植进板端既有的 host_computer 集合
+（`src/a3d_nav` + `src/a3d_board_io` + `tools/run_a3de.sh`）。
+
+### 9.1 做了什么
+
+| 层 | 改动 |
+| --- | --- |
+| 算法本体 | `src/a3d_nav` 整体换成 `v3.1-deploy-ready` 的版本（`source_v15` / `local_map_v15` / `yaw_fusion` / `enu_kf` / `gnss_align` / `pose_predictor`，以及 A3D-E 的 `field_blind` 盲逃逸、`goal_side_*`、`close_goal_*`）|
+| 里程计 | V3 的 `a3de_odom` 折进 `a3d_nav`：`a3d_nav/odom.py` + `odom_math.py` + `scripts/a3d_odom`；**新增 `use_wheel` 分支**，平移用编码器实测、航向仍用陀螺 |
+| 编码器 | `lower_bridge` 每 `wheel_poll_hz`(10 Hz) 发一次 `T`，解析固件回包 `TELEM l= r= sl= sr= lp= rp=`（`Hiwonder/System/app.c` 的 `HOST_CMD_TELEM` 分支，**只读、不打断运动**），按 `[d_m, d_theta, v, w]` 发 `/a3d/odom_cmd`。`wheel_source: rps`（用实测履带 rps，左履带符号由固件已修正）/ `pulses`（用 `lp`/`rp` 计数，需 `left_pulse_sign=-1`）|
+| 局部图 | `SourceV15` 新增 `/a3d/local_map` 发布（2 Hz，世界系 PointCloud2）—— V2 里这张图是 FAST-LIO 的 `/lio/local_map` 话题，V3 的图在节点内，PC 侧需要一个来源 |
+| 重力低通 | `SourceV15.smooth_up()` + `gravity_lpf_tau`：在 200 Hz IMU 上做一阶 IIR（默认 0 = V3 原样，板上 overlay 设 0.3 s）|
+| 启动扫描 | `a3d_node` 新增 `scan_startup`：只跳过**启动**那次 360° 自转，逃逸前扫描照旧（`scan_before_escape`）|
+| 话题拆开 | `a3d_odom` 发 `/a3d/body_odom`（odom 系 + TF `odom→base_link`）；PC 看的 `/odom` 仍由 `pc_telemetry` 从 ENU 位姿转发 —— 两个发布者不再抢同一话题、坐标系也不打架 |
+| PC 侧 | `pc_telemetry`：位姿源 `/lio/odometry`→`/a3d/odometry`，地图源 `/lio/local_map`→`/a3d/local_map`，`/odom` 的 frame 改参数（`enu`），复位目标改成 `a3d_e_node + a3d_odom`，`map_reset_mode=none` 的提示改成 V3 语义；门控参数名 `lio_timeout`/`lio_far` 沿用（PC 页面按名显示）|
+| 参数 | `a3d_board_io/config/a3d_robot_overlay.yaml` 整份按 V3 重写（1 Hz GNSS 三项、ENU、LocalMap、scan、16 Hz 帧数、`predict_max_correction: 0.0`、`goal_tolerance: 1.0`、`escape_min_v_ratio: 0.25`）|
+| 启动 | `tools/run_a3de.sh` 重写：去掉 `a3d_imu_si` 与 `fast_lio`，加 `a3d_odom`，静态 TF 改成 `base_link→livox_frame`（父/子反了），底盘桥带编码器参数，预检加 ENU 初始化判定 |
+| 退役 | `host_stack/src/a3de_deploy`（V2 版部署包）删除；`apply_host_patches.sh` / `run_e2e.sh` 标注为"仅 V2 回退用" |
+
+### 9.2 验证（本机 RK3588 实测）
+
+```
+colcon build  --packages-select a3d_nav a3d_board_io      ✓ 2 包 8.5 s
+colcon test   --packages-select a3d_nav a3d_board_io      ✓ 137 tests, 0 failures
+```
+
+新增单测：`test_odom.py`(13)、`test_lower_telem.py`(4)、`test_gravity_lpf.py`(9)。
+
+**离线冒烟（真实 bag，无硬件、无 LIO、无 GNSS）** —— `tools/a3de_selftest/run_v3_smoke.sh`：
+
+```
+回放 bags/a3d_20261206_100046（/livox/lidar + /livox/imu）→ a3d_odom + SourceV15
+status=123 odometry=123 local_map=11
+local_map points: max=15549 min=2484 n=11      ← 图在长
+pose=(0.291, 0.017)
+status: {'state': 'NAVIGATE', 'source': 'localmap_v15', 'dist': 39.709,
+         'theta': 5.7596, 'v_ratio': 0.4399, 'valid_cells': 22, 'map_points': 4394}
+```
+
+即：**没有 FAST-LIO 也能从 `/livox/lidar` 出 2.5D 图、出 A3D 场、出位姿/状态**。
+这条腿用 `localmap_frame=odom`（不需要 GNSS），等价于 V1.5；ENU 那条腿必须有真 GNSS。
+
+### 9.3 上车还差什么（只能在车上做）
+
+1. **`initial_psi` 标定**（G4）：直行 15–20 m，`initial_psi = GNSS 航迹角 − /a3d/body_odom 的 yaw`，回填后复验指向误差 <5°。这是唯一一个"不做就朝错方向开"的项。
+2. **编码器符号核对**（G7）：手推机器人向前 0.5 m，`/a3d/odom_cmd` 里 `d` 必须是**正**的；若为负，把 `left_pulse_sign` 翻号（`wheel_source=pulses` 时）或检查 `wheel_source=rps` 下 `l/r` 的符号。判据：直行 10 m，`/a3d/body_odom` 的位移与卷尺误差 <5%。
+3. **`odom_v_scale` / `odom_w_scale`**：V3 的 `robot.yaml` 要求用 `a3de_bench_turn` + 直线标定；我们没搬那个脚本，用同一台账本在 `/a3d/body_odom` 上量 `w_measured/w_cmd` 即可。
+4. **udev**：`/dev/a3de_lower` 未安装 → 目前 `run_a3de.sh` 直接用 `/dev/ttyACM0`（`A3D_LOWER_PORT` 可覆盖）。
+5. **`.estop` 闩锁**：动车轮前 `rm -f .estop`。
+6. `a3de_preflight` 没搬（属于 `a3de_deploy`）；现用 `run_a3de.sh --check` + 第 5 步的 ENU 初始化判定代替。若要独立的"一键自检"，后续可从 V3 的 `a3de_deploy/a3de_deploy/preflight.py` 单独抽出来（它已把 `lio` 检查换成 `odom`）。
+
+### 9.4 与第 6 节"要你定的三件事"的对应
+
+| 问题 | 采纳 |
+| --- | --- |
+| 定位腿 | **V3 + 编码器**（`use_wheel=true`，实测轮速；无 TELEM 时自动回退到 V3 上游的指令推算并在 `cmd_fallbacks` 里记账）|
+| PC 侧 | **改**（`pc_telemetry` 6 处，PC 的 web_ui / a3d_pc_win / livox_bridge_tx 仍然一行不改）|
+| `predict_max_correction` | **0.0**（V3 口径）|

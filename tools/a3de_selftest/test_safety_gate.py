@@ -16,8 +16,10 @@ class T(Node):
         self.pub_status = self.create_publisher(String, '/a3d/status_raw', q)
         self.pub_sp = self.create_publisher(Twist, '/a3d/motion_setpoint_raw', q)
         self.pub_goal = self.create_publisher(PoseStamped, '/goal_pose', q)
-        # 门控要求 LIO 在线：合成一条 10 Hz 的 /lio/odometry
-        self.pub_odom = self.create_publisher(Odometry, '/lio/odometry', q)
+        # 门控要求定位在线：合成一条 20 Hz 的 ENU 位姿（V3 是 /a3d/odometry，
+        # V2 是 /lio/odometry —— 用 env 覆盖，默认按 V3）
+        odom_topic = os.environ.get('A3DE_POSE_TOPIC', '/a3d/odometry')
+        self.pub_odom = self.create_publisher(Odometry, odom_topic, q)
         self.out = Twist(); self.n = 0
         self.create_subscription(Twist, '/a3d/motion_setpoint', self.on_out, q)
         self.create_timer(0.05, self.tick)
@@ -30,7 +32,7 @@ class T(Node):
             'valid_cells':48})))
         t = Twist(); t.linear.x = 0.20; t.angular.z = 0.10   # 假指令：非零
         self.pub_sp.publish(t)
-        od = Odometry(); od.header.frame_id='map'; od.child_frame_id='base_link'
+        od = Odometry(); od.header.frame_id='enu'; od.child_frame_id='base_link'
         od.pose.pose.position.x = 0.2; od.pose.pose.orientation.w = 1.0
         self.pub_odom.publish(od)
 

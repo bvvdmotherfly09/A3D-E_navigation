@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
-"""Start the UGV simulation together with the A3D navigation node.
+"""Start the UGV simulation + FAST-LIO2 + the A3D navigation node.
 
 Examples:
-    # default: angle-command mode (firmware-compatible, simulated lower)
     ros2 launch a3d_nav a3d_demo.launch.py headless:=true rviz:=false
-    # old continuous /cmd_vel path
     ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=velocity
-    # real lower controller over UART1 (no Gazebo command emulation)
     ros2 launch a3d_nav a3d_demo.launch.py drive_mode:=angle \
       lower_transport:=serial lower_port:=/dev/ttyUSB0 use_sim_time:=false
 """
@@ -26,6 +23,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description() -> LaunchDescription:
     a3d_share = get_package_share_directory('a3d_nav')
     gazebo_share = get_package_share_directory('ugv_gazebo')
+    lio_share = get_package_share_directory('fast_lio')
 
     sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -38,7 +36,39 @@ def generate_launch_description() -> LaunchDescription:
             'spawn_y': LaunchConfiguration('spawn_y'),
             'spawn_z': LaunchConfiguration('spawn_z'),
             'spawn_yaw': LaunchConfiguration('spawn_yaw'),
+            # FAST-LIO owns map -> lio_body -> base_link; the Gazebo
+            # odom->base_link TF would give base_link two parents.
+            'publish_odom_tf': 'false',
         }.items(),
+    )
+
+    lio = Node(
+        package='fast_lio',
+        executable='fastlio_mapping',
+        name='fast_lio',
+        output='screen',
+        respawn=True,
+        respawn_delay=1.5,
+        parameters=[
+            LaunchConfiguration('lio_config'),
+            {'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
+                                            value_type=bool)},
+        ],
+    )
+
+    # lio_body is the IMU frame.  The URDF mounts the IMU at (0.02, 0, 0.107)
+    # in base_link with a +5 deg pitch, so base_link = T(-0.0106, 0, -0.1083)
+    # * Ry(-5 deg) * lio_body.
+    lio_to_base = Node(
+        package='tf2_ros',
+        executable='static_transform_publisher',
+        name='lio_body_to_base_link',
+        output='log',
+        arguments=['--x', '-0.010598', '--y', '0.0', '--z', '-0.108336',
+                   '--roll', '0.0', '--pitch', '-0.0872665', '--yaw', '0.0',
+                   '--frame-id', 'lio_body', '--child-frame-id', 'base_link'],
+        parameters=[{'use_sim_time': ParameterValue(
+            LaunchConfiguration('use_sim_time'), value_type=bool)}],
     )
 
     angle_condition = IfCondition(PythonExpression([
@@ -52,6 +82,8 @@ def generate_launch_description() -> LaunchDescription:
         executable='a3d_node',
         name='a3d_node',
         output='screen',
+        respawn=True,
+        respawn_delay=1.5,
         parameters=[
             os.path.join(a3d_share, 'config', 'a3d_params.yaml'),
             {
@@ -68,23 +100,148 @@ def generate_launch_description() -> LaunchDescription:
                 'debug_dir': LaunchConfiguration('debug_dir'),
                 'dump_every': ParameterValue(LaunchConfiguration('dump_every'),
                                              value_type=int),
-                'map_enabled': ParameterValue(LaunchConfiguration('map_enabled'),
-                                              value_type=bool),
-                'use_map_for_a3d': ParameterValue(LaunchConfiguration('use_map_for_a3d'),
-                                                  value_type=bool),
+                'dump_max': ParameterValue(LaunchConfiguration('dump_max'),
+                                           value_type=int),
                 'dbscan_enabled': ParameterValue(LaunchConfiguration('dbscan_enabled'),
                                                  value_type=bool),
                 'control_rate_hz': ParameterValue(
                     LaunchConfiguration('control_rate_hz'), value_type=float),
+                'pose_predict': ParameterValue(
+                    LaunchConfiguration('pose_predict'), value_type=bool),
+                'pose_update_hz': ParameterValue(
+                    LaunchConfiguration('pose_update_hz'), value_type=float),
+                'predict_v_scale': ParameterValue(
+                    LaunchConfiguration('predict_v_scale'), value_type=float),
+                'predict_w_scale': ParameterValue(
+                    LaunchConfiguration('predict_w_scale'), value_type=float),
+                'predict_max_correction': ParameterValue(
+                    LaunchConfiguration('predict_max_correction'),
+                    value_type=float),
                 'a3d_voxel': ParameterValue(
                     LaunchConfiguration('a3d_voxel'), value_type=float),
-                'icp_mode': LaunchConfiguration('icp_mode'),
-                'map_window': ParameterValue(LaunchConfiguration('map_window'),
-                                             value_type=float),
+                'warmup_frames': ParameterValue(
+                    LaunchConfiguration('warmup_frames'), value_type=int),
                 'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                                value_type=bool),
+                # The ENU bridge owns the global frame and GNSS.  A3D plans
+                # directly in ENU against the ENU goal given by the operator.
+                'map_frame': 'enu',
+                'local_map_topic': ParameterValue(PythonExpression([
+                    "'/a3d/local_surface' if '",
+                    LaunchConfiguration('use_surface_map'),
+                    "' == 'true' else '/enu/local_map'"]),
+                    value_type=str),
+                'use_gnss_goal': False,
+                'scan_enabled': ParameterValue(
+                    LaunchConfiguration('scan_enabled'), value_type=bool),
+                'scan_rate': ParameterValue(
+                    LaunchConfiguration('scan_rate'), value_type=float),
+                'scan_timeout': ParameterValue(
+                    LaunchConfiguration('scan_timeout'), value_type=float),
             },
         ],
+    )
+
+
+    # ENU bridge: LIO increments + gated GNSS -> ENU pose/TF and ENU 15 m map.
+    # A3D/A3D-E are configured with map_frame:=enu and /enu/local_map.
+    enu = Node(
+        package='a3d_nav',
+        executable='enu_bridge',
+        name='enu_bridge',
+        output='screen',
+        parameters=[{
+            'lio_map_frame': 'map',
+            'enu_frame': 'enu',
+            'base_frame': 'base_link',
+            'gnss_topic': '/gnss/fix',
+            'lio_local_map_topic': '/lio/local_map',
+            'enu_local_map_topic': '/enu/local_map',
+            'odom_topic': '/odom_enu',
+            'rate_hz': 10.0,
+            'map_rate_hz': 5.0,
+            'gnss_update_hz': ParameterValue(
+                LaunchConfiguration('gnss_update_hz'), value_type=float),
+            'gnss_ref_mode': LaunchConfiguration('gnss_ref_mode'),
+            'gnss_ref_lat': ParameterValue(
+                LaunchConfiguration('gnss_ref_lat'), value_type=float),
+            'gnss_ref_lon': ParameterValue(
+                LaunchConfiguration('gnss_ref_lon'), value_type=float),
+            'gnss_sigma': ParameterValue(
+                LaunchConfiguration('gnss_sigma'), value_type=float),
+            'gnss_gate_chi2': 9.21,
+            'initial_psi': ParameterValue(
+                LaunchConfiguration('initial_psi'), value_type=float),
+            'auto_align': ParameterValue(
+                LaunchConfiguration('auto_align'), value_type=bool),
+            'update_psi': ParameterValue(
+                LaunchConfiguration('update_psi'), value_type=bool),
+            'auto_align_min_dist': 5.0,
+            'reanchor_time': 10.0,
+            'reanchor_dist': 2.0,
+            'log_csv': LaunchConfiguration('enu_log_csv'),
+            # Rotation-only ZUPT: suppress FAST-LIO x/y while the tracks
+            # only turn in place (A3D-E escape / startup scan).
+            'cmd_topic': '/a3d/motion_setpoint',
+            'zupt_enable': True,
+            'zupt_v_eps': 0.03,
+            'zupt_w_eps': 0.10,
+            'cmd_timeout': 0.5,
+            # physical-speed gate + faster re-anchor when the LIO degrades
+            'max_lio_speed': 0.6,
+            'degraded_reanchor_time': 2.0,
+            'degraded_reanchor_rejects': 3,
+            'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
+                                           value_type=bool),
+        }],
+    )
+
+    # M2: 2.5D ground surface built from FAST-LIO's M1.  A3D consumes this
+    # instead of the raw 3D map; M1 itself is untouched.
+    surface = Node(
+        package='a3d_nav',
+        executable='surface_builder',
+        name='surface_builder',
+        output='screen',
+        parameters=[
+            os.path.join(a3d_share, 'config', 'surface_params.yaml'),
+            {
+                'use_sim_time': ParameterValue(
+                    LaunchConfiguration('use_sim_time'), value_type=bool),
+                'resolution': ParameterValue(
+                    LaunchConfiguration('surface_resolution'), value_type=float),
+                'min_component_cells': ParameterValue(
+                    LaunchConfiguration('surface_min_component_cells'),
+                    value_type=int),
+                'dump_dir': LaunchConfiguration('surface_dump_dir'),
+                'dump_every': ParameterValue(
+                    LaunchConfiguration('surface_dump_every'), value_type=int),
+                'dump_max': ParameterValue(
+                    LaunchConfiguration('surface_dump_max'), value_type=int),
+                'freeze_on_degraded': True,
+            },
+        ],
+        condition=IfCondition(LaunchConfiguration('use_surface_map')),
+    )
+
+    # P1: reset FAST-LIO + A3D-E when the LIO keeps degrading.  The launch
+    # respawns both processes; enu_bridge/surface_builder re-anchor on /lio/reset.
+    supervisor = Node(
+        package='a3d_nav',
+        executable='lio_supervisor',
+        name='lio_supervisor',
+        output='screen',
+        parameters=[{
+            'enabled': True,
+            'a3d_pattern': 'a3d_node',
+            'degraded_time': 2.0,
+            'cooldown': 20.0,
+            'max_resets': 4,
+            'health_timeout': 3.0,
+            'use_sim_time': ParameterValue(
+                LaunchConfiguration('use_sim_time'), value_type=bool),
+        }],
+        condition=IfCondition(LaunchConfiguration('lio_reset_enable')),
     )
 
     lower_emulator = Node(
@@ -95,6 +252,16 @@ def generate_launch_description() -> LaunchDescription:
         parameters=[{
             'forward_speed': ParameterValue(LaunchConfiguration('lower_speed'),
                                             value_type=float),
+            'speed_scale': ParameterValue(
+                LaunchConfiguration('sim_speed_scale'), value_type=float),
+            'yaw_scale': ParameterValue(
+                LaunchConfiguration('sim_yaw_scale'), value_type=float),
+            'cmd_delay': ParameterValue(
+                LaunchConfiguration('sim_cmd_delay'), value_type=float),
+            'v_deadband': ParameterValue(
+                LaunchConfiguration('sim_v_deadband'), value_type=float),
+            'w_deadband': ParameterValue(
+                LaunchConfiguration('sim_w_deadband'), value_type=float),
             'use_sim_time': ParameterValue(LaunchConfiguration('use_sim_time'),
                                            value_type=bool),
         }],
@@ -156,13 +323,72 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('dump_npy', default_value=''),
         DeclareLaunchArgument('debug_dir', default_value=''),
         DeclareLaunchArgument('dump_every', default_value='60'),
-        DeclareLaunchArgument('map_enabled', default_value='true'),
-        DeclareLaunchArgument('use_map_for_a3d', default_value='true'),
+        DeclareLaunchArgument('dump_max', default_value='4'),
         DeclareLaunchArgument('dbscan_enabled', default_value='true'),
-        DeclareLaunchArgument('control_rate_hz', default_value='20.0'),
+        DeclareLaunchArgument('control_rate_hz', default_value='16.0',
+                              description='fr2: A3D control frame rate [Hz]'),
+        DeclareLaunchArgument('pose_predict', default_value='true',
+                              description='dead-reckon the pose between LIO anchors'),
+        DeclareLaunchArgument('pose_update_hz', default_value='0.0',
+                              description='fr1 cap for LIO anchors; 0 = every frame'),
+        DeclareLaunchArgument('predict_v_scale', default_value='1.0',
+                              description='track forward scale for dead reckoning'),
+        DeclareLaunchArgument('predict_w_scale', default_value='1.0',
+                              description='track yaw-rate scale for dead reckoning'),
+        DeclareLaunchArgument('predict_max_correction', default_value='0.0',
+                              description='0 = hard-reset the predictor at each anchor'),
+        DeclareLaunchArgument('sim_speed_scale', default_value='1.0',
+                              description='emulator: forward slip scale'),
+        DeclareLaunchArgument('sim_yaw_scale', default_value='1.0',
+                              description='emulator: turn-efficiency scale'),
+        DeclareLaunchArgument('sim_cmd_delay', default_value='0.0',
+                              description='emulator: command latency [s]'),
+        DeclareLaunchArgument('sim_v_deadband', default_value='0.0',
+                              description='emulator: forward dead-band [m/s]'),
+        DeclareLaunchArgument('sim_w_deadband', default_value='0.0',
+                              description='emulator: yaw dead-band [rad/s]'),
         DeclareLaunchArgument('a3d_voxel', default_value='0.20'),
-        DeclareLaunchArgument('icp_mode', default_value='none'),
-        DeclareLaunchArgument('map_window', default_value='40.0'),
+        DeclareLaunchArgument('warmup_frames', default_value='60',
+                              description='ENU bridge settles before A3D plans'),
+        DeclareLaunchArgument('gnss_ref_mode', default_value='fixed',
+                              description='fixed = use gnss_ref_lat/lon; first = first fix'),
+        DeclareLaunchArgument('gnss_ref_lat', default_value='39.9042',
+                              description='ENU origin latitude (sim world reference)'),
+        DeclareLaunchArgument('gnss_ref_lon', default_value='116.4074',
+                              description='ENU origin longitude (sim world reference)'),
+        DeclareLaunchArgument('gnss_sigma', default_value='5.0',
+                              description='fallback GNSS horizontal sigma [m]'),
+        DeclareLaunchArgument('gnss_update_hz', default_value='1.0',
+                              description='low-rate GNSS/EKF update [Hz]'),
+        DeclareLaunchArgument('initial_psi', default_value='0.0',
+                              description='initial map->ENU yaw [rad]; auto_align refines it'),
+        DeclareLaunchArgument('auto_align', default_value='false',
+                              description='optional: bootstrap map->ENU yaw after 5 m; off in sim because map==ENU'),
+        DeclareLaunchArgument('update_psi', default_value='false',
+                              description='experimental: let GNSS update psi after enough turning'),
+        DeclareLaunchArgument('lio_reset_enable', default_value='true',
+                              description='reset FAST-LIO+A3D on sustained LIO degradation'),
+        DeclareLaunchArgument('use_surface_map', default_value='true',
+                              description='A3D consumes the M2 2.5D ground surface'),
+        DeclareLaunchArgument('surface_resolution', default_value='0.20',
+                              description='M2 cell size [m]'),
+        DeclareLaunchArgument('surface_dump_dir', default_value='',
+                              description='optional: dump M1/M2 keyframes here'),
+        DeclareLaunchArgument('surface_dump_every', default_value='50',
+                              description='dump every N M2 builds'),
+        DeclareLaunchArgument('surface_dump_max', default_value='30'),
+        DeclareLaunchArgument('surface_min_component_cells', default_value='15',
+                              description='drop fragmented M2 patches smaller than this'),
+        DeclareLaunchArgument('scan_enabled', default_value='false',
+                              description='in-place 360 deg scan before navigation'),
+        DeclareLaunchArgument('scan_rate', default_value='0.6',
+                              description='scan turn rate [rad/s]'),
+        DeclareLaunchArgument('scan_timeout', default_value='45.0',
+                              description='scan timeout [s]'),
+        DeclareLaunchArgument('enu_log_csv', default_value='',
+                              description='optional ENU EKF diagnostic CSV'),
+        DeclareLaunchArgument('lio_config', default_value=os.path.join(
+            lio_share, 'config', 'lio_sim.yaml')),
         DeclareLaunchArgument('drive_mode', default_value='angle'),
         DeclareLaunchArgument('lower_transport', default_value='sim'),
         DeclareLaunchArgument('lower_port', default_value='/dev/ttyUSB0'),
@@ -176,11 +402,18 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('wait_for_done', default_value='true'),
         DeclareLaunchArgument('control_mode', default_value='direct'),
-        DeclareLaunchArgument('startup_spin', default_value='true'),
-        DeclareLaunchArgument('startup_spin_deg', default_value='360.0'),
+        DeclareLaunchArgument('startup_spin', default_value='false',
+                              description='Lower-bridge action spin (L,90 x 4); '
+                                          'off by default, the node SCAN is used.'),
+        DeclareLaunchArgument('startup_spin_deg', default_value='0.0'),
         DeclareLaunchArgument('startup_spin_chunk_deg', default_value='90.0'),
         DeclareLaunchArgument('startup_spin_timeout', default_value='60.0'),
         sim,
+        lio,
+        lio_to_base,
+        enu,
+        surface,
+        supervisor,
         a3d,
         lower_emulator,
         lower_bridge,

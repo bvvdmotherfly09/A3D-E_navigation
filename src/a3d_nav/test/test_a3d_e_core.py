@@ -42,8 +42,9 @@ def test_escape_virtual_target_prefers_rear_hemisphere():
     res.goal_bearing = 0.0
     esc = A3DEscape(p, EscapeParams(detect_grace_frames=0, detect_grace=0.0, selector='greedy',
                                     d1_frames=2, w_goal=2.0, w_rear=2.5))
-    esc.update(res, np.zeros(4), 10.0, 0.0)
-    esc.update(res, np.zeros(4), 10.0, 0.2)
+    # Outside the close-goal band: the rear bias must dominate.
+    esc.update(res, np.zeros(4), 20.0, 0.0)
+    esc.update(res, np.zeros(4), 20.0, 0.2)
     assert esc.mode == 'ESCAPE'
     delta = abs(math.atan2(math.sin(res.angles[esc.virtual_sector]),
                            math.cos(res.angles[esc.virtual_sector])))
@@ -279,3 +280,49 @@ def test_note_scan_rebases_the_escape_clocks():
     assert esc.vp_best_dist == float('inf')
     assert esc.d1_count == 0
     assert esc.progress_stalled is False
+
+
+def test_blind_escape_when_no_field_candidate():
+    """All 144 cells blocked: the full A3D-E stack must still start and move."""
+    p, res = make_result()
+    res.h[:] = 0.0
+    res.ti[:] = 0.0
+    res.candidates[:] = False
+    res.v_ratio = 0.0
+    res.n_valid_cells = 0
+    esc = A3DEscape(p, EscapeParams(
+        detect_grace_frames=0, detect_grace=0.0, selector='greedy',
+        d1_frames=2, escape_min_v_ratio=0.25))
+    esc.goal = (20.0, 0.0)
+    esc.update(res, np.zeros(4), 15.0, 0.0)
+    esc.update(res, np.zeros(4), 15.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    assert esc.field_blind
+    assert esc.virtual_sector >= 0
+    assert res.v_ratio >= 0.25          # speed floor, not h_i=0
+    # rear sector is preferred (the way back out)
+    delta = abs(math.atan2(math.sin(res.angles[esc.virtual_sector]),
+                           math.cos(res.angles[esc.virtual_sector])))
+    assert delta > math.pi / 2.0
+
+    # a M2-sampled rear point still aims the blind escape
+    esc.set_virtual_point((-3.0, 0.0), res, np.zeros(4))
+    assert res.v_ratio >= 0.25
+    assert abs(abs(math.atan2(math.sin(res.theta), math.cos(res.theta)))
+               - math.pi) < 0.3
+
+
+def test_close_goal_escape_prefers_goal_side():
+    """Inside 15 m the rear bias is weakened; do not run away from the goal."""
+    p, res = make_result()
+    res.v_ratio = 0.0
+    res.goal_bearing = 0.0
+    esc = A3DEscape(p, EscapeParams(
+        detect_grace_frames=0, detect_grace=0.0, selector='greedy',
+        d1_frames=2))
+    esc.update(res, np.zeros(4), 10.0, 0.0)
+    esc.update(res, np.zeros(4), 10.0, 0.2)
+    assert esc.mode == 'ESCAPE'
+    delta = abs(math.atan2(math.sin(res.angles[esc.virtual_sector]),
+                           math.cos(res.angles[esc.virtual_sector])))
+    assert delta < math.pi / 2.0

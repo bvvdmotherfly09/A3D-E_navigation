@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# ⚠ **V2 / FAST-LIO 链路专用**（要 fast_lio + imu_si + 合成静止场景）。
+# 板上已切到 V3（无 LIO），看 V3 的离线冒烟请用 ./run_v3_smoke.sh。
+#
 # 端到端自检（无硬件）：bag 回放 → LIO → A3D-E → 遥测适配层
 set +u
 HERE="$(cd "$(dirname "$0")" && pwd)"

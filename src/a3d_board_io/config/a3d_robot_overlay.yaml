@@ -1,86 +1,138 @@
 # 板上实车覆盖层（在 a3d_params.yaml + a3d_e_params.yaml 之后加载）
 #
+# **V3**：`source=localmap_v15` + P0 航向 + GNSS ENU，**没有 FAST-LIO**
+# （LIO 已放弃）。V3 上游默认值来自 `v3.1-deploy-ready` 的
+# `src/a3de_deploy/config/robot.yaml`；本文件只写"板上必须显式确认"或
+# "与 V3 默认不同"的项。
+#
 # 键名必须是 `/**`：launch_ros 会把 per-run 覆盖写进一个 "/**" 文件，
 # rclpy 里"精确节点名块"优先级高于通配块，写成 `a3d_e_node:` 会静默压掉所有
-# launch 参数（Host 的 robot.yaml 里也专门写了这条坑）。
-#
-# 只放"与 Host 的 robot.yaml 不同"或"板上必须显式确认"的项，其余沿用上游。
+# launch 参数。
 /**:
   ros__parameters:
     use_sim_time: false
 
-    # ---- LIO 接口 ------------------------------------------------------
-    local_map_topic: /lio/local_map   # 15 m 球，map 系，重力对齐
-    map_frame: map
+    # ---- V3 数据源 / 坐标系 ---------------------------------------------
+    source: localmap_v15        # V1.5 2.5D LocalMap（不是 fastlio_m2）
+    localmap_frame: enu         # 图在 odom，输出位姿/点云在 ENU
+    yaw_source: fused           # P0：ZARU + 零偏补偿
+    map_frame: enu
     base_frame: base_link
-    # 局部图断流门限。上游默认 1.0 s（仿真 5 Hz 稳定）。本机实测板上
-    # /lio/local_map 名义 5 Hz，实际 p50=258 ms 但 p95=2.2 s、max=2.75 s
-    # （3.5–5 万点/帧，重建/裁剪时会出现长间隔）。1.0 s 会让 A3D 大部分时间
-    # 直接 return、根本不发指令。取 3.0 s：0.26 m/s 下只等效 0.8 m 地图滞后。
-    map_timeout: 3.0
+    # 局部图在节点内生成（不是 /lio/local_map 话题），不再需要 V2 那个 3.0 s
+    # 宽容窗口；V3 默认 1.0，板上取 1.5 s 兜住偶发掉帧。
+    map_timeout: 1.5
+    use_gnss_goal: false        # GNSS 由 SourceV15 内部消费，节点不再自己修目标
 
-    # GNSS：目标方位/距离用 GNSS 校正（PC 页面的「前往目标」就是 GNSS 经纬度
-    # 换算过来的），局部图与 yaw 仍然由 LIO 负责。
-    use_gnss_goal: true
+    # ---- 话题 -----------------------------------------------------------
+    cloud_topic: /livox/lidar   # livox_ros_driver2 xfer_format:=1（PointCloud2）
+    imu_topic: /livox/imu
+    # 车体里程计：a3d_odom 发（odom 系 + TF odom->base_link）。
+    # **不是** PC 看的 /odom —— 那个是 a3d_pc_telemetry 转发的 ENU 位姿，
+    # 两个发布者不能抢同一个话题。
+    odom_topic: /a3d/body_odom
     gnss_topic: /gnss/fix
-    # 板上 GNSS **固定 1 Hz**（硬件能力，不可提频）。上游把"GNSS 算不算新鲜"的
-    # 窗口硬编码成 0.5 s，1 Hz 下目标方位/距离校正会每半秒"生效/失效"来回跳。
-    # 本值配合 apply_host_patches.sh 的补丁 2（把 0.5 s 参数化）使用：
-    # 3.0 s > 1 s 间隔 → 稳态下始终生效；GNSS 真断了 3 s 后自动退出。
-    gnss_hold: 3.0
+    use_odom_twist: true        # 用 /odom 的 twist 增量（而不是位姿直接跳变）
+    local_map_pub_topic: /a3d/local_map
+    local_map_pub_hz: 2.0
+    publish_local_map: true
 
-    # ---- 起点安全 ------------------------------------------------------
-    # 目标先给成原点（= 上电位姿）：即便上游没有 require_goal，车也只会"原地不动"。
-    # 真正的"没目标不许走"由 a3d_board_io/pc_telemetry.py 的门控实现。
-    goal_x: 0.0
-    goal_y: 0.0
-    goal_tolerance: 0.5
+    # ---- GNSS：板上接收机固定 1 Hz --------------------------------------
+    # V3 上游按 10 Hz 设计（window=10 ≈ 1 s 中值）。1 Hz 下这三个值必须改：
+    #   window=10   → 中值窗 10 s，0.26 m/s 行驶时位置滞后最多 ≈2.6 m
+    #   min_fixes=5 → 上电 5 s 才定 ENU 原点
+    #   max_age=0.5 → 1 Hz 下约一半的更新因为"太旧"被丢
+    gnss_ref_mode: first
+    gnss_sigma: 1.0             # 无协方差时的兜底 [m]
+    gnss_min_sigma: 0.6         # 中值后的下限（1 m 单点 GNSS 不该被当 0.3 m）
+    gnss_update_hz: 1.0
+    gnss_window: 3              # 3 帧中值 ≈ 3 s（V3 默认 10）
+    gnss_min_fixes: 3           # 3 s 出原点（V3 默认 5）
+    gnss_max_age: 1.5           # 容忍 1 Hz 的 1 s 间隔（V3 默认 0.5）
+    gnss_gate_chi2: 13.8
+    # odom → ENU 的初始帧旋转。**必须现场标定**：psi 错了整个 ENU 系相对
+    # 东北旋转，目标方位系统性偏，且运行期不会自愈（gnss_update_psi=false）。
+    # 标定法：直行 15–20 m，initial_psi = GNSS 航迹角 − /a3d/body_odom 的 yaw。
+    initial_psi: 0.0
+    gnss_update_psi: false
 
-    # ---- 稳定域（实车非对称，安全边界）--------------------------------
-    r_min: 0.6          # LIO 的 3D 图保留 0.4–1.0 m 近场；1.0 m 会留盲区
+    # ---- V1.5 LocalMap --------------------------------------------------
+    map_enabled: true
+    use_map_for_a3d: true
+    map_res: 0.15
+    map_half_extent: 60.0
+    map_radius: 15.0
+    map_window: 40.0
+    map_window_mode: distance   # 时间窗会让停车时把图清空
+    map_window_dist: 10.0
+    map_window_ticks: 400
+    icp_iters: 6
+    icp_mode: none              # 图靠 odom+IMU 递推，不做点云配准
+    max_point_range: 13.0
+    min_point_range: 0.5
+    source_warmup_frames: 10
+    # 重力方向低通 [s]。0 = V3 上游行为（每帧瞬时加速度）。
+    # 0.3 是 2026-11-30 在真实 bag 上扫出来的最优（地面层格内 z 极差
+    # 0.30–0.34 m → 0.11–0.21 m，>0.45 m 的格占比 11–18% → 0–6%）。
+    gravity_lpf_tau: 0.3
+
+    # ---- 稳定域（实车非对称，安全边界）----------------------------------
+    r_min: 0.6                  # 雷达近场盲区；1.0 m 会留死角
     r_max: 6.0
-    min_points: 4       # 0.2 m 体素图在 6 m 处每 1×0.57 m 格约 5 点
+    min_points: 4
     flatness_threshold: 0.92
     min_path_cells: 2
     require_near_cell: false
     max_cell_height_range: 0.45
 
-    # ---- 底盘（与本机实测一致：满载约 0.26 m/s）-----------------------
+    # ---- 底盘 -----------------------------------------------------------
     drive_mode: angle
-    v_max: 0.26
+    v_max: 0.26                 # 满载实测约 0.26 m/s（下位机上限 L2.0/R1.9 rps）
     v_min: 0.16
     max_yaw_rate: 0.6
     turn_in_place_angle: 1.1
     lookahead: 1.0
+    goal_tolerance: 1.0         # V3 口径（末端 1 m）；V2 曾是 0.5
 
-    # ---- 起步 / 扫描：**全部关掉原地自转** ----------------------------
-    # LIO 对纯旋转是退化的（Host 文档 §2.4；本机实测 115 s 内造假位移 58.8 m）。
-    startup_spin: false       # 桥那边同时传 startup_spin_deg:=0.0
-    scan_enabled: false       # 待评估分支 feat/enu-b2（scan 速率实验）再考虑
-    scan_before_escape: false
+    # ---- 扫描 -----------------------------------------------------------
+    # V2 里 scan 全关是因为 FAST-LIO 对纯旋转退化（实测 115 s 造假位移 58.8 m）。
+    # V3 没有 LIO，旋转不再有害；但**启动即自转**仍然不安全（没有目标、
+    # 操作员未必在旁边），所以只关掉启动那一次。
+    startup_spin: false         # 下位机的 L,90 动作自转：不用（节点级 scan 取代）
+    scan_enabled: true
+    scan_startup: false         # 只跳过启动扫描；逃逸前扫描照常
+    scan_before_escape: true
+    scan_rate: 0.5
+    scan_angle_deg: 360.0
+    scan_timeout: 60.0
 
-    # ---- 位姿解耦（fr1 = LIO 锚点 10 Hz，fr2 = 控制 16 Hz）------------
+    # ---- 位姿解耦（fr1 = 源锚点，fr2 = 控制 16 Hz）----------------------
     control_rate_hz: 16.0
     pose_predict: true
     pose_update_hz: 0.0
     predict_max_dt: 0.25
-    predict_v_scale: 1.0      # 用 preflight/bench 标定后回填
+    predict_v_scale: 1.0        # 用 bench_turn / 直线标定后回填
     predict_w_scale: 1.0
     predict_reset_blend: 1.0
-    predict_max_correction: 0.10
+    # V3 主张 0.0（硬重置、信任锚点）。V2 的 0.10 是给 LIO 跳变兜底的，
+    # LIO 没了就不需要了；如果实车出现锚点跳变再往上调。
+    predict_max_correction: 0.0
 
-    # ---- A3D-E 脱困 ----------------------------------------------------
+    # ---- A3D-E 脱困 -----------------------------------------------------
     escape_enabled: true
     escape_selector: sa
-    # 实车比仿真慢：给逃逸更多墙钟时间再 ABORT
-    max_escape_time: 420.0
-    vp_progress_frames: 200
+    escape_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_escape.csv
+    max_escape_time: 420.0      # 实车比仿真慢
+    max_escape_resets: 3
+    vp_progress_frames: 160     # V3：16 Hz 下 10 s（V2 是 20 Hz 的 200）
     vp_progress_radius: 1.0
     d2_enabled: true
-    detect_grace_frames: 200
+    # V3 用 960（60 s @16 Hz）等"开到凹腔"；我们是近距离短任务，
+    # 600 = 37.5 s 折中。**不停车**由 field_blind 兜底，不靠这个窗口。
+    detect_grace_frames: 600
+    # 全场没有可行扇区时仍然走（V3 的盲逃逸速度下限），这是"不停车"的落点
+    escape_min_v_ratio: 0.25
 
-    # ---- 日志 ----------------------------------------------------------
+    # ---- 日志 -----------------------------------------------------------
     log_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_run.csv
-    escape_csv: /home/cat/work_space_A3DE/.a3d_run/a3de_escape.csv
     debug_period: 40
     debug_dir: ''

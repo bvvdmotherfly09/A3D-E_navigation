@@ -1,4 +1,9 @@
 #!/usr/bin/env bash
+# ⚠ 仅用于 **旧链路（V2 / FAST-LIO）**。2026-12 起板上跑 V3
+# （localmap_v15 + P0 + GNSS ENU，无 LIO），V3 的 a3d_node 里**没有**
+# gnss_hold 参数，也不需要 fast_lio —— 对 V3 源码跑本脚本没有意义。
+# 保留它只为回退到 V2 时能一键复原那两处上板补丁。
+#
 # 对 Host_Computer 的源码打"上板必需的补丁"（幂等，可重复跑）
 #
 #   ./apply_host_patches.sh <host_src_root> [--deskew]

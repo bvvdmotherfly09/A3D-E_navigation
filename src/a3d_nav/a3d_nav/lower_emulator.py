@@ -23,10 +23,10 @@ requested track speed.
 """
 
 import math
+from collections import deque
 
 import rclpy
 from geometry_msgs.msg import Twist, Vector3
-from nav_msgs.msg import Odometry
 from rclpy.node import Node
 from sensor_msgs.msg import Imu
 from std_msgs.msg import String
@@ -52,7 +52,6 @@ class LowerEmulator(Node):
         self.reply_topic = str(self.declare_parameter('reply_topic', '/lower/reply').value)
         self.cmd_vel_topic = str(self.declare_parameter('cmd_vel_topic', '/cmd_vel').value)
         self.imu_topic = str(self.declare_parameter('imu_topic', '/livox/imu').value)
-        self.odom_topic = str(self.declare_parameter('odom_topic', '/odom').value)
 
         self.rate_hz = float(self.declare_parameter('rate_hz', 50.0).value)
         self.forward_speed = float(self.declare_parameter('forward_speed', 0.30).value)
@@ -71,6 +70,16 @@ class LowerEmulator(Node):
         self.track_gauge = float(self.declare_parameter('track_gauge', 0.15).value)
         self.direct_timeout = float(self.declare_parameter('direct_timeout', 60.0).value)
 
+        # ---- real-vehicle imperfections (deployment testing) -------------
+        # These default to 'ideal' and are only used by runs/deploy/ fault
+        # injection: they model track slip, turn-efficiency error, UART/board
+        # latency and the command dead-band of the real chassis.
+        self.speed_scale = float(self.declare_parameter('speed_scale', 1.0).value)
+        self.yaw_scale = float(self.declare_parameter('yaw_scale', 1.0).value)
+        self.cmd_delay = float(self.declare_parameter('cmd_delay', 0.0).value)
+        self.v_deadband = float(self.declare_parameter('v_deadband', 0.0).value)
+        self.w_deadband = float(self.declare_parameter('w_deadband', 0.0).value)
+
         self.ready = False
         self.ready_at = None
         self.last_ready = 0.0
@@ -87,25 +96,27 @@ class LowerEmulator(Node):
         self.direct_left = 0.0
         self.direct_right = 0.0
         self.last_direct = 0.0
+        self.zero_latched = True     # nothing commanded yet
 
         self.yaw = 0.0
         self.yaw_raw = 0.0
         self.yaw_valid = False
-        self.odom_yaw = 0.0
         self.last_yaw_sample = 0.0
+        self._delay_q = deque()      # (due_sim, v, w) when cmd_delay > 0
 
         self.cmd_vel_pub = self.create_publisher(Twist, self.cmd_vel_topic, 10)
         self.reply_pub = self.create_publisher(String, self.reply_topic, 10)
         self.create_subscription(String, self.cmd_topic, self.on_cmd, 20)
         self.create_subscription(Imu, self.imu_topic, self.on_imu, 50)
-        self.create_subscription(Odometry, self.odom_topic, self.on_odom, 20)
         self.create_timer(1.0 / max(self.rate_hz, 1.0), self.tick)
 
         self.get_logger().info(
             f'lower emulator: v={self.forward_speed:.2f}m/s '
             f'turn={self.turn_min_rate:.2f}-{self.turn_max_rate:.2f}rad/s '
             f'tol={self.turn_tol_deg:.1f}deg yaw@{self.yaw_rate_hz:.0f}Hz '
-            f'cmd={self.cmd_topic}')
+            f'cmd={self.cmd_topic} fault={self.speed_scale:.2f}/'
+            f'{self.yaw_scale:.2f}/{self.cmd_delay:.2f}s/'
+            f'{self.v_deadband:.2f}/{self.w_deadband:.2f}')
 
     # ------------------------------------------------------------------ helpers
     def now_s(self) -> float:
@@ -116,22 +127,27 @@ class LowerEmulator(Node):
         self.get_logger().debug(f'<- {text}')
 
     def stop_motion(self) -> None:
+        """Stop and latch a single zero Twist.
+
+        The zero is published once, not on every 50 Hz tick: a persistent zero
+        stream would fight any other /cmd_vel publisher (the A3D node in
+        velocity mode) and would also blip the tracks to zero between two V
+        commands.  The latch is re-armed whenever motion starts.
+        """
         self.state = 'idle'
         self.target_distance = None
         self.target_yaw = None
         self.direct_left = 0.0
         self.direct_right = 0.0
-        self.cmd_vel_pub.publish(Twist())
+        if not self.zero_latched:
+            self.cmd_vel_pub.publish(Twist())
+            self.zero_latched = True
 
     def on_imu(self, msg: Imu) -> None:
         q = msg.orientation
         if (q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w) > 0.25:
             self.yaw_raw = quat_yaw(q.x, q.y, q.z, q.w)
             self.yaw_valid = True
-
-    def on_odom(self, msg: Odometry) -> None:
-        q = msg.pose.pose.orientation
-        self.odom_yaw = quat_yaw(q.x, q.y, q.z, q.w)
 
     def _status(self) -> str:
         age = max(0.0, self.now_s() - self.last_yaw_sample)
@@ -164,11 +180,16 @@ class LowerEmulator(Node):
             except (ValueError, IndexError):
                 self.reply('ERR')
                 return
-            self.stop_motion()
+            # Apply the new track speeds directly: zeroing here would make
+            # every V command blip the tracks to 0 (measured: -25% yaw at
+            # 20 Hz).  Only the action state is cleared.
+            self.target_distance = None
+            self.target_yaw = None
             self.direct_left, self.direct_right = l, r
             self.state = 'direct'
             self.last_direct = self.now_s()
             self.first_cmd = True
+            self.zero_latched = False
             self.reply(f'OK V {l:.3f} {r:.3f}')
             return
 
@@ -223,15 +244,15 @@ class LowerEmulator(Node):
             self.reply('READY' if self.yaw_valid else 'READY NOYAW')
 
         # QMI8658-class yaw loop: update at ~30 Hz, not at the IMU's 200 Hz.
+        # The emulated QMI8658 only has the IMU; no /odom fallback is used.
         if self.yaw_valid:
             if now - self.last_yaw_sample >= 1.0 / max(self.yaw_rate_hz, 1.0):
                 self.yaw = self.yaw_raw
                 self.last_yaw_sample = now
-        else:
-            self.yaw = self.odom_yaw
 
         dt = 1.0 / max(self.rate_hz, 1.0)
         if self.state == 'forward':
+            self.zero_latched = False
             v = self.direction * self.forward_speed
             self.cmd_vel_pub.publish(Twist(linear=Vector3(x=v)))
             self.travel += self.forward_speed * dt
@@ -247,14 +268,33 @@ class LowerEmulator(Node):
             else:
                 vl = self.direct_left * 2.0 * math.pi * self.wheel_radius
                 vr = self.direct_right * 2.0 * math.pi * self.wheel_radius
+                v_cmd = 0.5 * (vl + vr)
+                w_cmd = (vr - vl) / self.track_gauge
+                # real chassis: slip scales forward, turn efficiency scales yaw,
+                # the firmware ignores sub-dead-band commands, and the UART +
+                # speed-loop add a transport delay.
+                v_cmd *= self.speed_scale
+                w_cmd *= self.yaw_scale
+                if abs(v_cmd) < self.v_deadband:
+                    v_cmd = 0.0
+                if abs(w_cmd) < self.w_deadband:
+                    w_cmd = 0.0
+                if self.cmd_delay > 0.0:
+                    # replay the command from `cmd_delay` seconds ago
+                    self._delay_q.append((now, v_cmd, w_cmd))
+                    cut = now - self.cmd_delay
+                    while self._delay_q and self._delay_q[0][0] < cut:
+                        _, v_cmd, w_cmd = self._delay_q.popleft()
+                self.zero_latched = False
                 self.cmd_vel_pub.publish(Twist(
-                    linear=Vector3(x=0.5 * (vl + vr)),
-                    angular=Vector3(z=(vr - vl) / self.track_gauge)))
+                    linear=Vector3(x=v_cmd),
+                    angular=Vector3(z=w_cmd)))
         elif self.state == 'turn':
             err = wrap_angle(self.target_yaw - self.yaw)
             w = clamp(self.turn_kp * err, -self.turn_max_rate, self.turn_max_rate)
             if abs(w) < self.turn_min_rate and abs(err) > math.radians(self.turn_tol_deg):
                 w = math.copysign(self.turn_min_rate, err)
+            self.zero_latched = False
             self.cmd_vel_pub.publish(Twist(angular=Vector3(z=w)))
             if abs(err) <= math.radians(self.turn_tol_deg):
                 letter = 'L' if self.turn_deg > 0 else 'R'
@@ -266,8 +306,8 @@ class LowerEmulator(Node):
                 deg = self.turn_deg
                 self.stop_motion()
                 self.reply(f'DONE {letter} {deg:.1f} TIMEOUT')
-        else:
-            self.cmd_vel_pub.publish(Twist())
+        # idle: stop_motion() already latched a single zero; do not republish,
+        # otherwise a 50 Hz zero stream would keep overriding other publishers
 
 
 def main() -> None:
@@ -277,17 +317,9 @@ def main() -> None:
         rclpy.spin(node)
     except KeyboardInterrupt:
         pass
-    except Exception as exc:  # noqa: BLE001
-        # Ctrl-C / SIGTERM 正常退出，别打 traceback（ExternalShutdownException /
-        # RCLError 是 rclpy 在信号处理里二次 shutdown 抛的，属正常收尾）
-        if type(exc).__name__ not in ('ExternalShutdownException', 'RCLError'):
-            raise
     finally:
         node.destroy_node()
-        try:
-            rclpy.shutdown()
-        except Exception:  # noqa: BLE001 - 已经被信号处理关过了
-            pass
+        rclpy.shutdown()
 
 
 if __name__ == '__main__':

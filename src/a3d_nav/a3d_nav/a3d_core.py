@@ -110,44 +110,6 @@ class A3DResult:
 # --------------------------------------------------------------------------- #
 # Rotations / leveling
 # --------------------------------------------------------------------------- #
-def quat_is_identity(q, tol: float = 0.05) -> bool:
-    """四元数是否"没在转"（≈ 单位四元数）。
-
-    Livox Mid-360 的 IMU **不提供姿态**：``/livox/imu`` 的 ``orientation``
-    恒为 (0,0,0,1)、``orientation_covariance`` 全 0。如果直接拿它算航向就永远是 0，
-    地图会在机器人转弯时按"没转"插入点云（2026-11-29 室外实测：机器人转了
-    360°，而地图 pose 的 yaw 全程 0.0°）。
-    """
-    if q is None:
-        return True
-    x, y, z, w = (float(v) for v in q)
-    return (abs(x) + abs(y) + abs(z)) <= tol and abs(abs(w) - 1.0) <= tol
-
-
-def pick_yaw(imu_q, odom_yaw: float, source: str = 'auto') -> float:
-    """挑一个可用的航向。
-
-    * ``source='odom'``：总是用 /odom 的 yaw（陀螺积分，推荐实车）；
-    * ``source='imu'``：总是用 IMU 四元数；
-    * ``source='auto'``（默认）：IMU 姿态恒为单位四元数（Livox 就是这样）时
-      退回 /odom，否则用 IMU。
-    """
-    src = str(source or 'auto').lower()
-    if src == 'odom':
-        return float(odom_yaw)
-    if src == 'imu':
-        return float(quat_yaw_of(imu_q)) if imu_q is not None else float(odom_yaw)
-    if imu_q is None or quat_is_identity(imu_q):
-        return float(odom_yaw)
-    return float(quat_yaw_of(imu_q))
-
-
-def quat_yaw_of(q) -> float:
-    """Yaw from a quaternion (x, y, z, w)."""
-    x, y, z, w = (float(v) for v in q)
-    return float(np.arctan2(2.0 * (w * z + x * y), 1.0 - 2.0 * (y * y + z * z)))
-
-
 def quat_to_matrix(x: float, y: float, z: float, w: float) -> np.ndarray:
     """Quaternion (x, y, z, w) -> 3x3 rotation matrix."""
     n = np.sqrt(x * x + y * y + z * z + w * w)
@@ -198,67 +160,6 @@ def up_from_imu_quaternion(qx: float, qy: float, qz: float, qw: float) -> np.nda
     R = quat_to_matrix(qx, qy, qz, qw)
     up = R.T @ np.array([0.0, 0.0, 1.0])
     return up / max(np.linalg.norm(up), 1e-9)
-
-
-def smooth_up(acc: np.ndarray, prev: np.ndarray | None, dt: float,
-              tau: float) -> np.ndarray | None:
-    """加速度计重力方向的一阶低通（M2）。返回**单位向量**，`acc` 无效返回 prev。
-
-    为什么必须低通（2026-11-30 实车实测）：
-
-    加速度计测的是「重力 + 运动加速度」。履带一颠簸方向就偏几度，而
-    ``a3d_node._gravity_up()`` 以前直接拿瞬时值做水平化，于是**每一帧整片点云
-    被拧歪一个不同的角度**。这个角度误差在 r 米处直接变成 ``r·σ`` 的高程误差，
-    同一片地面在不同帧被写进地图时 z 就差得很多。
-
-    实测数据（`bags/a3d_20261130_122621`）：
-
-    * 加速度计倾角抖动：pitch 1 s 窗 std **2.64°**、roll **3.43°**（合成 4.33°）；
-    * 真实融合地图逐格 ``|Δz|`` 随距离**线性**增长（1–2 m: 0.063 → 6–9 m: 0.432 m），
-      反解出角度误差 **2.4–2.6°** —— 与上面的抖动完全对得上，说明"地图糊开"
-      的主因就是这个角度误差，而不是融合策略；
-    * 只按"抖动"算，τ=1.0 s 可把倾角抖动从 4.33° 压到 **0.72°**（6×）；
-    * 但在真实 bag 上做端到端 A/B（看地图每格 z 的跨帧 σ），最优并不在长 τ：
-      τ=0.1→2.2×、**0.2→3.07×**、**0.3→3.05×**、0.5→2.50×、1.0→2.02×、3.0→1.56×。
-      原因是 τ 太长会**滞后真实的俯仰变化**（车在不平地面是真的在俯仰的），
-      滞后本身就是误差。所以要选 0.2–0.3 s，而不是"越大越好"。
-
-    Parameters
-    ----------
-    acc : 加速度计原始读数（任意量纲；内部会归一化，并处理 z 方向）
-    prev : 上一次的输出（单位向量），首次传 None
-    dt : 距上一次的时间间隔 [s]
-    tau : 时间常数 [s]；``<= 0`` 表示关闭低通（复现旧行为）
-
-    Notes
-    -----
-    用一阶 IIR（EMA）+ 重新归一化。归一化保证输出仍是单位向量，
-    否则限幅/夹角计算会漂。``dt`` 应取**IMU 实际采样间隔**（200 Hz → 5 ms），
-    不是在雷达帧率上算，否则时间常数的物理含义会差 20 倍。
-    """
-    if acc is None:
-        return prev
-    a = np.asarray(acc, dtype=float)
-    if not np.all(np.isfinite(a)):
-        return prev
-    if a[2] < 0.0:          # gz 上报比力，水平时 +z；这里统一成"朝上"
-        a = -a
-    n = float(np.linalg.norm(a))
-    if n < 1e-6:
-        return prev
-    u = a / n
-    if tau <= 0.0 or prev is None:
-        return u
-    dt = float(dt)
-    if not np.isfinite(dt) or dt <= 0.0 or dt > 0.5:
-        # 时间戳异常或中断太久：直接以新观测重启，别把旧值拖进来
-        return u
-    alpha = dt / (tau + dt)
-    f = (1.0 - alpha) * np.asarray(prev, dtype=float) + alpha * u
-    nf = float(np.linalg.norm(f))
-    if nf < 1e-9:
-        return u
-    return f / nf
 
 
 # --------------------------------------------------------------------------- #
@@ -669,3 +570,25 @@ def motion_command(err: float, v_ratio: float, v_max: float, v_min: float,
     v = min(v, v_max) if v_max > 0.0 else v
     w = 2.0 * v * math.sin(err) / max(lookahead, 0.2)
     return float(v), float(max(-max_yaw_rate, min(max_yaw_rate, w)))
+
+
+# --------------------------------------------------------------------------- #
+# FAST-LIO map -> gravity-aligned body frame
+# --------------------------------------------------------------------------- #
+def map_to_level_body(pts_world: np.ndarray, pose) -> np.ndarray:
+    """Transform gravity-aligned map points into the body frame.
+
+    ``pose`` is (x, y, z, yaw) of base_link in the map.  FAST-LIO's output map
+    is already gravity-aligned (R_align), so only the yaw is removed; z stays
+    vertical and the points remain a valid input for A3D's slope fit.
+    """
+    pts = np.asarray(pts_world, dtype=float)
+    if pts.size == 0:
+        return pts.reshape(0, 3)
+    x, y, z, yaw = (float(v) for v in pose)
+    c, s = math.cos(yaw), math.sin(yaw)
+    dx = pts[:, 0] - x
+    dy = pts[:, 1] - y
+    bx = c * dx + s * dy
+    by = -s * dx + c * dy
+    return np.stack([bx, by, pts[:, 2] - z], axis=1)

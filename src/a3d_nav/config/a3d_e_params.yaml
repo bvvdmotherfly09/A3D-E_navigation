@@ -16,7 +16,7 @@
     d1_v_ratio: 0.05
     d1_time: 3.0
     # D2 position stagnation
-    d2_enabled: false
+    d2_enabled: true     # physical jams (planner sees free, robot does not move)
     d2_window: 10.0
     d2_displacement: 0.5
     # D3 heading oscillation; only counts as deadlock if best_dist has not
@@ -33,15 +33,16 @@
     d4_stall_time: 30.0
     # Control-frame progress window (odometry checkpoint): a checkpoint is
     # placed at the current pose; the robot must get progress_radius away from
-    # it within progress_frames control frames (20 Hz), otherwise ESCAPE.
-    # NOTE: 100 frames at 20 Hz is only 5 s, while 3 m at v_max=0.28 m/s needs
-    # 10.7 s, so 100 frames would fire on a healthy robot.  500 frames = 25 s.
-    d1_frames: 60
-    d2_window_frames: 200
-    d3_window_frames: 200
+    # it within progress_frames control frames, otherwise ESCAPE.
+    # Unified comparison: control_rate=16 Hz; windows converted from the old
+    # 20 Hz reference by x0.8 so the *seconds* match.
+    d1_frames: 48
+    d2_window_frames: 160
+    d3_window_frames: 160
+    d4_frames: 32
     progress_radius: 2.0
-    progress_frames: 300
-    detect_grace_frames: 1200
+    progress_frames: 240
+    detect_grace_frames: 960   # 60 s at 16 Hz (V1.5's 1200 @ 20 Hz)
 
     # give the robot time to actually reach the concave on the slow VM;
     # deployment runs reach it in ~60 s as well
@@ -69,6 +70,21 @@
     vp_angle_hi2: 260.0
     vp_lateral_min: 3.0
     vp_arrive: 0.8
+    # P0.5 goal-side bypass point (first point only)
+    goal_side_point: true
+    goal_side_dist: 20.0
+    goal_side_angle_lo: 35.0
+    goal_side_angle_hi: 100.0
+    goal_side_dist_min: 4.0
+    goal_side_dist_max: 12.0
+    goal_side_slope: 18.0
+    goal_side_dz_min: -0.8
+    goal_side_dz_max: 0.6
+    # debug/reproduction: force the first escape point to +1/-1 side; 0=auto
+    force_side: 0
+    # If the A3D field has no traversable cell at all, still drive the escape
+    # point/rear sector at this speed floor (the point is sampled on M2).
+    escape_min_v_ratio: 0.25
     # side waypoint chain: keep chaining on the same side of the GA line until
     # the phase of the current point around the goal has moved by this much
     phase_stop_deg: 30.0
@@ -83,7 +99,7 @@
     max_escape_level: 2
     max_escape_resets: 3
     vp_progress_radius: 0.5     # [m] the VP distance must improve by this
-    vp_progress_frames: 200     # [frames @ 20 Hz = 10 s]
+    vp_progress_frames: 160     # 10 s at 16 Hz (was 200 @ 20 Hz)
     l2_side_flip: true
     l2_dist_scale: 1.5
 
@@ -93,6 +109,10 @@
     w_h: 1.0
     w_goal: 2.0
     w_rear: 2.5
+    # P0 close-goal policy: weaker rear bias + early exit in the last 10 m
+    close_goal_dist: 15.0
+    close_goal_w_rear: 1.0
+    close_goal_exit_dist: 12.0
     w_fail: 0.5
     w_stability: 0.5
 

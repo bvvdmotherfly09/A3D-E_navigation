@@ -2,10 +2,10 @@
 
 背景
 ----
-板端要跑 Host_Computer 最新整套（`fast_lio` + `a3d_e_node` + `lower_bridge`），
-而 PC 侧那套（`web_ui.py` + `a3d_pc_win.py` + `livox_bridge_tx.py`）是按
-`integration-final` 的话题契约写的。本节点就是这两套之间的适配器，
-目标是 **PC 侧一行代码都不用改**。
+板端跑 **V3**（`localmap_v15` 2.5D + P0 航向 + GNSS ENU，**没有 FAST-LIO**：
+V3 起已放弃 LIO），而 PC 侧那套（`web_ui.py` + `a3d_pc_win.py` +
+`livox_bridge_tx.py`）是按 `integration-final` 的话题契约写的。本节点就是
+这两套之间的适配器，目标是 **PC 侧一行代码都不用改**。
 
 做法：在 launch 里对 `a3d_e_node` 做两条 remap，把"名字让出来"：
 
@@ -18,14 +18,24 @@
                          （web_ui 靠 goal 做「前往目标」闭环回显）
     /a3d/sectors         27 个 float = 24×h + theta + v_ratio + dist
                          （a3d_pc_win.py 的 24 相位面板要求这个布局）
-    /a3d/ssmap           LIO 15 m 局部图转发（bag 地图回放 / 离线分析用）
-    /odom, /odom/status  bag 话题表与「定位健康度」用
-    /a3d/clear_map       Trigger 服务 = "复位"：重启 fast_lio + a3d_e_node，
-                         以当前位姿为新原点，并**作废旧目标**（必须重新下发）。
-                         LIO 的 ikd-Tree 没有"清空"接口，搬迁后只能重来一份。
+    /a3d/ssmap           节点内 2.5D 局部图（`/a3d/local_map`）转发
+    /odom, /odom/status  **ENU 全局位姿**与「定位健康度」
+    /a3d/clear_map       Trigger 服务 = "复位"：重启 a3d_e_node + a3d_odom，
+                         以当前位姿为新原点，并**作废旧目标**（必须重新下发）
     /a3d/motion_setpoint 安全门控后的转发：
-                         未收到目标 / 停机闩锁 / LIO 断流 → 发零速，
+                         未收到目标 / 停机闩锁 / 定位断流 → 发零速，
                          等价于原来的 `require_goal` + `WAIT_GOAL`
+
+V3 与 V2 的差别（本节点唯一需要关心的地方）
+------------------------------------------
+* 位姿来源：`/lio/odometry`（FAST-LIO，map 系）→ `/a3d/odometry`
+  （`a3d_e_node` 在 **ENU** 系里规划后发出的位姿）。
+* 局部图来源：`/lio/local_map` → `/a3d/local_map`（`SourceV15` 自己发）。
+* 车体里程计：`a3d_odom` 发 `/a3d/body_odom`（odom 系 + TF `odom->base_link`），
+  与这里的 `/odom`（ENU，给 PC）**不是同一个话题**，故意分开，否则两个
+  发布者抢 `/odom` 且坐标系不同。
+* `lio_timeout` / `lio_far` 两个门控名字沿用旧名（PC 页面按它显示），
+  含义变成"定位（ENU 位姿）断流 / 飞掉"。
 """
 from __future__ import annotations
 
@@ -60,7 +70,7 @@ class PcTelemetry(Node):
         self.raw_status = {}                 # Host a3d_e_node 的 /a3d/status_raw
         self.raw_stamp = 0.0
         self.escape_status = {}              # /a3d_e/status
-        self.pose = None                     # (x, y, z, yaw) from /lio/odometry
+        self.pose = None                     # (x, y, z, yaw) from /a3d/odometry (ENU)
         self.pose_stamp = 0.0
         self.setpoint_raw = Twist()          # /a3d/motion_setpoint_raw
         self.setpoint_stamp = 0.0
@@ -74,28 +84,41 @@ class PcTelemetry(Node):
 
         self.estop_file = str(self.declare_parameter(
             'estop_file', ESTOP_FILE).value)
-        self.lio_timeout = float(self.declare_parameter('lio_timeout', 1.0).value)
+        # V3：定位位姿来自 a3d_e_node 的 ENU 输出（V2 是 /lio/odometry）。
+        # 门控参数名 lio_timeout / lio_far 保留旧名（PC 页面按它显示），
+        # 含义变成"ENU 位姿断流 / 飞掉"。
+        self.odom_topic = str(self.declare_parameter(
+            'odom_topic', '/a3d/odometry').value)
+        self.local_map_topic = str(self.declare_parameter(
+            'local_map_topic', '/a3d/local_map').value)
+        self.odom_frame = str(self.declare_parameter(
+            'odom_frame', 'enu').value)
+        self.lio_timeout = float(self.declare_parameter('lio_timeout', 1.5).value)
         self.setpoint_timeout = float(
             self.declare_parameter('setpoint_timeout', 0.5).value)
         self.publish_hz = float(self.declare_parameter('publish_hz', 10.0).value)
         self.sector_hz = float(self.declare_parameter('sector_hz', 2.0).value)
         self.require_goal = bool(
             self.declare_parameter('require_goal', True).value)
-        # ---- 复位（PC「清空地图」按钮）：LIO 没有清空接口，只能重启重来 ----
-        # map_reset_mode: restart  = 重启 fast_lio + a3d_e_node（推荐）
+        # ---- 复位（PC「清空地图」按钮）：重启重来，以当前位姿为新原点 ----
+        # V3 没有 LIO/ikd-Tree，图在 a3d_e_node 进程里（SourceV15 的 LocalMap），
+        # 而且 ESCAPE 状态机里还存着旧坐标系下的虚拟目标点 —— 所以重启
+        # a3d_e_node 是唯一正确的"复位"；a3d_odom 一起重启，位姿归零后与
+        # 新图对齐。
+        # map_reset_mode: restart  = 重启 a3d_e_node + a3d_odom（推荐）
         #                 none     = 旧行为，只回一句"不能清"（不推荐）
         self.map_reset_mode = str(
             self.declare_parameter('map_reset_mode', 'restart').value).lower()
-        # 注意：**不能按进程名杀**。fastlio_mapping 是真二进制（名字对得上），
-        # 但 a3d_e_node 是 python 脚本、进程名是 python3。所以按"安装路径"匹配；
-        # 方括号是防自杀技巧（让 pkill 的 pattern 不会匹配到含同名字符串的 shell）。
+        # 注意：**不能按进程名杀**。这些节点都是 python 脚本、进程名是
+        # python3。所以按"安装路径"匹配；方括号是防自杀技巧（让 pkill 的
+        # pattern 不会匹配到含同名字符串的 shell）。
         self.restart_patterns = [t.strip() for t in str(self.declare_parameter(
             'restart_patterns',
-            'fast_lio/lib/fast_lio/fastlio_mappin[g],'
-            'a3d_nav/lib/a3d_nav/a3d_e_nod[e]').value).split(',') if t.strip()]
+            'a3d_nav/lib/a3d_nav/a3d_e_nod[e],'
+            'a3d_nav/lib/a3d_nav/a3d_odo[m]').value).split(',') if t.strip()]
         self.reset_grace = float(
             self.declare_parameter('reset_grace', 12.0).value)
-        # LIO 掉线自愈：曾经正常过、之后断流超过这么久 → 自动重启一次
+        # 定位断流自愈：曾经正常过、之后断流超过这么久 → 自动重启一次
         self.lio_autorestart = bool(
             self.declare_parameter('lio_autorestart', True).value)
         self.lio_restart_after = float(
@@ -107,8 +130,8 @@ class PcTelemetry(Node):
         self._auto_restarts = 0
         self.reset_count = 0
         self.last_reset_reason = ''
-        # LIO 发散保护：局部图只有 15 m，位姿跑到 200 m 外一定是 EKF 跑飞了
-        # （本机实测过一次：在 bag 的运动段初始化 LIO，位姿直接到 1.4e4 m）。
+        # 位姿发散保护：ENU 位姿离原点超过这个半径，一定是 EKF/里程计跑飞了
+        # （V2 时实测过一次：在 bag 的运动段初始化 LIO，位姿直接到 1.4e4 m）。
         self.max_pose_radius = float(
             self.declare_parameter('max_pose_radius', 200.0).value)
         self.pose_jump_warn = float(
@@ -130,9 +153,10 @@ class PcTelemetry(Node):
 
         self.create_subscription(String, '/a3d/status_raw', self.on_status, qos)
         self.create_subscription(String, '/a3d_e/status', self.on_escape, qos)
-        self.create_subscription(Odometry, '/lio/odometry', self.on_lio, sensor_qos)
-        self.create_subscription(PointCloud2, '/lio/local_map', self.on_local_map,
+        self.create_subscription(Odometry, self.odom_topic, self.on_pose,
                                  sensor_qos)
+        self.create_subscription(PointCloud2, self.local_map_topic,
+                                 self.on_local_map, sensor_qos)
         self.create_subscription(Twist, '/a3d/motion_setpoint_raw',
                                  self.on_setpoint, qos)
         self.create_subscription(PoseStamped, '/goal_pose', self.on_goal, qos)
@@ -148,8 +172,11 @@ class PcTelemetry(Node):
         self.create_service(Trigger, '/a3d/clear_map', self.on_clear_map)
         self.create_timer(1.0 / max(1.0, self.publish_hz), self.tick)
         self.get_logger().info(
-            f'PC 遥测适配层启动：require_goal={self.require_goal} '
-            f'lio_timeout={self.lio_timeout}s setpoint_timeout={self.setpoint_timeout}s')
+            f'PC 遥测适配层启动（V3：无 LIO）：require_goal={self.require_goal} '
+            f'pose={self.odom_topic}[{self.odom_frame}] '
+            f'map={self.local_map_topic} '
+            f'pose_timeout={self.lio_timeout}s '
+            f'setpoint_timeout={self.setpoint_timeout}s')
 
     # ------------------------------------------------------------ callbacks
     def on_status(self, msg: String) -> None:
@@ -165,7 +192,8 @@ class PcTelemetry(Node):
         except Exception:  # noqa: BLE001
             pass
 
-    def on_lio(self, msg: Odometry) -> None:
+    def on_pose(self, msg: Odometry) -> None:
+        """ENU 定位位姿（a3d_e_node 输出的 /a3d/odometry）。"""
         p = msg.pose.pose.position
         xy = (float(p.x), float(p.y))
         if self._last_pose_xy is not None:
@@ -177,9 +205,9 @@ class PcTelemetry(Node):
                 if now - self._jump_log_t > 5.0:
                     self._jump_log_t = now
                     self.get_logger().warning(
-                        f'LIO 位姿单帧跳变 {d:.2f} m（({self._last_pose_xy[0]:.1f},'
+                        f'定位位姿单帧跳变 {d:.2f} m（({self._last_pose_xy[0]:.1f},'
                         f'{self._last_pose_xy[1]:.1f}) → ({xy[0]:.1f},{xy[1]:.1f})）'
-                        f' —— 可能是初始化没在静止状态下完成，或 EKF 发散')
+                        f' —— GNSS 重锚点、psi 纠偏，或 EKF 发散')
         self._last_pose_xy = xy
         self.pose = (xy[0], xy[1], float(p.z),
                      yaw_of(msg.pose.pose.orientation))
@@ -213,9 +241,9 @@ class PcTelemetry(Node):
             response.success = False
             response.message = json.dumps({
                 'ok': False,
-                'reason': 'lio_no_grid',
-                'msg': ('LIO 模式没有可清的栅格（map_reset_mode=none）。'
-                        '需要归零请重启 fast_lio。'),
+                'reason': 'reset_disabled',
+                'msg': ('map_reset_mode=none：不重启节点就没法归零。'
+                        'V3 的图在 a3d_e_node 进程内，请用 restart 模式。'),
             }, ensure_ascii=False)
             return response
 
@@ -224,9 +252,9 @@ class PcTelemetry(Node):
         response.message = json.dumps({
             'ok': True,
             'reason': '',
-            'action': 'lio_restart',
+            'action': 'a3de_restart',
             'killed': killed,
-            'msg': (f'已复位：已请求重启 LIO + A3D-E（{len(self.restart_patterns)} 个目标）。'
+            'msg': (f'已复位：已请求重启 A3D-E + 里程计（{len(self.restart_patterns)} 个目标）。'
                     f'约 {self.reset_grace:.0f} s 后地图以**当前位姿**为新原点，'
                     f'旧目标已作废 —— 请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。'),
         }, ensure_ascii=False)
@@ -316,7 +344,7 @@ class PcTelemetry(Node):
     def publish_odom(self, msg: Odometry) -> None:
         od = Odometry()
         od.header.stamp = msg.header.stamp
-        od.header.frame_id = 'map'
+        od.header.frame_id = self.odom_frame     # V3 = enu（V2 是写死的 map）
         od.child_frame_id = 'base_link'
         od.pose = msg.pose
         od.twist = msg.twist
@@ -334,6 +362,7 @@ class PcTelemetry(Node):
                            if self.goal is not None else None)
         payload['goal_received'] = self.goal is not None
         payload['lio_ok'] = (time.monotonic() - self.pose_stamp) < self.lio_timeout
+        payload['odom_frame'] = self.odom_frame
         payload['pose_jump_m'] = round(self.pose_jump_m, 2)
         payload['reset_count'] = int(self.reset_count)
         payload['resetting'] = time.monotonic() < self._resetting_until
@@ -372,15 +401,18 @@ class PcTelemetry(Node):
             'motion': {'blocked': self._blocked_reason() == 'lio_timeout'},
             'cmd_src': 'setpoint',
             # LIO 化的新信息
+            # 键名沿用 'lio'（PC 页面/文档按它取），含义是 ENU 定位新鲜度
             'lio': {'ok': (now - self.pose_stamp) < self.lio_timeout,
-                    'age': round(now - self.pose_stamp, 2)},
+                    'age': round(now - self.pose_stamp, 2),
+                    'topic': self.odom_topic,
+                    'frame': self.odom_frame},
             'gate': self._blocked_reason(),
             'estop': self._estop_active(),
         }
         self.odom_status_pub.publish(String(data=json.dumps(payload, ensure_ascii=False)))
 
-    def _check_lio_health(self) -> None:
-        """LIO 曾经好过、之后长时间断流 → 自动复位一次（户外够不着板子时救命）。"""
+    def _check_pose_health(self) -> None:
+        """定位曾经好过、之后长时间断流 → 自动复位一次（户外够不着板子时救命）。"""
         now = time.monotonic()
         fresh = self.pose_stamp and (now - self.pose_stamp) < self.lio_timeout
         if fresh:
@@ -397,10 +429,10 @@ class PcTelemetry(Node):
         self._auto_restarts += 1
         self._lio_ever_ok = False
         self._request_reset(
-            f'LIO 断流 {(now - self.pose_stamp):.0f}s（自动 #{self._auto_restarts}）')
+            f'定位断流 {(now - self.pose_stamp):.0f}s（自动 #{self._auto_restarts}）')
 
     def tick(self) -> None:
-        self._check_lio_health()
+        self._check_pose_health()
         self._gate_and_forward()
         self.publish_status()
         self.publish_sectors()

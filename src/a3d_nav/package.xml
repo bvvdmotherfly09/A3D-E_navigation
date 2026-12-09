@@ -15,13 +15,14 @@
   <exec_depend>nav_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
   <exec_depend>std_msgs</exec_depend>
-  <exec_depend>std_srvs</exec_depend>
   <exec_depend>visualization_msgs</exec_depend>
   <exec_depend>tf2_ros</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-matplotlib</exec_depend>
   <exec_depend>python3-serial</exec_depend>
-  <exec_depend>ugv_gazebo</exec_depend>
+  <!-- NOTE: no dependency on ugv_gazebo.  The demo launch files need the
+       simulator, but the navigation package itself must stay installable on
+       the vehicle (see src/a3de_deploy). -->
   <exec_depend>launch</exec_depend>
   <exec_depend>launch_ros</exec_depend>
 

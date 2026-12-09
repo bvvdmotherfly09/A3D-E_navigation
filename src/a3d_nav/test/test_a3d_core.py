@@ -2,8 +2,10 @@ import math
 
 import numpy as np
 
-from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate, motion_command,
+from a3d_nav.a3d_core import (A3DParams, align_up_to_z, evaluate,
+                              map_to_level_body, motion_command,
                               quat_to_matrix, steering_weights)
+from a3d_nav.surface import SurfaceView
 
 
 def plane_points(slope_deg: float, r0: float = 1.1, r1: float = 7.9,
@@ -205,23 +207,27 @@ def test_dbscan_occlusion_filter_drops_far_cluster():
     assert not keep[len(r1):].any()
 
 
-def test_local_map_registration_recovers_translation():
-    from a3d_nav.local_map import LocalMap
+def test_map_to_level_body_removes_yaw_only():
+    # Map is gravity aligned; a base at (2, 1, 0.5) yawed +90 deg looks along
+    # map +y, so a point on map +x is to the robot's right (body -y).
+    pts = np.array([[3.0, 1.0, 0.2], [2.0, 2.0, -0.1]])
+    body = map_to_level_body(pts, (2.0, 1.0, 0.5, math.pi / 2))
+    assert np.allclose(body[0], [0.0, -1.0, -0.3], atol=1e-9)
+    assert np.allclose(body[1], [1.0, 0.0, -0.6], atol=1e-9)
 
-    m = LocalMap(res=0.1, half_extent=10.0, radius=6.0)
-    gx, gy = np.meshgrid(np.arange(-3, 3.01, 0.1), np.arange(-3, 3.01, 0.1))
-    gz = -0.7 + 0.10 * gx + 0.05 * gy + 0.15 * np.sin(gx) * np.cos(gy)
-    world = np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1)
-    m.insert(world, np.zeros(4))
 
-    # robot moved +0.5, +0.2: body points are world points minus the shift
-    body = world.copy()
-    body[:, 0] -= 0.5
-    body[:, 1] -= 0.2
-    pose, stats = m.register(body, np.array([0.6, 0.3, 0.0, 0.0]), iters=10, mode="4dof")
-    assert abs(pose[0] - 0.5) < 0.06
-    assert abs(pose[1] - 0.2) < 0.06
-    assert abs(pose[2]) < 0.06
+def test_surface_view_height_and_gradient():
+    gx, gy = np.meshgrid(np.arange(-2, 2.01, 0.1), np.arange(-2, 2.01, 0.1))
+    gz = 0.25 * gx - 0.10 * gy
+    view = SurfaceView(np.stack([gx.ravel(), gy.ravel(), gz.ravel()], axis=1),
+                       res=0.1)
+    h, dx, dy, ok = view.height_at(np.array([0.0, 1.0]), np.array([0.0, -1.0]))
+    assert ok.all()
+    assert abs(h[0]) < 0.02
+    assert abs(dx[0] - 0.25) < 0.03
+    assert abs(dy[0] + 0.10) < 0.03
+    pts = view.surface()
+    assert pts.shape[0] > 100
 
 
 # --------------------------------------------------------------------------- #
@@ -253,30 +259,3 @@ def test_motion_plain_pursuit_without_a_virtual_point():
     v, w = motion_command(0.1, 0.8, 0.28, 0.18, 1.1, 1.0, 0.8)
     assert 0.18 <= v <= 0.28
     assert w > 0.0
-
-
-# --------------------------------------------------------------------------- #
-# 航向来源：Livox Mid-360 的 IMU 不提供姿态（2026-11-29 实车发现）
-# --------------------------------------------------------------------------- #
-def test_quat_is_identity_detects_livox_imu():
-    from a3d_nav.a3d_core import quat_is_identity
-    assert quat_is_identity((0.0, 0.0, 0.0, 1.0))       # Livox 恒发这个
-    assert quat_is_identity((0.0, 0.0, 0.0, -1.0))
-    assert quat_is_identity(None)
-    assert not quat_is_identity((0.0, 0.0, 0.383, 0.924))   # 真转了 45°
-    assert not quat_is_identity((0.10, 0.0, 0.0, 0.995))   # 11° 侧倾，超过噪声容差
-
-
-def test_pick_yaw_falls_back_to_odom_when_imu_has_no_attitude():
-    """IMU 只有角速度时，航向必须退回 /odom，否则地图 yaw 会永远钉在 0。"""
-    from a3d_nav.a3d_core import pick_yaw
-    odom_yaw = math.radians(30.0)
-    assert abs(pick_yaw((0.0, 0.0, 0.0, 1.0), odom_yaw) - odom_yaw) < 1e-9
-    assert abs(pick_yaw(None, odom_yaw) - odom_yaw) < 1e-9
-    # 显式 odom / imu
-    assert abs(pick_yaw((0.0, 0.0, 0.383, 0.924), odom_yaw, 'odom')
-               - odom_yaw) < 1e-9
-    q45 = (0.0, 0.0, math.sin(math.radians(22.5)), math.cos(math.radians(22.5)))
-    assert abs(pick_yaw(q45, odom_yaw, 'imu') - math.radians(45.0)) < 1e-9
-    # auto 且 IMU 有姿态 → 用 IMU
-    assert abs(pick_yaw(q45, odom_yaw, 'auto') - math.radians(45.0)) < 1e-9
