@@ -594,3 +594,94 @@ V3 的 `yaw_source=fused` 是 `yaw = imu_yaw + yaw_corr`，其中 `imu_yaw` 取�
 > 现场验这条修复：`./run_a3de.sh --no-pc` 起着，另开终端
 > `python3 tools/a3de_selftest/probe_stack_yaw.py`，手转车体 90–360°，
 > 它会打印 `∫gyro_z 变化` vs `节点 yaw 变化`，差值 ≤5° 即通过。
+
+## 13. 混合里程计的 GNSS 修正改成 0.2 Hz + 5 s 均值（2026-12-09 夜）
+
+### 13.1 为什么要改：GNSS 后来**根本进不来**
+
+复看 12-09 那三段户外 bag（`a3d_20261209_161822 / 162113 / 162605`）发现：
+`V15 GNSS rejected` 成片出现，某一段 109 次修正里**只接受了 15 次**。
+GNSS 一旦被拒就不再参与，位姿退化成纯航位推算 ——
+`/a3d/status` 的 `x,y` 与 `/gnss/fix` 的 ENU 位置能差到 **6.5 m**。
+PC 上看到的"里程计尺度不对"就是这个：**不是显示缩放错了，是位姿本身偏了**。
+
+根因是滤波器**过度自信**：V3 上游按 FAST-LIO 调的过程噪声
+`sigma_trans=0.02 m`、`rel=0.01`（每帧只给 ±2 cm），P 小到 1e-4 量级，
+于是航向误差攒出来的 0.3 m 偏差在 2D 卡方门（`gnss_gate_chi2=13.8`）看来
+就是"10 m 级多径跳变"，一律拒掉；而且**拒了也不承认自己不确定**，永远锁不回来。
+
+### 13.2 改了五处（都在 `src/a3d_nav/a3d_nav/`）
+
+| 改动 | 位置 | 说明 |
+|---|---|---|
+| **0.2 Hz 修正** | `source_v15.py` `_update_enu` | `gnss_update_hz: 1.0 → 0.2`，每 5 s 修一次 |
+| **5 s 均值** | `enu_kf.windowed_gnss()`（新，纯函数）| 取最近 `gnss_window_s=5` 秒内所有 fix 求均值，`sigma_eff = sigma/√N` |
+| **延迟观测对齐** | `EnuEkf.update_gnss(ref_e, ref_n)` | 均值代表的是 2.5 s 前的位置；新息对着**那一刻的预测**算，否则车一动就把"该走的路"积成偏差 |
+| **过程噪声回正** | `EnuEkfParams` | `0.05 m + 5% 行程`（原 0.02 + 1%）：和履带增量的实测误差同量级 |
+| **被拒自愈** | `inflate_position()` + 重锚 | 每拒一次把位置方差 ×4；连拒 3 次（=15 s）以最新 fix 重锚，不再永久锁死 |
+
+另外把尺度做成**可选状态**（`ekf_scale_enabled`，默认**关**），见 13.4。
+
+### 13.3 离线验证（`tools/a3de_selftest/eval_enu_kf.py`）
+
+同一段 bag、同一份 `/a3d/body_odom` 增量，只换滤波器参数；误差 = 每秒位置
+对最近 GNSS fix（ENU）的偏差：
+
+| bag | 旧（1 Hz 中值）| **新（0.2 Hz/5 s 均值）** | 新+尺度状态 | 纯航位推算 |
+|---|---:|---:|---:|---:|
+| `162605`（173 s）| 2.16 m | **2.05 m** | 1.72 m | 13.17 m |
+| `161822`（129 s）| 6.53 m（94/109 被拒）| **1.28 m**（0 被拒）| 1.28 m | 8.12 m |
+| `162113`（97 s）| 1.38 m | **1.48 m** | 1.41 m | 8.05 m |
+
+结论：**最坏的一段从 6.53 m 降到 1.28 m**，其余两段在 GNSS 自身噪声（≈1 m）
+范围内打平；p95/max 也都下降（162605：5.23 → 4.56 m）。
+162113 略差 0.1 m，是因为它本来就没出现拒收，而 5 s 均值多带了 2.5 s 滞后。
+
+复跑：`python3 tools/a3de_selftest/eval_enu_kf.py bags/<新bag>/bag [--csv out.csv]`
+
+### 13.4 关于"尺度"：先量出来，再在源头修
+
+把尺度做成状态后（`ekf_scale_enabled: true`）估出来的
+**履带里程计尺度 = 0.81 / 0.95 / 0.88**（三段分别，±0.05），
+也就是草地上**里程计多算了 5–19%**（打滑：轮子转、车没走那么远）；
+台架上硬地面是 0.98。这就解释了为什么"看起来尺度不对"。
+
+但**默认没有打开**这个状态，因为它只作用在 ENU 位姿的推演上，
+点云仍按 odom 系刚体变换 → 地图和位姿会不一致（地图显得比实际大）。
+正确的修法是在**源头**把增量标定对：
+
+```yaml
+# a3d_odom（run_a3de.sh 传参或 overlay）
+wheel_dist_scale: 0.88        # = 实测尺度，硬地面先按 0.98
+```
+
+这样地图、位姿、A3D 的 `dist` 三者同时变准。`ekf_scale_enabled: true`
+只在"想在线量一下当前滑移多少"时当诊断用。
+
+### 13.5 新增参数（overlay 已写死成车上值）
+
+```yaml
+gnss_update_hz: 0.2
+gnss_window_s: 5.0
+gnss_agg: mean              # mean | median
+gnss_min_fixes: 3
+gnss_max_age: 2.0
+gnss_inflate_on_reject: 4.0
+gnss_reanchor_streak: 3
+ekf_scale_enabled: false
+ekf_sigma_trans: 0.05
+ekf_sigma_trans_rel: 0.05
+ekf_sigma_yaw_deg: 0.05
+ekf_sigma_scale: 0.004
+```
+
+`/a3d/status` 新增 `gnss_d2`、`gnss_window_n`、`odom_scale`、`odom_scale_sigma`，
+bag 里直接能看出"这一轮修了几次、有没有被拒、尺度估到多少"。
+
+### 13.6 上车后怎么确认它真的在修
+
+```bash
+grep -E "V15 GNSS (修正|rejected|连续被拒)" .a3d_run/a3d.log | tail -20
+# 正常：每 5 s 一条 "修正 #N ... sigma≈0.5–0.9m d2≈1–5"
+# 异常：连续 rejected → 看是否 scale 飘了 / initial_psi 错 / GNSS 跳变
+```

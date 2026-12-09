@@ -44,11 +44,29 @@
     gnss_ref_mode: first
     gnss_sigma: 1.0             # 无协方差时的兜底 [m]
     gnss_min_sigma: 0.6         # 中值后的下限（1 m 单点 GNSS 不该被当 0.3 m）
-    gnss_update_hz: 1.0
-    gnss_window: 3              # 3 帧中值 ≈ 3 s（V3 默认 10）
-    gnss_min_fixes: 3           # 3 s 出原点（V3 默认 5）
-    gnss_max_age: 1.5           # 容忍 1 Hz 的 1 s 间隔（V3 默认 0.5）
+    # 2026-12-09 改为 **0.2 Hz 修正 + 5 s 均值**（原来是 1 Hz 中值）：
+    # 均值把 1 Hz 单点 GNSS 的 1–2 m 噪声压到 ~1/sqrt(5)，代价是观测滞后 2.5 s，
+    # 已在 enu_kf 里用 ref_e/ref_n 对着"那个时刻的预测"算新息抵消。
+    gnss_update_hz: 0.2         # 每 5 s 修正一次
+    gnss_window_s: 5.0          # 取最近 5 s 的所有 fix 求均值
+    gnss_agg: mean
+    gnss_window: 10
+    gnss_min_fixes: 3           # 窗口内至少 3 个 fix 才修（1 Hz → 3 s）
+    gnss_max_age: 2.0           # 容忍 1 Hz 的 1 s 间隔
     gnss_gate_chi2: 13.8
+    # 连续被拒不是"GNSS 错"，多半是滤波器过度自信：先放大位置方差，再重锚。
+    # 2026-12-09 实测：没有这两步，跑 173 s 里 GNSS 只进前几次，
+    # 之后位姿纯航位推算 → PC 上看就是"里程计尺度不对"。
+    gnss_inflate_on_reject: 4.0
+    gnss_reanchor_streak: 3
+    # 尺度状态默认**关**：开着的时候它只作用在 ENU 位姿的推演上，点云仍按
+    # odom 系刚体变换，两者会不一致（地图看起来比实际大/小）。真正的尺度
+    # 修正要在源头做：a3d_odom 的 wheel_dist_scale（实测草地 0.81–0.95）。
+    ekf_scale_enabled: false
+    ekf_sigma_trans: 0.05       # [m] 每帧
+    ekf_sigma_trans_rel: 0.05   # 相对行程
+    ekf_sigma_yaw_deg: 0.05
+    ekf_sigma_scale: 0.004
     # odom → ENU 的初始帧旋转。**必须现场标定**：psi 错了整个 ENU 系相对
     # 东北旋转，目标方位系统性偏，且运行期不会自愈（gnss_update_psi=false）。
     # 标定法：直行 15–20 m，initial_psi = GNSS 航迹角 − /a3d/body_odom 的 yaw。

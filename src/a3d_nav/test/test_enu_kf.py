@@ -139,3 +139,89 @@ def test_zupt_standstill_zeroes_everything():
 
 def test_zupt_passthrough_when_driving():
     assert zupt_increment(1.2, -0.4, 0.3, 0.2, 0.0) == (1.2, -0.4, 0.3)
+
+
+# ---------------------------------------------------------------- 0.2 Hz 观测
+def test_windowed_gnss_mean_reduces_sigma():
+    """5 个 1 m 噪声的 fix 取均值 → sigma 降 1/sqrt(5)，质心时刻是平均时间。"""
+    from a3d_nav.enu_kf import windowed_gnss
+    hist = [(10.0 + i, 1.0 * i, -0.5 * i, 1.0) for i in range(5)]
+    cen, e, n, sig, nfix = windowed_gnss(hist, 14.0, window_s=5.0,
+                                        min_fixes=3, max_age=2.0)
+    assert nfix == 5
+    assert abs(cen - 12.0) < 1e-9                 # (10+11+12+13+14)/5
+    assert abs(e - 2.0) < 1e-9                    # 0+1+2+3+4 = 10 → /5
+    assert abs(n + 1.0) < 1e-9
+    assert abs(sig - max(0.3, 1.0 / math.sqrt(5))) < 1e-9
+
+
+def test_windowed_gnss_skips_when_too_few_or_stale():
+    from a3d_nav.enu_kf import windowed_gnss
+    # 窗口内只有 2 个点（min_fixes=3）→ 不修正
+    assert windowed_gnss([(1.0, 0, 0, 1.0), (2.0, 0, 0, 1.0)], 2.0,
+                         window_s=5.0, min_fixes=3) is None
+    # 最新 fix 已经 3 s 前（max_age=2.0）→ 不修正
+    hist = [(0.0, 0, 0, 1.0), (1.0, 0, 0, 1.0), (2.0, 0, 0, 1.0)]
+    assert windowed_gnss(hist, 5.0, window_s=5.0, min_fixes=3, max_age=2.0) is None
+    # 窗口外的老点不算数
+    hist = [(0.0, 9, 9, 1.0), (10.0, 0, 0, 1.0), (11.0, 0, 0, 1.0), (12.0, 0, 0, 1.0)]
+    out = windowed_gnss(hist, 12.0, window_s=5.0, min_fixes=3, max_age=2.0)
+    assert out is not None and abs(out[1]) < 1e-9
+
+
+def test_windowed_gnss_ignores_future_fixes():
+    """离线回放时 hist 里可能有整段 bag 的 fix，不能拿未来的观测。"""
+    from a3d_nav.enu_kf import windowed_gnss
+    hist = [(1.0 + i, 0.0, 0.0, 1.0) for i in range(10)]   # 到 10 s
+    out = windowed_gnss(hist, 3.0, window_s=5.0, min_fixes=3, max_age=2.0)
+    assert out is not None
+    assert abs(out[0] - 2.0) < 1e-9                       # 只用 1,2,3 s
+
+
+def test_reject_then_inflate_recovers():
+    """连续被拒 → 放大位置方差 → 同一偏差的观测最终能进来。"""
+    ekf = EnuEkf()
+    ekf.initialize(0.0, 0.0, 0.0)
+    for _ in range(10):
+        ekf.predict(0.028, 0.0)
+        ekf.update_gnss(ekf.x[0], ekf.x[1], 0.6)          # 先收敛
+    # 真实位置突然跳到 3 m 外（外部重定位 / 拖车），一开始应被拒
+    accepted = False
+    for _ in range(6):
+        d2, ok = ekf.update_gnss(3.0, 0.0, 0.6)
+        if ok:
+            accepted = True
+            break
+        ekf.inflate_position(4.0)
+    assert accepted, '一直放大方差也应该能重新锁上'
+    # 第一次进来时增益还小（P 被放大到有限值，R=0.36），继续正常更新应收敛过去
+    for _ in range(8):
+        ekf.update_gnss(3.0, 0.0, 0.6)
+    assert abs(ekf.x[0] - 3.0) < 0.2, f'x={ekf.x[0]:.2f}'
+
+
+def test_scale_state_learns_over_reading_odometry():
+    """里程计多算 25%（草地打滑）时，尺度状态应收敛到约 0.8。"""
+    rng = np.random.default_rng(7)
+    p = EnuEkfParams(enable_scale=True, sigma_scale=0.001,
+                     sigma_trans=0.05, sigma_trans_rel=0.05,
+                     sigma_gnss=1.0, min_sigma_gnss=0.6)
+    ekf = EnuEkf(p)
+    step_true = 0.025                    # 每帧真实前进 2.5 cm
+    step_odom = step_true / 0.8          # 里程计报 3.1 cm
+    true_x = 0.0
+    ekf.initialize(0.0, 0.0, 0.0)
+    fix = []
+    t = 0.0
+    for k in range(1000):                # 10 Hz × 100 s
+        true_x += step_true
+        ekf.predict(step_odom, 0.0, 0.0, 0.1)
+        t += 0.1
+        fix.append((t, true_x + rng.normal(0.0, 0.8), 0.0, 0.8))
+        if int(round(t * 10)) % 50 == 0:                    # 0.2 Hz
+            from a3d_nav.enu_kf import windowed_gnss
+            g = windowed_gnss(fix, t, window_s=5.0, min_fixes=3, max_age=2.0)
+            if g is not None:
+                ekf.update_gnss(g[1], g[2], g[3], allow_yaw=False)
+    assert abs(ekf.odom_scale - 0.8) < 0.12, f'scale={ekf.odom_scale:.3f}'
+    assert abs(ekf.x[0] - true_x) < 1.0, f'x={ekf.x[0]:.2f} true={true_x:.2f}'

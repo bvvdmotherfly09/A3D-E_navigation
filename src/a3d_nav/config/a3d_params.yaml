@@ -152,11 +152,23 @@
     gnss_ref_lon: 0.0
     gnss_sigma: 1.0            # [m] fallback when covariance is absent
     gnss_min_sigma: 0.60       # [m]
-    gnss_update_hz: 1.0        # low-rate correction
-    gnss_window: 10            # 10 Hz fixes -> ~1 s median
-    gnss_min_fixes: 5
-    gnss_max_age: 0.5          # [s]
+    gnss_update_hz: 0.2        # 0.2 Hz = every 5 s (was 1 Hz)
+    gnss_window_s: 5.0         # [s] averages every fix inside this window
+    gnss_agg: mean             # mean | median
+    gnss_window: 10            # legacy count cap (time window dominates)
+    gnss_min_fixes: 3
+    gnss_max_age: 2.0          # [s] tolerate a 1 Hz receiver
     gnss_gate_chi2: 13.8       # 2D, 99%
+    gnss_inflate_on_reject: 4.0  # inflate P after each rejected update
+    gnss_reanchor_streak: 3      # re-anchor after N rejects in a row
+    # EKF process noise: 5 cm + 5% of the travelled distance per frame.
+    # 0.02/0.01 (the FAST-LIO tuned values) made the filter overconfident and
+    # every GNSS update got gated out -> pure dead reckoning.
+    ekf_scale_enabled: false
+    ekf_sigma_trans: 0.05
+    ekf_sigma_trans_rel: 0.05
+    ekf_sigma_yaw_deg: 0.05
+    ekf_sigma_scale: 0.004
     initial_psi: 0.0           # [rad] odom -> ENU frame rotation
     gnss_update_psi: false     # GNSS position alone weakly observes yaw
 

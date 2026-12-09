@@ -34,7 +34,7 @@ from std_msgs.msg import Header
 from tf2_ros import TransformBroadcaster
 
 from .a3d_core import align_up_to_z, quat_to_matrix, up_from_imu_quaternion
-from .enu_kf import EnuEkf, EnuEkfParams
+from .enu_kf import EnuEkf, EnuEkfParams, windowed_gnss
 from .local_map_v15 import LocalMap
 from .yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
@@ -216,16 +216,30 @@ class SourceV15:
             'gnss_sigma', 1.0).value)
         self.gnss_min_sigma = float(node.declare_parameter(
             'gnss_min_sigma', 0.60).value)
+        # 修正频率：0.2 Hz = 每 5 s 一次；观测值取这 5 s 里所有 fix 的**均值**。
+        # GNSS 1 Hz、单点 sigma 1–2 m，均值把它压到 ~0.5–0.9 m，
+        # 代价是观测时刻滞后约 2.5 s（更新时用 ref_e/ref_n 对着那个时刻的预测算新息）。
         self.gnss_update_hz = float(node.declare_parameter(
-            'gnss_update_hz', 1.0).value)
+            'gnss_update_hz', 0.2).value)
+        self.gnss_window_s = float(node.declare_parameter(
+            'gnss_window_s', 5.0).value)
+        self.gnss_agg = str(node.declare_parameter(
+            'gnss_agg', 'mean').value).lower()
+        if self.gnss_agg not in ('mean', 'median'):
+            raise ValueError(f'unknown gnss_agg {self.gnss_agg!r}')
         self.gnss_window = int(node.declare_parameter(
             'gnss_window', 10).value)
         self.gnss_min_fixes = int(node.declare_parameter(
-            'gnss_min_fixes', 5).value)
+            'gnss_min_fixes', 3).value)
         self.gnss_max_age = float(node.declare_parameter(
-            'gnss_max_age', 0.5).value)
+            'gnss_max_age', 2.0).value)
         self.gnss_gate_chi2 = float(node.declare_parameter(
             'gnss_gate_chi2', 13.8).value)
+        # 连续被拒：每拒一次放大位置方差，拒满 N 次直接以 GNSS 重锚。
+        self.gnss_inflate = float(node.declare_parameter(
+            'gnss_inflate_on_reject', 4.0).value)
+        self.gnss_reanchor_streak = int(node.declare_parameter(
+            'gnss_reanchor_streak', 3).value)
         self.initial_psi = float(node.declare_parameter(
             'initial_psi', 0.0).value)
         self.gnss_update_psi = bool(node.declare_parameter(
@@ -267,9 +281,16 @@ class SourceV15:
         ))
 
         self.ekf = EnuEkf(EnuEkfParams(
-            sigma_trans=0.02,
-            sigma_trans_rel=0.01,
-            sigma_yaw_deg=0.02,
+            enable_scale=bool(node.declare_parameter(
+                'ekf_scale_enabled', True).value),
+            sigma_trans=float(node.declare_parameter(
+                'ekf_sigma_trans', 0.05).value),
+            sigma_trans_rel=float(node.declare_parameter(
+                'ekf_sigma_trans_rel', 0.05).value),
+            sigma_yaw_deg=float(node.declare_parameter(
+                'ekf_sigma_yaw_deg', 0.05).value),
+            sigma_scale=float(node.declare_parameter(
+                'ekf_sigma_scale', 0.004).value),
             sigma_gnss=self.gnss_sigma,
             min_sigma_gnss=self.gnss_min_sigma,
             gate_chi2=self.gnss_gate_chi2,
@@ -277,8 +298,15 @@ class SourceV15:
             max_lio_dpsi=0.60,
         ))
         self.gnss_latest = None       # (stamp, e, n, sigma)
-        self.gnss_hist = deque(maxlen=max(1, self.gnss_window))
+        # 窗口按**时间**取（不是按条数）：接收机可能是 1 Hz 也可能是 10 Hz，
+        # 条数会在两种情况下差 10 倍。这里留够 5 s × 12 Hz 的余量。
+        self._gnss_keep = max(self.gnss_window, int(self.gnss_window_s * 12) + 2)
+        self.gnss_hist = deque(maxlen=self._gnss_keep)
         self.gnss_raw = deque(maxlen=max(1, self.gnss_window))
+        # 预测位置历史：延迟观测（5 s 均值）要对「那个时刻的预测」算新息
+        self.enu_pred = deque(maxlen=400)
+        self.gnss_window_n = 0
+        self.last_reanchor = 0
         self.ref_set = False
         self.ref_origin = (0.0, 0.0)
         self.gnss_seen = 0
@@ -360,6 +388,14 @@ class SourceV15:
             'gnss_accepts': self.gnss_accepts,
             'gnss_outliers': self.gnss_outliers,
             'gnss_ready': self.enu_ready,
+            'gnss_d2': self.last_d2,
+            'gnss_window_n': self.gnss_window_n,
+            'gnss_window_s': self.gnss_window_s,
+            'gnss_update_hz': self.gnss_update_hz,
+            'odom_scale': (self.ekf.odom_scale if self.enu_ready
+                           else float('nan')),
+            'odom_scale_sigma': (self.ekf.scale_sigma if self.enu_ready
+                                 else float('nan')),
             'gnss_psi_deg': (math.degrees(self.ekf.psi)
                              if self.enu_ready else float('nan')),
             'gnss_pos_sigma': (self.ekf.pos_sigma
@@ -444,37 +480,48 @@ class SourceV15:
                 f'latest=({e:+.2f},{n:+.2f}) sigma={sigma:.2f}m')
 
     def _filtered_gnss(self, now: float):
-        """Median of the recent 10 Hz fixes for the 1 Hz EKF update."""
-        if len(self.gnss_hist) < max(1, self.gnss_min_fixes):
+        """最近 ``gnss_window_s`` 秒内所有 fix 的聚合值（默认均值）。
+
+        聚合逻辑在 ``enu_kf.windowed_gnss`` 里（纯函数，离线评测脚本共用同一份）。
+        返回 ``(stamp_cen, e, n, sigma_eff, n_fix)``；``stamp_cen`` 是窗口质心
+        时刻，用来在预测历史里取"这个观测对应的预测位置"（延迟观测对齐）。
+        """
+        out = windowed_gnss(self.gnss_hist, now,
+                            window_s=self.gnss_window_s,
+                            agg=self.gnss_agg,
+                            min_fixes=self.gnss_min_fixes,
+                            max_age=self.gnss_max_age,
+                            min_sigma=self.gnss_min_sigma)
+        if out is not None:
+            self.gnss_window_n = int(out[4])
+        return out
+
+    def _pred_at(self, stamp: float):
+        """预测位置历史里最接近 ``stamp`` 的 (E, N)；没有历史就返回 None。"""
+        if not self.enu_pred:
             return None
-        arr = np.asarray([(h[1], h[2]) for h in self.gnss_hist], dtype=float)
-        e = float(np.median(arr[:, 0]))
-        n = float(np.median(arr[:, 1]))
-        sig = float(np.median([h[3] for h in self.gnss_hist]))
-        nfix = len(self.gnss_hist)
-        sig_eff = max(self.gnss_min_sigma,
-                      1.253 * sig / math.sqrt(max(1, nfix)))
-        stamp = float(self.gnss_hist[-1][0])
-        if abs(float(now) - stamp) > max(0.05, self.gnss_max_age):
-            return None
-        return stamp, e, n, sig_eff
+        best = min(self.enu_pred, key=lambda it: abs(it[0] - float(stamp)))
+        return float(best[1]), float(best[2])
 
     def _init_enu(self, pose_odom: np.ndarray, stamp: float) -> bool:
         g = self._filtered_gnss(stamp)
         if g is None:
             return False
-        _stamp, e, n, _sigma = g
+        _stamp, e, n, _sigma, nfix = g
         self.ekf.initialize(e, n, self.initial_psi)
         self.enu_ready = True
         self.last_enu_pose = np.asarray(pose_odom, dtype=float).copy()
         self.last_enu_stamp = float(stamp)
+        self.enu_pred.clear()
+        self.enu_pred.append((float(stamp), float(e), float(n)))
         self.node.get_logger().info(
             f'V15 ENU initialised: E={e:.2f} N={n:.2f} '
-            f'psi={math.degrees(self.initial_psi):+.1f}deg')
+            f'psi={math.degrees(self.initial_psi):+.1f}deg '
+            f'({nfix} fixes / {self.gnss_window_s:g}s window)')
         return True
 
     def _update_enu(self, pose_odom: np.ndarray, stamp: float):
-        """Predict with odom increments, correct at gnss_update_hz.
+        """Predict with odom increments, correct at ``gnss_update_hz`` (0.2 Hz).
 
         Returns ``(pose_enu, psi, tx, ty)`` or ``None`` while waiting for the
         first GNSS window.  The LocalMap itself stays in odom; this method only
@@ -498,28 +545,61 @@ class SourceV15:
                             throttle_duration_sec=2.0)
             self.last_enu_pose = np.asarray(pose_odom, dtype=float).copy()
             self.last_enu_stamp = float(stamp)
+            self.enu_pred.append((float(stamp), float(self.ekf.x[0]),
+                                  float(self.ekf.x[1])))
 
-        # Low-rate, median-filtered GNSS correction.
+        # 低频（默认 0.2 Hz = 每 5 s）GNSS 修正：窗口均值 + 延迟观测对齐。
         due = (self.last_gnss_update < 0.0
                or float(stamp) - self.last_gnss_update
-               >= 1.0 / max(0.1, self.gnss_update_hz))
+               >= 1.0 / max(0.05, self.gnss_update_hz))
         if due:
             g = self._filtered_gnss(stamp)
             if g is not None:
-                _stamp, e, n, sigma = g
+                cen, e, n, sigma, nfix = g
+                pred = self._pred_at(cen)
+                ref_e = pred[0] if pred else None
+                ref_n = pred[1] if pred else None
                 d2, ok = self.ekf.update_gnss(
                     e, n, sigma,
-                    allow_yaw=self.gnss_update_psi)
+                    allow_yaw=self.gnss_update_psi,
+                    ref_e=ref_e, ref_n=ref_n)
                 self.last_d2 = d2
                 self.last_gnss_update = float(stamp)
                 if ok:
                     self.gnss_accepts += 1
+                    self.node.get_logger().info(
+                        f'V15 GNSS 修正 #{self.gnss_accepts}: '
+                        f'E={e:+.2f} N={n:+.2f} ({nfix} fix, {self.gnss_window_s:g}s 均值) '
+                        f'sigma={sigma:.2f}m d2={d2:.1f} '
+                        f'scale={self.ekf.odom_scale:.3f}±{self.ekf.scale_sigma:.3f} '
+                        f'sig_pos={self.ekf.pos_sigma:.2f}m',
+                        throttle_duration_sec=1.0)
                 else:
                     self.gnss_outliers += 1
-                    if self.gnss_outliers <= 5 or self.gnss_outliers % 20 == 0:
+                    # 被拒 ≠ GNSS 错：先承认自己不确定（放大 P），再不行就重锚。
+                    self.ekf.inflate_position(self.gnss_inflate)
+                    self.node.get_logger().warning(
+                        f'V15 GNSS rejected: d2={d2:.1f} sigma={sigma:.2f}m '
+                        f'streak={self.ekf.reject_streak} '
+                        f'（已放大位置方差 ×{self.gnss_inflate:g}）')
+                    if (self.gnss_reanchor_streak > 0
+                            and self.ekf.reject_streak
+                            >= self.gnss_reanchor_streak):
+                        # 连续拒满 N 次：以**最新** fix 为准重锚（窗口均值滞后
+                        # 2.5 s，重锚要的是"现在在哪"）。
+                        re = rn = None
+                        if (self.gnss_latest is not None
+                                and abs(float(stamp) - self.gnss_latest[0])
+                                <= max(0.05, self.gnss_max_age)):
+                            re, rn = self.gnss_latest[1], self.gnss_latest[2]
+                        else:
+                            re, rn = e, n
+                        self.ekf.reanchor(re, rn)
+                        self.last_reanchor = int(stamp * 1000)
                         self.node.get_logger().warning(
-                            f'V15 GNSS rejected: d2={d2:.1f} '
-                            f'sigma={sigma:.2f}m streak={self.ekf.reject_streak}')
+                            f'V15 GNSS 连续被拒 {self.gnss_reanchor_streak} 次 → '
+                            f'重锚到 E={re:+.2f} N={rn:+.2f}（否则位姿会一直'
+                            f'按航位推算漂下去）')
 
         psi, tx, ty = self.ekf.transform_map_pose(
             float(pose_odom[0]), float(pose_odom[1]), float(pose_odom[3]))
