@@ -4,13 +4,20 @@
 #   ./check_integrity.sh            # 逐项检查，最后给 PASS/FAIL 汇总
 #   ./check_integrity.sh --fix      # 发现漂移时，用 git 里的版本覆盖本地（只覆盖，不删文件）
 #
-# 判定基准：A3D-E_navigation 仓库的 integration-final 分支（实车基线）。
+# 判定基准：A3D-E_navigation 仓库的 integration-final 分支（V2 实车基线）。
+# **V3（v3-board）与它已经分叉**：拿 integration-final 当基准去比，V3 的
+# web_ui.py / run_a3de.sh / a3d_pc_win.py 会一直显示"漂移"，而 `--fix` 会把
+# 它们**降级回 V2 版本**（清图/兜底/2.5D 全都消失）。所以：
+#   · 基准分支可用 A3DE_BASELINE 覆盖：A3DE_BASELINE=v3-board ./check_integrity.sh
+#   · 当检出分支 ≠ 基准分支时，`--fix` 默认**拒绝覆盖**（要 A3DE_ALLOW_DOWNGRADE=1）
+# 注：拿 v3-board 当基准时，**V2 遗留树**（a3de_host/src/a3d_nav、ws_lio/src/a3d_bringup）
+# 会显示漂移，那是老链路的副本、V3 不加载（env_a3de.sh 故意不 source 它们），忽略即可。
 # 本脚本只读工作区 + 必要时覆盖，不会改 git 仓库（不 commit、不 push）。
 set +u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 REPO="$HERE/A3D-E_navigation"
-BRANCH=integration-final
+BRANCH=${A3DE_BASELINE:-integration-final}
 FIX=0
 [ "${1:-}" = "--fix" ] && FIX=1
 
@@ -24,6 +31,13 @@ say()  { printf '\n\033[1m== %s ==\033[0m\n' "$*"; }
 restore_from_git() {   # restore_from_git <repo相对路径> <本地路径>
   local rel="$1" dst="$2"
   if [ $FIX -eq 1 ]; then
+    local cur
+    cur=$(git -C "$REPO" rev-parse --abbrev-ref HEAD 2>/dev/null)
+    if [ "$cur" != "$BRANCH" ] && [ "${A3DE_ALLOW_DOWNGRADE:-0}" != "1" ]; then
+      warn "拒绝用 $BRANCH 覆盖 $dst（当前分支是 $cur）—— 这会把 $cur 的功能降级。"
+      warn "  确需降级：A3DE_ALLOW_DOWNGRADE=1 ./check_integrity.sh --fix"
+      return 1
+    fi
     if git -C "$REPO" show "$BRANCH:$rel" > "$dst.tmp" 2>/dev/null; then
       mv "$dst.tmp" "$dst"; chmod 755 "$dst" 2>/dev/null
       printf '     ↳ 已用 git 版本覆盖 %s\n' "$dst"
@@ -170,6 +184,7 @@ if [ -d "$HERE/a3de_host/src/a3d_nav/test" ]; then
 fi
 
 printf '\n\033[1m===== 汇总 =====\033[0m\n'
+printf '  基准分支 %s（V3 请用 A3DE_BASELINE=v3-board）\n' "$BRANCH"
 printf '  通过 %d 项，失败 %d 项，警告 %d 项\n' "$PASS" "$FAIL" "$WARN"
 [ -n "$DRIFT" ] && printf '  漂移文件:%s\n' "$DRIFT"
 if [ "$FAIL" -eq 0 ]; then

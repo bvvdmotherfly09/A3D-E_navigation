@@ -168,6 +168,32 @@ V3 的 `startup_spin: false` + `scan` 走**节点级 setpoint**（`scan.py` 注�
 
 原则：**先把"能开走"和"能停住"分开验**，任何一阶段不达标就停在这一阶段。全程 `.estop` 是最后一道闸，物理急停不撤。
 
+> **现状更正（2026-12-10）**：下面 3.0/3.1 里那套 `v3_host` / `v3_ws` 中间工作区已经
+> **不用了**，板上就一份运行时：
+> **源码 `/home/cat/work_space_A3DE/host_stack/src`（`--symlink-install`，
+> 改 python 不用重新 build）+ 脚本在工作区根**。日常改完代码的落盘动作只有三条：
+>
+> ```bash
+> cd /home/cat/work_space_A3DE
+> # 1) 源码：仓 → 运行时（python 包是符号链接，改完直接生效；C++ 才要 colcon build）
+> rsync -a --delete --exclude __pycache__ --exclude .pytest_cache \
+>       A3D-E_navigation/src/a3d_nav/      host_stack/src/a3d_nav/
+> rsync -a --delete --exclude __pycache__ --exclude .pytest_cache \
+>       A3D-E_navigation/src/a3d_board_io/ host_stack/src/a3d_board_io/
+> rsync -a --delete --exclude __pycache__ --exclude .pytest_cache \
+>       A3D-E_navigation/src/a3d_bringup/  host_stack/src/a3d_bringup/
+> # 2) 脚本/PC 端：仓 → 工作区根（web_ui.py、run_a3de.sh、a3d_ros_cli.py、a3d_pc_win.py…）
+> for f in web_ui.py run_a3de.sh env_a3de.sh a3d_ros_cli.py check_integrity.sh A3D_RUNBOOK.md; do
+>   cp A3D-E_navigation/tools/$f .
+> done
+> cp A3D-E_navigation/pc/a3d_pc_win.py .
+> # 3) 对账（V3 必须指定基准分支，否则会拿 V2 基线比、--fix 还会把 V3 降级）
+> A3DE_BASELINE=v3-board ./check_integrity.sh
+> ```
+>
+> `a3d_ros_cli.py` **必须和 `web_ui.py` 在同一个目录**（web_ui 按 `__file__` 旁边找它，
+> 它是「清空地图/前往目标」在 ROS 上下文死掉时的兜底进程，见 §16）。
+
 ### 阶段 0 — 落盘与静态检查（不接底盘，10 分钟）
 
 ```bash
