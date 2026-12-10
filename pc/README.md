@@ -153,7 +153,8 @@ http://127.0.0.1:8099/?selftest=1          # 32 条几何/朝向断言，页面�
 
 ```bash
 python3 tools/a3de_selftest/check_pc_nav_ui.py
-python3 tools/a3de_selftest/test_pc_nav.py     # 米制原点 / 点哪打哪 / 高程栅格（不需要浏览器）
+python3 tools/a3de_selftest/test_pc_nav.py        # 米制原点 / 点哪打哪 / 高程栅格（不需要浏览器）
+python3 tools/a3de_selftest/test_clear_map_bench.py  # 「清空地图」整条链（web_ui/遥测/pkill）
 ```
 
 `check_pc_nav_ui.py` 会**真的**往数据口灌一帧 2 万点的假点云（院子 + 墙 + 台阶），

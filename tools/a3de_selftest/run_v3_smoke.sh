@@ -8,7 +8,21 @@
 #   ./run_v3_smoke.sh [bag_dir]
 set +u
 SELF="$(cd "$(dirname "$0")" && pwd)"
-BAG=${1:-$HOME/work_space_A3DE/bags/a3d_20261206_100046}
+# 默认用**最新**的那段 bag。以前这里写死了一个具体包名 —— 包被清掉以后
+# 脚本照样"跑完"，只是探针全是 0（ros2 bag play 在 play.log 里报 path not
+# exists，而脚本根本没看它）。假绿比红更坑，所以这里显式检查。
+if [ $# -ge 1 ]; then
+  BAG="$1"
+else
+  BAG="$(ls -d "$HOME"/work_space_A3DE/bags/*/ 2>/dev/null | sort | tail -1)"
+  BAG="${BAG%/}"
+fi
+if [ ! -d "$BAG/bag" ]; then
+  echo "✘ 找不到 bag：'$BAG'（要 <bag>/bag/metadata.yaml）" >&2
+  echo "  可用：$(ls -d "$HOME"/work_space_A3DE/bags/*/ 2>/dev/null | xargs -n1 basename | tr '\n' ' ')" >&2
+  echo "  用法：./run_v3_smoke.sh [bag_dir]" >&2
+  exit 3
+fi
 ETC=/tmp/a3de_v3_smoke; rm -rf $ETC; mkdir -p $ETC
 
 source /home/cat/work_space_A3DE/env_a3de.sh >/dev/null 2>&1

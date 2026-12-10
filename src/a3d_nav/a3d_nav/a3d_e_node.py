@@ -449,14 +449,21 @@ class A3DENode(A3DNode):
 
 
 def main(args=None):
-    from rclpy import init, shutdown, spin
+    # try_shutdown 而不是 shutdown：SIGTERM/SIGINT 会被 rclpy 的默认信号处理器
+    # 先 rcl_shutdown 掉上下文，再调 shutdown() 会抛
+    # "failed to shutdown: rcl_shutdown already called" 并带一屏 traceback。
+    # 「清空地图（复位）」和 `--stop` 都是正常操作，不该在日志里报成崩溃。
+    from rclpy import init, spin, try_shutdown
+    from rclpy.executors import ExternalShutdownException
     init(args=args)
     node = A3DENode()
     try:
         spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
     finally:
         node.destroy_node()
-        shutdown()
+        try_shutdown()
 
 
 if __name__ == '__main__':

@@ -486,6 +486,13 @@ t=51.37  state=RECOVER  pose=( 0.000, 0.000)  dist=15.358   ← = |goal|，目�
   搬车/换场地之后请用 GNSS 重锚（`/odom/status` 里的 `gnss.reanchors`）或重启 A3D。
 - 回归测试：`src/a3d_nav/test/test_pose_clear.py`（8 项）。
 
+> ⚠ **V3 起这个语义又变了**：V3 没有 LIO，2.5D 图在 `a3d_e_node` 进程里，
+> 没有"只清格子"的接口，所以「清空地图」= **复位**（重启 `a3d_e_node` +
+> `a3d_odom`，ENU 原点/朝向基准全部重来、旧目标作废）。台架实测 0.97 s 返回、
+> 约 5 s 后 `A3D-E enabled` 重新出现、12 s 门控窗口后才好给新目标。
+> 细节与踩过的坑（`cannot use Destroyable because destruction was requested`）
+> 见《A3DE启动与PC连接手册》§5.3。
+
 ---
 
 ## 五、PC 连不上 / 连上没数据 —— 排查顺序（实机验证过的根因）

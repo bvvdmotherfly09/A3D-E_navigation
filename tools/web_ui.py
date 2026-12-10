@@ -20,6 +20,8 @@ import argparse
 import json
 import os
 import select
+import signal
+import subprocess
 import sys
 import socket
 import termios
@@ -28,6 +30,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REMOTE_STOP = True          # 是否允许 POST /estop 远程紧急停机
+NO_CHASSIS = False          # --no-chassis：串口归 lower_bridge，本进程不得再写
 WEB_PORT = 8080             # 本机 web 端口（随数据包上报，PC 据此转发停机）
 
 SPEED = {4800: termios.B4800, 9600: termios.B9600, 19200: termios.B19200,
@@ -274,6 +277,108 @@ def collector(gnss_port, gnss_baud, chassis_port, chassis_baud,
 
 
 # --------------------------------------------------------------------------- #
+# ROS 访问层：进程内常驻节点（快）+ 独立进程 CLI 兜底（一定走得通）
+# --------------------------------------------------------------------------- #
+# 踩过的坑（2026-12-10 实机）：rclpy 默认在 init 时装自己的信号处理器
+# （SignalHandlerOptions.ALL = SIGINT + SIGTERM）。于是
+#
+#     pkill(SIGTERM) web_ui.py
+#       → 进程**不退出**，只是 rcl_shutdown 了上下文
+#       → lidar_watch 的 spin 抛 ExternalShutdownException → finally 里
+#         destroy_node + rclpy.shutdown
+#       → HTTP 页面照旧（serve_forever 在另一个线程）、任务启停照旧（纯子进程 +
+#         闩锁文件）——**但进程内的 client/publisher 全废**：
+#         "cannot use Destroyable because destruction was requested"
+#       → 「清空地图」「前往目标」永远失败；更糟的是这僵尸进程占着 8080，
+#         下次 run_a3de.sh 起的 web_ui 抢不到端口直接退出，PC 连的还是僵尸页。
+#
+# 三条修法，缺一不可：
+#   1. `rclpy.init(signal_handler_options=NO)` —— 信号还给我们自己，
+#      SIGTERM 能真的杀掉进程（见 main 里的 _install_signals）；
+#   2. 节点死掉时**不**再连累整个上下文，而是标记 dead，让 C 端调用改走
+#      `a3d_ros_cli.py`（独立进程，见 _ros_cli）；
+#   3. 端口被占用时明确报错退出，不装死（见 main）。
+ROS = {"node": None, "ok": False, "why": "", "lock": threading.Lock(),
+       "dead_since": 0.0}
+
+
+def ros_alive() -> bool:
+    """进程内的监控节点还能用吗？（被 shutdown / 被 destroy 都算不能）"""
+    with ROS["lock"]:
+        node, ok = ROS["node"], ROS["ok"]
+    if not ok or node is None:
+        return False
+    try:
+        import rclpy
+
+        return bool(rclpy.ok())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def ros_state() -> str:
+    if ros_alive():
+        return "ok"
+    with ROS["lock"]:
+        why = ROS["why"]
+    return why or "dead"
+
+
+def _is_dead_ros(exc: BaseException) -> bool:
+    """这个异常是不是"ROS 上下文已经没了"（而不是业务失败）。"""
+    txt = f"{type(exc).__name__}: {exc}"
+    for pat in ("Destroyable", "destruction was requested", "InvalidHandle",
+                "context is not valid", "rcl_shutdown", "not initialized",
+                "has been shut down"):
+        if pat.lower() in txt.lower():
+            return True
+    return False
+
+
+def _mark_ros_dead(why: str) -> None:
+    with ROS["lock"]:
+        if ROS["ok"]:
+            print(f"[ROS] 监控节点失效（{why}）→ 清图/导航改用独立进程兜底",
+                  flush=True)
+        ROS["ok"] = False
+        ROS["why"] = why
+        ROS["dead_since"] = ROS["dead_since"] or time.time()
+
+
+def _ros_cli(args: list[str], timeout: float = 12.0) -> dict:
+    """在**独立进程**里跑一次 ROS 动作（a3d_ros_cli.py），返回它的 JSON。
+
+    主进程的 rclpy 上下文死了也能用 —— 这就是兜底的意义。
+    """
+    exe = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "a3d_ros_cli.py")
+    if not os.path.isfile(exe):
+        return {"ok": False, "reason": "cli_missing",
+                "error": f"缺少兜底脚本 {exe}（tools/a3d_ros_cli.py 没拷到板端？）"}
+    cmd = [sys.executable, exe] + args
+    try:
+        p = subprocess.run(cmd, env=_ros_env(), capture_output=True,
+                           text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "reason": "timeout",
+                "error": f"兜底进程 {timeout:.0f}s 没返回"}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "reason": "cli_error", "error": str(exc)}
+    out = (p.stdout or "").strip().splitlines()
+    for line in reversed(out):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            return json.loads(line)
+        except ValueError:
+            continue
+    tail = ((p.stdout or "") + (p.stderr or "")).strip().splitlines()[-3:]
+    return {"ok": False, "reason": "cli_error",
+            "error": " | ".join(tail) or f"退出码 {p.returncode}"}
+
+
+# --------------------------------------------------------------------------- #
 # 雷达（可选）：订阅 /livox/lidar 与 /livox/imu，只统计频率/点数/消息数
 # 不硬编码消息类型（xfer_format 0=PointCloud2，1=livox CustomMsg 都能吃）
 # --------------------------------------------------------------------------- #
@@ -286,25 +391,42 @@ GOAL_PUB = {"pub": None, "lock": threading.Lock(), "a3d_goal": None,
 
 
 def publish_goal(x: float, y: float, wait_s: float = 2.5) -> dict:
-    """把目标发给 A3D，并等它通过 /a3d/status 回显确认。"""
+    """把目标发给 A3D，并等它通过 /a3d/status 回显确认。
+
+    常驻发布器（快）→ 失败/节点已死则改走独立进程（a3d_ros_cli.py goal）。
+    """
     with GOAL_PUB["lock"]:
         pub = GOAL_PUB["pub"]
-    if pub is None:
-        return {"ok": False,
-                "error": "web_ui 的 ROS 监控节点没起来（用了 --no-lidar？或没 source ROS）"}
-    try:
-        from geometry_msgs.msg import PoseStamped
+    sent = False
+    err = ""
+    if pub is not None and ros_alive():
+        try:
+            from geometry_msgs.msg import PoseStamped
 
-        msg = PoseStamped()
-        msg.header.frame_id = 'map'
-        msg.pose.position.x = float(x)
-        msg.pose.position.y = float(y)
-        msg.pose.orientation.w = 1.0
-        for _ in range(5):                 # 连发几次，绕开刚启动时的发现延迟
-            pub.publish(msg)
-            time.sleep(0.1)
-    except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"发布 /goal_pose 失败: {exc}"}
+            msg = PoseStamped()
+            msg.header.frame_id = 'map'
+            msg.pose.position.x = float(x)
+            msg.pose.position.y = float(y)
+            msg.pose.orientation.w = 1.0
+            for _ in range(5):             # 连发几次，绕开刚启动时的发现延迟
+                pub.publish(msg)
+                time.sleep(0.1)
+            sent = True
+        except Exception as exc:  # noqa: BLE001
+            err = f"发布 /goal_pose 失败: {exc}"
+            if _is_dead_ros(exc):
+                _mark_ros_dead(f"publish_goal: {exc}")
+    elif pub is None:
+        err = "web_ui 的 ROS 监控节点没起来（用了 --no-lidar？或没 source ROS）"
+
+    if not sent:
+        # 兜底：独立进程发目标。慢 ~2 s，但不受主进程上下文死活影响。
+        r = _ros_cli(["goal", repr(float(x)), repr(float(y)), "--frame", "map"])
+        if not r.get("ok"):
+            return {"ok": False, "via": "cli",
+                    "error": (err + "；兜底也失败: " if err else "下发失败: ")
+                             + f"{r.get('error') or r.get('reason')}"}
+        print(f"[GOTO] 兜底进程已发目标 ({x:.2f}, {y:.2f})", flush=True)
 
     # 等 A3D 回显（它的 /a3d/status 里现在带 goal 字段）
     end = time.time() + wait_s
@@ -312,66 +434,122 @@ def publish_goal(x: float, y: float, wait_s: float = 2.5) -> dict:
         with GOAL_PUB["lock"]:
             g = GOAL_PUB["a3d_goal"]
         if g and abs(g[0] - x) < 0.05 and abs(g[1] - y) < 0.05:
-            return {"ok": True, "confirmed": True}
+            return {"ok": True, "confirmed": True,
+                    "via": "publisher" if sent else "cli"}
         time.sleep(0.1)
-    return {"ok": True, "confirmed": False}
+    return {"ok": True, "confirmed": False,
+            "via": "publisher" if sent else "cli"}
 
 
 # --------------------------------------------------------------------------- #
 # 清空 local-map（搬运机器人之后用）：常驻的 /a3d/clear_map 客户端。
-# 板端 a3d_node 里实现，静止门控 + 扫描门控都在板端做，这里只负责转发。
-CLEAR_MAP = {"client": None, "lock": threading.Lock(), "last": ""}
+# V3 里这个服务是**复位**（重启 a3d_e_node + a3d_odom，见 pc_telemetry），
+# 因为图在 a3d_e_node 进程内、旧目标也绑在旧坐标系上，没有"只清一部分"的接口。
+# 这里只负责转发；快路是常驻 client，慢路是独立进程兜底。
+CLEAR_MAP = {"client": None, "lock": threading.Lock(), "last": "", "last_at": 0.0}
 
 
-def clear_map(timeout: float = 2.0) -> dict:
-    """调用板端 /a3d/clear_map，返回 {ok, reason, cells_before, cells_after}。"""
+def clear_map(timeout: float = 8.0) -> dict:
+    """调用板端 /a3d/clear_map（复位）。
+
+    返回值：{ok, reason, action, killed, msg, via}
+    两条路：
+      · 常驻 client（<1 s）—— 只在 web_ui 的 ROS 节点健康时可用；
+      · `a3d_ros_cli.py service`（2–4 s）—— 节点被 shutdown 过也能清图，
+        因为它是独立进程，不共享本进程那个已经死掉的 rclpy 上下文。
+    """
+    payload: dict | None = None
     with CLEAR_MAP["lock"]:
         cli = CLEAR_MAP["client"]
-    if cli is None:
-        return {"ok": False, "reason": "ros_unavailable",
-                "error": "web_ui 的 ROS 节点没起来（用了 --no-lidar？或没 source ROS）"}
-    try:
-        from std_srvs.srv import Trigger
 
-        if not cli.wait_for_service(timeout_sec=timeout):
-            return {"ok": False, "reason": "service_unavailable",
-                    "error": "/a3d/clear_map 不存在：a3d_node 在跑吗？"}
+    if cli is not None and ros_alive():
+        payload = _clear_map_via_client(cli, timeout)
+        if payload is not None and payload.get("reason") != "ros_node_dead":
+            return _finish_clear(payload)
+
+    r = _ros_cli(["service", "/a3d/clear_map", "std_srvs/srv/Trigger",
+                  "--timeout", repr(float(timeout))], timeout=timeout + 8.0)
+    if not r.get("ok"):
+        return _finish_clear({"ok": False, "via": "cli",
+                              "reason": r.get("reason") or "cli_error",
+                              "error": r.get("error") or ""})
+    info: dict = {"ok": False, "via": "cli"}
+    try:
+        info.update(json.loads(r.get("message") or "{}"))
+    except Exception:  # noqa: BLE001
+        info["msg"] = r.get("message")
+    if "ok" not in info or not isinstance(info.get("ok"), bool):
+        info["ok"] = bool(r.get("success"))
+    if not info.get("ok") and not info.get("reason"):
+        info["reason"] = "rejected"
+    return _finish_clear(info)
+
+
+def _clear_map_via_client(cli, timeout: float) -> dict | None:
+    """常驻 client 这条路。返回 None 表示"节点已死，请走兜底"。"""
+    from std_srvs.srv import Trigger
+
+    try:
+        if not cli.wait_for_service(timeout_sec=min(2.0, timeout)):
+            return {"ok": False, "reason": "service_unavailable", "via": "client",
+                    "error": "/a3d/clear_map 不存在：A3D-E 在跑吗？"}
         fut = cli.call_async(Trigger.Request())
         end = time.time() + timeout
         while not fut.done() and time.time() < end:
             time.sleep(0.02)
         if not fut.done():
-            return {"ok": False, "reason": "timeout",
-                    "error": f"{timeout:.1f}s 内没有响应"}
+            return {"ok": False, "reason": "timeout", "via": "client",
+                    "error": f"{timeout:.1f}s 内没有响应"
+                             f"（板端复位要杀两个进程，可能 >2 s）"}
         res = fut.result()
-        payload: dict = {"ok": bool(res.success), "reason": ""}
-        try:
-            info = json.loads(res.message or "{}")
-            payload.update(info)
-            payload["reason"] = "" if payload.get("ok") else info.get("reason", "")
-        except Exception:  # noqa: BLE001
-            payload["msg"] = res.message
-        payload["msg"] = payload.get("msg") or _clear_map_msg(payload)
-        with CLEAR_MAP["lock"]:
-            CLEAR_MAP["last"] = payload["msg"]
-        print(f"[MAP] {payload['msg']}", flush=True)
-        return payload
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "reason": "exception", "error": f"{exc}"}
+        if _is_dead_ros(exc):
+            _mark_ros_dead(f"clear_map: {exc}")
+            return {"ok": False, "reason": "ros_node_dead", "via": "client",
+                    "error": str(exc)}
+        return {"ok": False, "reason": "exception", "via": "client",
+                "error": str(exc)}
+
+    payload: dict = {"ok": bool(res.success), "reason": "", "via": "client"}
+    try:
+        info = json.loads(res.message or "{}")
+        payload.update(info)
+        payload["reason"] = "" if payload.get("ok") else info.get("reason", "")
+        payload["via"] = "client"
+    except Exception:  # noqa: BLE001
+        payload["msg"] = res.message
+    return payload
+
+
+def _finish_clear(payload: dict) -> dict:
+    payload["msg"] = payload.get("msg") or _clear_map_msg(payload)
+    with CLEAR_MAP["lock"]:
+        CLEAR_MAP["last"] = payload["msg"]
+        CLEAR_MAP["last_at"] = time.time()
+    print(f"[MAP] {payload['msg']}（via {payload.get('via', '?')}）", flush=True)
+    return payload
 
 
 def _clear_map_msg(p: dict) -> str:
     if p.get("ok"):
-        return (f"已清空 local-map：{p.get('cells_before', 0)} 个 cell → "
-                f"{p.get('cells_after', 0)}")
+        killed = p.get("killed") or []
+        tail = f"，重启目标 {len(killed)} 个" if killed else ""
+        return f"已复位：{p.get('msg') or 'A3D-E 与里程计正在重启'}{tail}"
     reason = p.get("reason") or ""
     table = {
         "moving": "车还在动（旧版限制；新版会自动先停车再清图）",
         "scanning": "正在 360° 扫描，扫描结束后再清",
         "map_disabled": "板端 map_enabled=false，没有可清的地图",
-        "ros_unavailable": "ROS 不可用（web_ui 用 --no-lidar 启动？）",
-        "service_unavailable": "/a3d/clear_map 服务不存在（a3d_node 没跑？）",
-        "timeout": "板端没在超时内响应",
+        "reset_disabled": "板端 map_reset_mode=none：V3 的图在 a3d_e_node 里，"
+                          "只能复位重启才清得掉",
+        "no_match": "板端找不到要重启的进程（pkill 全 miss）—— "
+                    "a3d_e_node/a3d_odom 是别的路径起的？看 telemetry.log",
+        "ros_unavailable": "ROS 不可用（web_ui 用 --no-lidar 启动？或没 source ROS）",
+        "service_unavailable": "/a3d/clear_map 服务不存在（a3d_e_node / "
+                               "a3d_pc_telemetry 没跑？）",
+        "cli_missing": "缺少兜底脚本 a3d_ros_cli.py（tools/ 没拷到板端？）",
+        "timeout": "板端没在超时内响应（复位要杀进程，给它 8 s）",
+        "rejected": "板端拒绝了复位（看 telemetry.log 的原因）",
     }
     return table.get(reason) or (p.get("error") or f"清图失败（{reason or '未知'}）")
 
@@ -387,7 +565,16 @@ def lidar_watch() -> None:
                          "detail": f"{type(exc).__name__}: {exc}"})
         return
 
-    rclpy.init(args=None)
+    # 关键：**不让 rclpy 接管 SIGINT/SIGTERM**。
+    # 默认（SignalHandlerOptions.ALL）会把 SIGTERM 变成"只 shutdown 上下文"，
+    # 进程不死 → 变成僵尸页面（见文件里 ROS 访问层的注释）。信号由 main()
+    # 里的 _install_signals 自己处理，收到就干净退出。
+    try:
+        from rclpy.signals import SignalHandlerOptions
+
+        rclpy.init(args=None, signal_handler_options=SignalHandlerOptions.NO)
+    except (TypeError, ImportError):     # 老版本 rclpy 没有这个参数
+        rclpy.init(args=None)
     node = rclpy.create_node("a3d_web_ui_monitor")
     stats = {k: {"n": 0, "ts": [], "size": 0} for k in ("lidar", "imu")}
     kinds: dict = {}
@@ -423,7 +610,7 @@ def lidar_watch() -> None:
             GOAL_PUB["last_error"] = f"{type(exc).__name__}: {exc}"
         print(f"[GOAL] 目标发布器创建失败: {exc}", flush=True)
 
-    # 常驻清图服务客户端（搬运机器人后一键清 local-map）
+    # 常驻清图服务客户端（搬运机器人后一键复位）
     try:
         from std_srvs.srv import Trigger
 
@@ -431,6 +618,13 @@ def lidar_watch() -> None:
             CLEAR_MAP["client"] = node.create_client(Trigger, '/a3d/clear_map')
     except Exception as exc:  # noqa: BLE001
         print(f"[MAP] 清图客户端创建失败: {exc}", flush=True)
+
+    with ROS["lock"]:
+        ROS["node"] = node
+        ROS["ok"] = True
+        ROS["why"] = ""
+    print("[ROS] 监控节点就绪（清图/目标走常驻 client，必要时自动兜底 CLI）",
+          flush=True)
 
     def cb_for(key):
         # raw=True：回调收到的是序列化字节，不做反序列化。
@@ -479,12 +673,18 @@ def lidar_watch() -> None:
         if type(exc).__name__ not in ('ExternalShutdownException',
                                       'KeyboardInterrupt'):
             set_state(lidar={"status": f"雷达监控异常：{exc}"})
+            _mark_ros_dead(f"spin: {type(exc).__name__}: {exc}")
+        else:
+            _mark_ros_dead(f"上下文被 shutdown（{type(exc).__name__}）")
     finally:
-        try:
-            node.destroy_node()
-            rclpy.shutdown()
-        except Exception:  # noqa: BLE001
-            pass
+        # **不要**在这里 destroy_node / rclpy.shutdown：
+        # 图传、目标、清图都共用这一份上下文，销毁它 = 把页面上所有 ROS 功能
+        # 变成 "cannot use Destroyable"（这一步就是原来那个坑）。
+        # 进程退出由 main() 统一收尾；真死了就让调用方走 CLI 兜底。
+        with ROS["lock"]:
+            ROS["ok"] = False
+            if not ROS["why"]:
+                ROS["why"] = "lidar_watch 退出"
 
 
 
@@ -525,6 +725,13 @@ BAG_TOPICS = [
     "/cmd_vel",
     "/a3d/map_cleared",        # 清图事件（谁在什么时候清了多少 cell）
     "/odom/status",            # 里程计/定位健康度（GNSS 门控状态、被拒次数）
+    # ---- V3（无 LIO）新增：标定要用的都在这里 -------------------------
+    "/a3d/status_raw",         # 节点原始 status（带 source，未合并门控字段）
+    "/a3d/odometry",           # 规划器输出的位姿（ENU/odom 系，帧内带 frame_id）
+    "/a3d/body_odom",          # 车体里程计（odom 系 + TF odom->base_link 的真身）
+    "/a3d/odom_cmd",           # 编码器实测位移 [d_m, d_theta, v, w] ← 标定必需
+    "/a3d/local_map",          # 节点内 2.5D 局部图（SourceV15 直接发）
+    "/a3d_e/status",           # A3D-E 逃逸状态 + field_blind ← 判断"不停车"
 ]
 
 BAG = {"proc": None, "dir": "", "started": 0.0, "topics": [], "skipped": [],
@@ -852,7 +1059,28 @@ class Handler(BaseHTTPRequestHandler):
                 snap = dict(STATE)
             snap["mission"] = mission_status()   # 本机页面也能看到闩锁/目标
             snap["bag"] = bag_status()           # 录制状态
+            snap["ros"] = {"alive": ros_alive(), "state": ros_state()}
             body = json.dumps(snap, ensure_ascii=False).encode()
+            ctype = "application/json; charset=utf-8"
+        elif path == "/diag":
+            # 台架/PC 排查用：ROS 节点还活着吗、清图客户端还有效吗、
+            # 上一次复位的结果是什么。全绿才能说"清空地图"这条路是通的。
+            with CLEAR_MAP["lock"]:
+                with_cli = CLEAR_MAP["client"] is not None
+                last, last_at = CLEAR_MAP["last"], CLEAR_MAP["last_at"]
+            body = json.dumps({
+                "ok": True,
+                "port": WEB_PORT,
+                "ros": {"alive": ros_alive(), "state": ros_state()},
+                "clear_map": {"client": with_cli, "last": last,
+                              "last_age_s": (round(time.time() - last_at, 1)
+                                             if last_at else None)},
+                "fallback_cli": os.path.isfile(os.path.join(
+                    os.path.dirname(os.path.abspath(__file__)),
+                    "a3d_ros_cli.py")),
+                "estop_file": os.path.exists(ESTOP_FILE),
+                "time": time.strftime("%H:%M:%S"),
+            }, ensure_ascii=False).encode()
             ctype = "application/json; charset=utf-8"
         else:
             self.send_response(404)
@@ -932,23 +1160,32 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(403, b'{"ok":false,"error":"remote stop disabled"}',
                         "application/json")
             return
-        # 写停机闩锁（跨进程），让 cmd_vel_uart 也停下来
+        # 写停机闩锁（跨进程）——这是**主机制**：
+        #   a3d_pc_telemetry 看到它在就只发零速，lower_bridge 0.2 s 内发 S。
+        latched = False
         try:
-            with open("/home/cat/work_space_A3DE/.estop", "w") as fh:
+            with open(ESTOP_FILE, "w") as fh:
                 fh.write(str(time.time()))
+            latched = True
         except OSError:
             pass
-        lines = chassis_cmd("S")
-        if lines is None:      # 串口不归我管（cmd_vel_uart 占着）→ 直接写一条 S
-            try:
-                with open("/dev/ttyACM0", "wb", buffering=0) as port:
-                    port.write(b"S\n")
-                lines = ["(直接写入 S)"]
-            except OSError:
-                lines = None
-        ok = lines is not None
-        payload = {"ok": ok, "sent": ok, "reply": lines or [],
-                   "at": time.strftime("%H:%M:%S")}
+        if NO_CHASSIS:
+            # 串口被 lower_bridge 独占（V3 链路）：**不要**再去抢。
+            # 两个进程同时往 /dev/ttyACM0 写会把 V,<l>,<r> 的帧打散，
+            # 而闩锁本身已经足够让车停（实测 门控 4/4 PASS）。
+            lines = ["(停机闩锁；串口归 lower_bridge，未直接写)"]
+        else:
+            lines = chassis_cmd("S")
+            if lines is None:  # 串口不归我管（cmd_vel_uart 占着）→ 直接写一条 S
+                try:
+                    with open("/dev/ttyACM0", "wb", buffering=0) as port:
+                        port.write(b"S\n")
+                    lines = ["(直接写入 S)"]
+                except OSError:
+                    lines = None
+        ok = bool(latched or (lines is not None))
+        payload = {"ok": ok, "sent": ok, "latched": latched,
+                   "reply": lines or [], "at": time.strftime("%H:%M:%S")}
         if ok:
             set_state(estop=payload["at"])
             print(f"[ESTOP] 收到紧急停机，已发 S -> {lines}", flush=True)
@@ -1059,6 +1296,52 @@ def board_ip(to_host: str = "") -> str:
 
 
 # --------------------------------------------------------------------------- #
+def _port_busy(port: int, bind: str = "0.0.0.0") -> bool:
+    """端口是不是已经有别的进程在监听（用 SO_REUSEADDR 试着绑一下）。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            s.bind((bind, port))
+        except OSError:
+            return True
+    return False
+
+
+def _port_owner(port: int) -> str:
+    """尽力查出占用端口的进程（ss -ltnp 需要权限，查不到就返回空串）。"""
+    for args in (["ss", "-ltnp"], ["ss", "-ltn"]):
+        try:
+            out = subprocess.run(args, capture_output=True, text=True,
+                                 timeout=3).stdout
+        except Exception:  # noqa: BLE001
+            return ""
+        for line in out.splitlines():
+            if f":{port} " in line + " " or line.rstrip().endswith(f":{port}"):
+                if "users:" in line:
+                    return line.split("users:")[-1].strip("() ")
+                return f"（无权限查占用者：{line.strip()}）"
+    return ""
+
+
+def _install_signals(shutdown: threading.Event) -> None:
+    """SIGTERM/SIGINT 都要能干净退出。
+
+    必须自己做：rclpy 默认会接管这两个信号（只 shutdown 上下文、进程不退），
+    run_a3de.sh 的 pkill(SIGTERM) 就会留下一个占着 8080 的僵尸页面 —— 于是
+    下一次启动的 web_ui 绑不上端口直接退出，PC 连的还是那个死页面，
+    表现就是「其他功能都正常，只有清空地图/前往目标失败」。
+    """
+    def _handler(signum, _frame):  # noqa: ANN001
+        print(f"\n收到信号 {signum}（SIGTERM/SIGINT）→ 退出", flush=True)
+        shutdown.set()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        try:
+            signal.signal(sig, _handler)
+        except (ValueError, OSError):    # 非主线程 / 平台不支持
+            pass
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="最简本地 Web UI（板子自己起页面）")
     ap.add_argument("-p", "--port", type=int, default=8080)
@@ -1074,11 +1357,38 @@ def main() -> int:
                     help="把状态 POST 给 PC，例如 http://10.42.0.2:8099/push")
     ap.add_argument("--no-remote-stop", action="store_true",
                     help="禁用 POST /estop（默认允许局域网紧急停机）")
+    ap.add_argument("--force", action="store_true",
+                    help="端口被占用时把占用者杀掉再启动（默认只报错退出）")
     a = ap.parse_args()
 
-    global REMOTE_STOP, WEB_PORT
+    global REMOTE_STOP, WEB_PORT, NO_CHASSIS
     REMOTE_STOP = not a.no_remote_stop
+    NO_CHASSIS = bool(a.no_chassis)
     WEB_PORT = a.port
+
+    shutdown = threading.Event()
+    _install_signals(shutdown)
+
+    # 端口预检：老版本被 SIGTERM 打死过一次就会变成占着 8080 的僵尸页面
+    # （HTTP 活着、ROS 全死）。这里**明确报错**，不再静默失败。
+    if _port_busy(a.port, a.bind):
+        owner = _port_owner(a.port)
+        print(f"[web] ✘ 端口 {a.port} 已被占用 {owner}".strip(), flush=True)
+        print("[web]   PC 连的可能是上一轮遗留的旧页面（它的 ROS 可能已经死了）。",
+              flush=True)
+        print(f"[web]   处理：kill -9 <pid>  或  python3 web_ui.py --force",
+              flush=True)
+        if a.force:
+            rc = subprocess.run(["fuser", "-k", "-9", f"{a.port}/tcp"],
+                                capture_output=True, text=True)
+            print(f"[web] --force：fuser -k -9 {a.port}/tcp → rc={rc.returncode}",
+                  flush=True)
+            time.sleep(1.0)
+            if _port_busy(a.port, a.bind):
+                print(f"[web] ✘ 端口 {a.port} 仍被占用，放弃启动", flush=True)
+                return 3
+        else:
+            return 3
 
     threading.Thread(target=collector, daemon=True, args=(
         a.gnss_port, a.gnss_baud, a.chassis_port, a.chassis_baud,
@@ -1089,7 +1399,11 @@ def main() -> int:
         print(f"[push] 每秒推送到 {a.push_to}", flush=True)
         threading.Thread(target=pusher, args=(a.push_to,), daemon=True).start()
 
-    httpd = ThreadingHTTPServer((a.bind, a.port), Handler)
+    try:
+        httpd = ThreadingHTTPServer((a.bind, a.port), Handler)
+    except OSError as exc:
+        print(f"[web] ✘ 监听 {a.bind}:{a.port} 失败: {exc}", flush=True)
+        return 3
     httpd.daemon_threads = True
     ip = "127.0.0.1"
     try:
@@ -1100,10 +1414,12 @@ def main() -> int:
     except OSError:
         pass
     print(f"打开浏览器： http://{ip}:{a.port}/   （Ctrl-C 退出）", flush=True)
+    threading.Thread(target=lambda: (shutdown.wait(),
+                                     httpd.shutdown()), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
-        print("\n退出")
+        print("\n退出（Ctrl-C）")
     finally:
         # 正在录制时直接 Ctrl-C，也要让 rosbag2 把 metadata.yaml 写完，
         # 否则 bag 会缺元数据、后面读不出来
@@ -1114,6 +1430,17 @@ def main() -> int:
                 print(f"[BAG] {msg}", flush=True)
         except Exception as exc:  # noqa: BLE001
             print(f"[BAG] 停止录制失败: {exc}", flush=True)
+        with ROS["lock"]:
+            node = ROS["node"]
+            ROS["ok"] = False
+        if node is not None:
+            try:
+                node.destroy_node()
+                import rclpy
+
+                rclpy.try_shutdown()
+            except Exception:  # noqa: BLE001
+                pass
         httpd.server_close()
     return 0
 

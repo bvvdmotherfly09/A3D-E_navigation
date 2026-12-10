@@ -29,6 +29,7 @@ from dataclasses import asdict
 
 import numpy as np
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from geometry_msgs.msg import Point, PoseStamped, Twist
 from nav_msgs.msg import Odometry
 from rclpy.node import Node
@@ -968,11 +969,15 @@ def main() -> None:
     node = A3DNode()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    # SIGTERM/SIGINT 会被 rclpy 收成 ExternalShutdownException（信号处理器由
+    # rclpy.init 安装）。以前只捕 KeyboardInterrupt，于是「点清空地图 / --stop」
+    # 每次都在日志里留一段 traceback 加一句 "[ros2run]: Process exited with
+    # failure 1" —— 复位是正常操作，不该报成崩溃。
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

@@ -234,12 +234,11 @@ class PcTelemetry(Node):
         self.gnss_fix = msg
 
     def on_clear_map(self, request, response):  # noqa: ARG002
-        """PC 的「清空地图」= 复位：重启 LIO + A3D-E，以当前位姿为新原点。
+        """PC 的「清空地图」= 复位：重启 A3D-E（含节点内 2.5D 图）+ 里程计。
 
-        LIO 的地图在 ikd-Tree 里，没有"清掉一部分"的接口；搬运/挪车之后唯一
-        正确的做法是重来一份。这里顺带把 A3D-E 也重启，因为它的 ESCAPE 状态机
-        里存着旧坐标系下的虚拟目标点 —— 只重启 LIO 的话，车会朝那个已经不存在的
-        点冲过去（实测过）。
+        V3 的图在 a3d_e_node 进程里（SourceV15 的 LocalMap），没有"清掉一部分"
+        的接口；而且 ESCAPE 状态机里还存着旧坐标系下的虚拟目标点 —— 只清图不
+        重启的话，车会朝那个已经不存在的位置冲过去（实测过）。所以复位 = 重启。
         """
         if self.map_reset_mode != 'restart':
             response.success = False
@@ -252,21 +251,40 @@ class PcTelemetry(Node):
             return response
 
         killed = self._request_reset('PC「清空地图」')
+        # 一条都没打中 = 什么都没发生（节点是别的路径起的 / 已经挂了）。
+        # 这种情况必须如实回失败，否则 PC 上显示"已复位"，操作员白等。
+        hit = [k for k in killed if k.endswith(':ok') or k.endswith(':KILL')]
+        if not hit:
+            response.success = False
+            response.message = json.dumps({
+                'ok': False,
+                'reason': 'no_match',
+                'action': 'a3de_restart',
+                'killed': killed,
+                'msg': ('复位失败：pkill 没打中任何进程（'
+                        + '，'.join(self.restart_patterns) + '）。'
+                        'a3d_e_node / a3d_odom 是不是用别的路径起的？'
+                        '看 telemetry.log；手动确认：pgrep -af a3d_e_node'),
+            }, ensure_ascii=False)
+            return response
+
         response.success = True
         response.message = json.dumps({
             'ok': True,
             'reason': '',
             'action': 'a3de_restart',
             'killed': killed,
-            'msg': (f'已复位：已请求重启 A3D-E + 里程计（{len(self.restart_patterns)} 个目标）。'
-                    f'约 {self.reset_grace:.0f} s 后地图以**当前位姿**为新原点，'
-                    f'旧目标已作废 —— 请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。'),
+            'hit': len(hit),
+            'msg': (f'已复位：重启请求已命中 {len(hit)}/{len(self.restart_patterns)} '
+                    f'个目标（A3D-E + 里程计）。约 {self.reset_grace:.0f} s 后'
+                    f'地图以**当前位姿**为新原点，旧目标已作废 —— '
+                    f'请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。'),
         }, ensure_ascii=False)
         return response
 
     # ---------------------------------------------------------------- reset
     def _request_reset(self, why: str) -> list:
-        """杀掉 LIO + A3D-E，由 run_a3de.sh 的看护循环把它们拉起来。"""
+        """杀掉 A3D-E + 里程计，由 run_a3de.sh 的看护循环把它们拉起来。"""
         now = time.monotonic()
         self.goal = None                     # 旧目标在新坐标系里没有意义
         self.goal_stamp = now
@@ -284,7 +302,7 @@ class PcTelemetry(Node):
                 rc = -1
             killed.append(f'{pat}:{"ok" if rc == 0 else "miss"}')
         # SIGTERM 对**冻住/死锁**的进程无效（SIGSTOP 状态下的进程要等 SIGCONT 才处理
-        # 待决信号）。LIO 卡死正是要自救的典型场景，所以补一轮 SIGKILL。
+        # 待决信号）。卡死正是要自救的典型场景，所以补一轮 SIGKILL。
         time.sleep(0.8)
         for pat in self.restart_patterns:
             try:
@@ -459,7 +477,7 @@ def main() -> None:
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

@@ -969,7 +969,7 @@ button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
   <div class="mbtns">
    <button class="halt" id="mapclear">🗑 清空地图</button>
   </div>
-  <div id="mmsg2">搬运/挪车后点这里：清掉旧位置点云（车必须停稳 1 s，按钮会二次确认）</div>
+  <div id="mmsg2">搬运/挪车后点这里：<b>复位</b>（重启 A3D-E + 里程计，旧图旧目标一起作废，约 12 s 后重新给目标）</div>
  </div>
  <div class="box"><h2>ROSBAG 录制</h2>
   <div class="mbtns">
@@ -1456,17 +1456,23 @@ async function record(action){
 // ---- 清空 local-map（搬运后防幽灵障碍）----
 $('mapclear').onclick=async()=>{
   const m=$('mmsg2'), b=$('mapclear');
-  if(!confirm('确认清空板端 local-map？\n\n· 只清点云/地图，不动 /odom、目标与录制\n· 车必须已经停稳（否则会被拒绝）')) return;
-  b.disabled=true; m.className=''; m.textContent='正在清空…';
+  if(!confirm('确认清空板端 local-map？\n\n'
+    +'V3 的图在 a3d_e_node 进程里，没有「只清一部分」的接口，所以这个按钮 = 复位：\n'
+    +'· 重启 A3D-E + 里程计（约 12 s 后才好重新给目标）\n'
+    +'· ENU 原点 / odom / 朝向基准全部重来，旧目标作废\n'
+    +'· 导航图上的轨迹、目标、朝向补偿一起清掉\n\n'
+    +'⚠ 正在录的 bag 不受影响。搬运/挪车后一定要点。')) return;
+  b.disabled=true; m.className=''; m.textContent='正在复位（板端要杀两个进程，最多 10 s）…';
   try{
     const r=await (await fetch('/map/clear',{method:'POST'})).json();
     if(r.ok){m.className='ok';
-      m.textContent='✔ '+(r.msg||('已清空 '+r.cells_before+' 个 cell'))
+      m.textContent='✔ '+(r.msg||'已复位')
         +' · '+new Date().toLocaleTimeString();
       // 复位 = 重启 a3d_e_node + a3d_odom：ENU 原点 / odom / 朝向基准全部重来，
       // 旧的轨迹线、旧目标、朝向补偿值一起作废（否则新旧坐标系混在图上）。
       clearNavDisplay('🗑 已复位：轨迹与目标已清空，朝向基准已重置（等台 A3D-E 起来后重新指定导航点）');}
-    else{m.className='bad';m.textContent='✘ '+(r.msg||r.error||'失败');}
+    else{m.className='bad';m.textContent='✘ '+(r.msg||r.error||'失败')
+      +(r.reason?'（'+r.reason+'）':'');}
   }catch(e){m.className='bad';m.textContent='✘ '+e;}
   b.disabled=false;
 };

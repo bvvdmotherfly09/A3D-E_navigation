@@ -378,20 +378,25 @@ PC 会换算成本次上电位姿为原点的米，POST `/goto?x=&y=` → 板端
 
 ### 5.3 搬运 / 挪车之后：点「清空地图」= **复位**
 
-LIO 的地图在 `fast_lio` 的 ikd-Tree 里，**没有"清掉一部分"的接口**；而且搬运之后
-旧地图和旧目标全都没有意义了。所以板上把这个按钮做成了**复位**：
+V3 的 2.5D 图在 `a3d_e_node` 进程里（`SourceV15` 的 `LocalMap`），**没有"清掉一部分"
+的接口**；而且搬运之后旧图和旧目标全都没有意义了。所以板上把这个按钮做成了**复位**：
 
-> **PC「清空地图」= 重启 `fast_lio` + `a3d_e_node`，以当前位姿为新原点，
+> **PC「清空地图」= 重启 `a3d_e_node` + `a3d_odom`，以当前位姿为新原点，
 > 并作废旧目标（必须重新下发）。**
 
-实测响应（`POST /map/clear`）：
+实测响应（`POST /map/clear`，2026-12-10 台架 0.97 s）：
 
 ```json
-{ "ok": true, "action": "lio_restart",
-  "killed": ["fast_lio/lib/fast_lio/fastlio_mappin[g]:ok",
-             "a3d_nav/lib/a3d_nav/a3d_e_nod[e]:ok"],
-  "msg": "已复位：已请求重启 LIO + A3D-E（2 个目标）。约 12 s 后地图以**当前位姿**为新原点，旧目标已作废 —— 请等 a3d.log 出现 "A3D-E enabled" 后重新下发目标。" }
+{ "ok": true, "reason": "", "via": "client", "action": "a3de_restart",
+  "killed": ["a3d_nav/lib/a3d_nav/a3d_e_nod[e]:ok",
+             "a3d_nav/lib/a3d_nav/a3d_odo[m]:ok"],
+  "hit": 2,
+  "msg": "已复位：重启请求已命中 2/2 个目标（A3D-E + 里程计）…" }
 ```
+
+**板端不再谎报**：一条 `pkill` 都没命中时返回
+`{"ok": false, "reason": "no_match", ...}`（HTTP 503），并提示去
+`telemetry.log` 看原因（通常是节点用别的路径启动、或已经挂了）。
 
 > **搬车之后朝向还是准的吗？** 只要没断电，陀螺一直在积分（平移不影响，
 > 只有转动被积分），**朝向是准的**；废掉的是位置（odom 不知道车被搬过）。
@@ -401,19 +406,55 @@ LIO 的地图在 `fast_lio` 的 ikd-Tree 里，**没有"清掉一部分"的接�
 操作顺序（**户外够不到板子也能全程从 PC 完成**）：
 
 ```
-1. 把车摆到新位置、停稳（LIO 重启后要静止几秒才能重新初始化）
-2. PC 点「清空地图」               → 返回上面那段 msg
-3. 等 10–15 s，页面「状态」回到 ARRIVED / gate=no_goal
+1. 把车摆到新位置、停稳（复位后 ENU 重新等 GNSS 窗口，约 3–13 s）
+2. PC 点「清空地图」               → 返回上面那段 msg（0.5–2 s）
+3. 等 12 s，页面「状态」回到 gate=no_goal
 4. 填新的目标经纬度 → 点「➤ 前往目标」
 ```
 
 为什么连 `a3d_e_node` 一起重启：它的 ESCAPE 状态机里存着**旧坐标系下的虚拟目标点**，
-只重启 LIO 的话车会朝那个已经不存在的点冲过去。
+只清图不重启的话车会朝那个已经不存在的点冲过去。
 
-**自动兜底（同样不需要碰板子）**：LIO 曾经正常过、之后断流超过 **15 s**，
-遥测层会自动做一次同样的复位（日志 `复位（LIO 断流 15s（自动 #1））`），
-最多连续 5 次。LIO 冻死（`SIGSTOP`/死锁）时 SIGTERM 无效，会自动补 `SIGKILL`
-（实测：`fastlio_mapping:KILL`，PID 5071 → 5232，14 s 后 `lio_ok=true`）。
+**自动兜底（同样不需要碰板子）**：位姿曾经正常过、之后断流超过 **15 s**，
+遥测层会自动做一次同样的复位（日志 `复位（定位断流 15s（自动 #1））`），
+最多连续 5 次。进程冻死（`SIGSTOP`/死锁）时 SIGTERM 无效，会自动补 `SIGKILL`
+（日志里 `…:KILL`）。
+
+#### ⚠ 2026-12-10 实机踩过的坑：按钮报 `cannot use Destroyable…`
+
+现场症状：**其他功能都正常**（页面、急停、启停、录制），只有「清空地图」失败，
+`/goto` 也失败，返回
+
+```
+{"ok": false, "reason": "exception",
+ "error": "cannot use Destroyable because destruction was requested"}
+```
+
+根因是两件事叠在一起：
+
+1. **`rclpy` 默认接管 SIGTERM**（`SignalHandlerOptions.ALL`）。`pkill web_ui.py`
+   只把 ROS 上下文 shutdown 掉、**进程不退** —— HTTP 还活着（所以页面看着正常），
+   但进程内的 client/publisher 全废（就是上面那句），`lidar_watch` 的 finally
+   还顺手 `destroy_node()`。
+2. 这个僵尸页面**占着 8080**，下一轮 `run_a3de.sh` 起的 web_ui 绑不上端口直接退出
+   （`OSError: Address already in use`），PC 连的还是那个死页面。
+
+已修（`tools/web_ui.py` + `tools/run_a3de.sh`）：
+
+* `rclpy.init(signal_handler_options=NO)` + 自己装 SIGTERM/SIGINT → 收到就干净退出；
+* 节点万一死了（`/diag` 里 `ros.alive=false`），`clear_map` / `publish_goal`
+  自动改走**独立进程** `tools/a3d_ros_cli.py`（2–4 s，不依赖本进程上下文）；
+* 启动时端口被占 → 明确报错退出（退出码 3）；`run_a3de.sh` 用 `--force` 抢占，
+  `--stop` 里对 web_ui 补 `SIGKILL`；
+* `GET /diag` 一眼看健康度：`ros.alive` / `clear_map.client` / `fallback_cli`。
+
+现场自救（老版本残留时）：`kill -9 <占用8080的PID>`，或
+`python3 web_ui.py --force`。查是谁占着：
+
+```bash
+ss -ltnp | grep ':8080 '
+curl -s http://127.0.0.1:8080/diag        # ros.alive 必须是 true
+```
 
 ### 5.4 录 bag
 
@@ -503,7 +544,9 @@ ps -eo args --no-headers | grep -cE "host_stack/instal[l]/"    # 应为 0
 | F4 | `gate=lio_far` | 位姿跑飞（初始化时车在动） | 重启 LIO，静止重来 |
 | F5 | 给了目标车不动，`best=-1` | 附近没有可通行方向 | 看 `valid_cells`；架空时属正常 |
 | F6 | 车动但 PC 页面不动 | 适配层/推送问题 | `grep 门控 .a3d_run/telemetry.log`；`grep \[push\]` |
-| F7 | 点了「清空地图」没反应 / 报 `lio_no_grid` | 适配层还是旧版本（`map_reset_mode=none`）| 确认 `ros2 param get /a3d_pc_telemetry map_reset_mode` = `restart` |
+| F7 | 点了「清空地图」没反应 / 报 `reset_disabled` | 适配层还是旧版本（`map_reset_mode=none`）| 确认 `ros2 param get /a3d_pc_telemetry map_reset_mode` = `restart` |
+| F7b | 点「清空地图」/「前往目标」报 `cannot use Destroyable because destruction was requested` | **web_ui 的 ROS 节点已经死了**（旧版 rclpy 吞掉了 SIGTERM，进程没退但上下文没了）；同时它还占着 8080，新一轮 web_ui 起不来 | `curl -s localhost:8080/diag` 看 `ros.alive`；`kill -9 $(ss -ltnp \| grep ':8080 ' \| grep -o 'pid=[0-9]*' \| cut -d= -f2)` 后重跑 `./run_a3de.sh`（新版已自愈：CLI 兜底 + `--force`）|
+| F7c | 点「清空地图」报 `no_match` | `pkill` 一条都没命中：`a3d_e_node`/`a3d_odom` 是用别的路径起的 | `pgrep -af a3d_e_node` 看实际路径；`grep 复位 .a3d_run/telemetry.log` |
 | F10 | 复位后车不动 | 旧目标已作废，必须重新下发 | 重新点「前往目标」；看 `gate` 是否 `no_goal` |
 | F11 | 复位后 LIO 一直不回来 | 车在动 → LIO 初始化不了 | 车停稳；`grep watchdog .a3d_run/lio.log` 看是否在循环重启 |
 | F8 | 温度 > 80 °C 掉频 | 长期满载 | 停 10 min；确认风扇（`echo 255 > /sys/class/hwmon/hwmon8/pwm1`） |

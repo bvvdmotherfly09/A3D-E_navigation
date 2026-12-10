@@ -963,3 +963,61 @@ PC 那边不用改：它记的目标是**经纬度**（`GOAL=[lat,lon]`），与
 > 为什么直行要 3–5 m：`gnss_psi_auto` 要攒到 `min_dist=2 m`、期间不转过 20°、
 > 且 GNSS 位移 ≥1 m（防止纯打滑），攒 3 个样本取中值。走得太短/一直在转弯
 > 就攒不到，120 s 后回落到协议值并打警告。
+
+---
+
+## 16. 「清空地图」按钮故障：rclpy 吞 SIGTERM → 僵尸页面（2026-12-10 台架）
+
+现场症状非常具有误导性：**页面上其他功能全正常**（状态刷新、急停、启停、录制），
+只有「🗑 清空地图」失败，`/goto` 也失败，两条都回
+
+```json
+{"ok": false, "reason": "exception",
+ "error": "cannot use Destroyable because destruction was requested"}
+```
+
+### 16.1 根因（两件事叠在一起）
+
+1. **`rclpy.init()` 默认接管 SIGINT/SIGTERM**（`SignalHandlerOptions.ALL`）。
+   `pkill web_ui.py`（run_a3de.sh 的 `--stop` / Ctrl-C 的 trap）只把 ROS 上下文
+   `rcl_shutdown` 掉、**进程不退**：
+   * HTTP `serve_forever` 在另一个线程 → 页面照常；
+   * 「启动 / 停止 / 录制」是纯子进程 + 闩锁文件 → 照常；
+   * 进程内所有 `create_client` / `create_publisher` 全部失效 →
+     「清空地图」「前往目标」永远报上面那句。
+   `lidar_watch` 的 `finally` 还顺手 `destroy_node() + rclpy.shutdown()`，
+   等于把这一份上下文彻底判死（图传、目标、清图共用它）。
+2. 这个僵尸进程**还占着 8080**。下一轮 `run_a3de.sh` 起的 web_ui 绑端口失败
+   （`OSError: [Errno 98] Address already in use`）直接退出，PC 连的还是僵尸。
+
+台架取证：`kill -TERM <web_ui pid>` 后进程仍在、端口仍在听；
+`curl -X POST /map/clear` → 503 + 上面那句。
+
+### 16.2 五处修改
+
+| 文件 | 改动 |
+|---|---|
+| `tools/web_ui.py` | `rclpy.init(signal_handler_options=NO)`；自己装 SIGTERM/SIGINT → 干净退出（实测退出码 0）；`lidar_watch` 退出时**不再** destroy 共用上下文，只标记 `ROS.ok=False`；`clear_map` / `publish_goal` 在节点死掉时自动走 CLI 兜底；端口被占明确报错退出（码 3，`--force` 可抢占）；新增 `GET /diag` |
+| `tools/a3d_ros_cli.py`（新） | 独立进程的 ROS 动作器：`service <名字> <类型>` / `goal X Y` / `topics`，输出一行 JSON。**不共享**已经死掉的上下文，慢 2–4 s 但一定走得通 |
+| `src/a3d_board_io/.../pc_telemetry.py` | 复位**如实回报**：`hit` 计数，一条都没命中回 `no_match`（503）而不是谎报 `ok` |
+| `tools/run_a3de.sh` | `stop_all` 对 web_ui 补 `SIGKILL`；PC 步骤先看 8080 是否被占、用 `--force` 抢占、起完检查端口是否真在听、并检查 `a3d_ros_cli.py` 是否就位 |
+| `src/a3d_nav/.../{a3d_e_node,odom,a3d_node}.py` | `rclpy.shutdown()` → `try_shutdown()`，并把 `ExternalShutdownException` 一并吞掉 —— 复位/`--stop` 是正常操作，不该在日志里留一屏 traceback + `[ros2run]: Process exited with failure 1` |
+
+### 16.3 台架验证（同日实测）
+
+```
+POST /map/clear                    → 200 {"ok":true,"hit":2,"via":"client"}   0.97 s
+  复位前 pid 20851/20888 → 复位后 21115/…（watchdog 3 s 拉起）
+  a3d.log: [watchdog 16:09:37] 进程退出（code 0），3 s 后重启
+           V15 启动朝向：按协议车头朝正北，initial_psi=+90.0°
+           A3D-E enabled=True …                        ← 零 traceback
+第二次点（幂等）                    → 200 ok，hit=2
+a3d_ros_cli.py service /a3d/clear_map → 1.5 s 调通（模拟节点已死）
+PC 页面 → 板端（a3d_pc_win.py）      → 0.96 s，nav_cleared=true
+遥测缺失时                          → 503 service_unavailable（2 s，人话提示）
+kill -TERM web_ui                   → "收到信号 15 → 退出"，端口释放
+端口被占时再起一个 web_ui            → 退出码 3 + 点名占用者
+```
+
+回归测试：`tools/a3de_selftest/test_clear_map_bench.py`（11 项，其中 4 项会起
+真的 web_ui 子进程 / 真的假服务，没 source ROS 时自动 SKIP 而不是假绿）。

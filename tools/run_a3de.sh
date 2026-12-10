@@ -64,9 +64,16 @@ stop_all() {
              "livox_ros_driver2/lib/[^ ]*livox_ros_drive[r]" \
              "tf2_ros/static_transform_publishe[r]" \
              "a3d_bringup/livox_bridge_t[x]" \
-             "web_ui.p[y]"; do
+             "web_ui.p[y]" \
+             "a3d_ros_cli.p[y]"; do
     pkill -f "$pat" 2>/dev/null
   done
+  # web_ui 必须单独补一轮 SIGKILL：老版本 web_ui（<= 2026-12-10）里的 rclpy
+  # 会接管 SIGTERM —— 收到 SIGTERM 只 shutdown ROS 上下文、**进程不退**，
+  # 变成占着 8080 的僵尸页面（HTTP 活着、清图/目标全废），下一轮启动的
+  # web_ui 抢不到端口直接退出，PC 连的还是这个死页面。
+  # 这就是"其他功能都正常、只有清空地图失败"的现场。
+  pkill -9 -f "web_ui.p[y]" 2>/dev/null
   # 兜底：还挂在本工作区安装树上的残留节点。
   # 注意排除自己和祖先进程 —— 否则 `pkill -f host_stack/install/` 会把
   # 正在执行本脚本的 shell（命令行里可能带这个路径）一起杀掉。
@@ -282,9 +289,24 @@ else echo; echo "== 7. 底盘桥（跳过）=="; warn "没有 /a3d/odom_cmd → 
 if [ $PUSH -eq 1 ]; then
   say "8. 推 PC（$PC）"
   PC="$(printf '%s' "$PC" | tr -d '~`\r\n\t ')"
-  st webui python3 "$HERE/web_ui.py" --no-gnss --no-chassis --push-to "http://$PC:8099/push"
+  # 8080 被上一轮遗留的 web_ui 占着的话，下面这条会**起不来**（端口冲突直接退出），
+  # PC 连的还是旧页面 —— 而旧页面的 ROS 很可能已经死了（清图/目标全废）。
+  # 所以先确认端口干净；--force 让 web_ui 自己把占用者 kill -9 掉。
+  if ss -ltn 2>/dev/null | grep -q ':8080 '; then
+    warn "8080 已被占用（$(ss -ltnp 2>/dev/null | grep ':8080 ' | sed 's/.*users:/users:/' | head -1)）→ 用 --force 抢占"
+  fi
+  [ -f "$HERE/a3d_ros_cli.py" ] || warn "缺 $HERE/a3d_ros_cli.py（清图/目标的 ROS 兜底脚本）→ cp tools/a3d_ros_cli.py $HERE/"
+  st webui python3 "$HERE/web_ui.py" --no-gnss --no-chassis --force --push-to "http://$PC:8099/push"
   sleep 4
   grep -q "本机在到 PC" "$L/webui.log" && ok "$(grep '本机在到 PC' $L/webui.log | tail -1)" || warn "web_ui 异常"
+  # 端口真的在听吗？（web_ui 起不来的典型现象是日志里 "端口 8080 已被占用"）
+  if ss -ltn 2>/dev/null | grep -q ':8080 '; then
+    ok "PC 页面 8080 在听（板子内网地址见上面那行「本机在到 PC」）"
+  else
+    bad "8080 没在听：看 $L/webui.log（端口冲突 / 没装 numpy 之类）"
+  fi
+  grep -q "监控节点就绪" "$L/webui.log" && ok "web_ui 的 ROS 节点就绪（清图/目标可用）" \
+    || warn "web_ui 的 ROS 节点没就绪（清图会走 a3d_ros_cli 兜底，慢 2–4 s）"
   # --cloud-topic 指到 **/a3d/local_map**（V3 的 2.5D 局部图，enu 系，2 Hz）：
   #   · 默认 --cloud-topic 是 /cloud_registered（FAST-LIO 才有），V3 没有；
   #   · 不指的话会退到 /livox/lidar 的 CustomMsg → PC 拿到的是**单帧雷达原始点**，

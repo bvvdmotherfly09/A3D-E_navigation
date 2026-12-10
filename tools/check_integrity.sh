@@ -69,9 +69,11 @@ for f in run_a3d.sh web_ui.py bridge_tx.sh env_ros.sh fix_lower_uart.sh \
          SLAM_NAV.md GNSS_README.md; do
   check_root "tools/$f" "$f"
 done
-# A3DE（Host_Computer 整套）新链路的两个入口：**可选**——只有拷到工作区根
+# A3DE（Host_Computer 整套）新链路的入口：**可选**——只有拷到工作区根
 # 才检查（没上车就不算缺），拷了就必须与 git 一致。
-for f in run_a3de.sh env_a3de.sh; do
+# a3d_ros_cli.py 是 web_ui「清空地图/下发目标」在 ROS 上下文死掉时的兜底进程，
+# 必须和 web_ui.py 放**同一个目录**（web_ui 按 __file__ 旁边找它）。
+for f in run_a3de.sh env_a3de.sh a3d_ros_cli.py; do
   if [ -f "$f" ]; then check_root "tools/$f" "$f"; else
     warn "$f 未拷到工作区根（A3DE 新链路未启用，老链路不受影响）"
   fi
