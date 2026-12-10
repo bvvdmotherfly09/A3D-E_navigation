@@ -151,22 +151,32 @@ def test_clear_map_resets_nav_display_state():
         assert m.PANEL['origin'] is None
 
 
-def _load_cloud_args(m, res=0.2, radius=12.0):
+def _load_cloud_args(m, res=0.2, radius=12.0, **kw):
+    """按 main() 的默认值造一个 ARGS（新增的 2.5D 参数也要给全）。"""
     import types
-    m.ARGS = types.SimpleNamespace(voxel=0.05, max_points=400000,
-                                   map2d_res=res, map2d_radius=radius,
-                                   map2d_hz=1.0)
+    a = dict(voxel=0.05, max_points=400000, map2d_res=res,
+             map2d_radius=radius, map2d_hz=1.0, map2d_cell_stat='p35',
+             map2d_smooth=5, map2d_alpha=0.35, map2d_new_frames=1)
+    a.update(kw)
+    m.ARGS = types.SimpleNamespace(**a)
 
 
-def test_localmap2d_rasterises_max_height_per_cell():
-    """点云 → 俯视高度图：每格取最大 z，空格是哨兵值，色标范围合理。"""
-    import numpy as np
-    m = _load_pc()
-    _load_cloud_args(m, res=0.2, radius=12.0)
+def _reset_cloud(m):
     with m.LOCK:
         m.CLOUD.update({"chunks": [], "keys": set(), "keyarr": None,
                         "version": 0, "count": 0, "t": 0.0, "err": ""})
-        m.LM2D.update({"data": None, "version": -1, "t": 0.0})
+        m.CLOUD["recent"].clear()
+        m.LM2D.update({"data": None, "zmap": None, "version": -1, "t": 0.0,
+                       "ox": 0.0, "oy": 0.0})
+
+
+def test_localmap2d_rasterises_max_height_per_cell():
+    """`--map2d-cell-stat max`（老行为）：每格取最大 z，空格是哨兵值。"""
+    import numpy as np
+    m = _load_pc()
+    _load_cloud_args(m, res=0.2, radius=12.0, map2d_cell_stat='max',
+                     map2d_smooth=0, map2d_alpha=1.0)
+    _reset_cloud(m)
 
     # 地面：±10 m 见方、z=0，0.1 m 间距；再加一根 1 m 高的柱子（x=3,y=4）
     g = np.arange(-10, 10.01, 0.1)
@@ -209,10 +219,7 @@ def test_localmap2d_is_rate_limited():
     import numpy as np
     m = _load_pc()
     _load_cloud_args(m, res=0.5, radius=6.0)
-    with m.LOCK:
-        m.CLOUD.update({"chunks": [], "keys": set(), "keyarr": None,
-                        "version": 0, "count": 0, "t": 0.0, "err": ""})
-        m.LM2D.update({"data": None, "version": -1, "t": 0.0})
+    _reset_cloud(m)
     pts = np.random.RandomState(0).uniform(-5, 5, (5000, 3)).astype(np.float32)
     m.add_points(pts)
     a = m.localmap2d(force=True)
@@ -228,6 +235,182 @@ def test_localmap2d_is_rate_limited():
     assert d["version"] > v1
 
 
+def _grass_scene(m, frames=6, seed=0, grass_frac=0.25):
+    """合成一片草地：地面 z=0（±8 mm 噪声）+ 25% 的草叶点（0.02~0.18 m）。
+
+    每帧单独 add_points → 一个 chunk = 一帧，时序融合才有意义。
+    """
+    import numpy as np
+    rng = np.random.RandomState(seed)
+    g = np.arange(-6, 6.001, 0.05)
+    gx, gy = np.meshgrid(g, g)
+    for _ in range(frames):
+        z = rng.normal(0, 0.008, gx.size)
+        n_grass = int(grass_frac * gx.size)
+        idx = rng.choice(gx.size, n_grass, replace=False)
+        z[idx] = rng.uniform(0.02, 0.18, n_grass)
+        pts = np.stack([gx.ravel(), gy.ravel(), z], axis=1).astype(np.float32)
+        m.add_points(pts)
+        m.localmap2d(force=True)      # 真实节奏：点云 2 Hz、俯视图 1 Hz，每帧都融合
+    return gx, gy
+
+
+def _ground_err(m, **kw):
+    """跑一遍融合，返回 (|z_map| 均值 cm, p95 cm)；真值地面 z=0。"""
+    import numpy as np
+    lm = m.localmap2d(force=True)
+    zm = lm["zmap"]
+    fin = np.isfinite(zm)
+    err = np.abs(zm[fin]) / 10.0            # mm → cm
+    return float(err.mean()), float(np.percentile(err, 95)), int(fin.sum()), lm
+
+
+def _grass_sparse(m, frames=6, seed=0, grass_frac=0.5, step=0.20):
+    """杂草地形（稀疏版）：点距 0.2 m ≈ 每格每帧只有 1 个点 —— 这就是真实草
+    叶的反射情形（叶片细、返回稀），也是 5×5 邻域和时序加权最有价值的地方。"""
+    import numpy as np
+    rng = np.random.RandomState(seed)
+    g = np.arange(-6, 6.001, step)
+    gx, gy = np.meshgrid(g, g)
+    for _ in range(frames):
+        z = rng.normal(0, 0.008, gx.size)                  # 地面
+        n_grass = int(grass_frac * gx.size)
+        idx = rng.choice(gx.size, n_grass, replace=False)
+        z[idx] = rng.uniform(0.02, 0.18, n_grass)          # 草叶
+        jx = rng.normal(0, 0.03, gx.size)                  # 每次观测位置略变
+        jy = rng.normal(0, 0.03, gx.size)
+        pts = np.stack([gx.ravel() + jx, gy.ravel() + jy, z],
+                       axis=1).astype(np.float32)
+        m.add_points(pts)
+        m.localmap2d(force=True)      # 真实节奏：点云 2 Hz、俯视图 1 Hz，每帧都融合
+
+
+def test_grass_ground_gets_flat_with_5x5_plus_temporal():
+    """杂草地形的地面识别：max-z 把草高当地形，5×5 + 时序加权把它压回地面。
+
+    期望（离线实测，每格每帧 1 个点、50% 是草叶）::
+
+        策略                 地面误差 均值 / p95
+        max z（老）          6.6 / 16.8 cm     ← 草高就是地形，整张图麻点
+        p35 单帧             4.2 / 16.0 cm
+        p35 + 5×5            4.0 /  8.0 cm     ← 邻域把草尖抹掉一半
+        p35 + 5×5 + 时序     3.9 /  6.5 cm     ← 时间再抹一遍（默认）
+    """
+    m = _load_pc()
+    got = {}
+    for tag, kw in (('max', dict(map2d_cell_stat='max', map2d_smooth=0,
+                                 map2d_alpha=1.0)),
+                    ('p35', dict(map2d_cell_stat='p35', map2d_smooth=0,
+                                 map2d_alpha=1.0)),
+                    ('nb5', dict(map2d_cell_stat='p35', map2d_smooth=5,
+                                 map2d_alpha=1.0)),
+                    ('fused', dict())):        # 默认 = p35 + 5×5 + α0.35
+        _load_cloud_args(m, res=0.2, radius=10.0, **kw)
+        _reset_cloud(m)
+        _grass_sparse(m)
+        got[tag] = _ground_err(m)
+    assert got['max'][0] > 5.0 and got['max'][1] > 12.0, got['max']
+    # 5×5 邻域：最坏情况（p95）要砍掉至少 1/3
+    assert got['nb5'][1] < got['p35'][1] * 0.67, (got['p35'][1], got['nb5'][1])
+    # 时序加权：在 5×5 的基础上只能更好，且均值明显贴地
+    assert got['fused'][1] <= got['nb5'][1] + 0.2, (got['nb5'][1], got['fused'][1])
+    assert got['fused'][0] < 5.0, got['fused'][0]
+    assert got['fused'][0] < got['max'][0] * 0.75, (got['fused'][0], got['max'][0])
+    assert got['fused'][2] > 1000, '融合后不该把格子弄没'
+
+
+def test_5x5_smoothing_reduces_cell_to_cell_jitter():
+    """5×5 加权平均的目标就是"别一个格一个数"：相邻格差分要明显变小。"""
+    import numpy as np
+    m = _load_pc()
+
+    def jitter(smooth):
+        _load_cloud_args(m, res=0.2, radius=10.0, map2d_smooth=smooth,
+                         map2d_alpha=1.0)
+        _reset_cloud(m)
+        _grass_scene(m, frames=1)
+        lm = m.localmap2d(force=True)
+        zm = lm["zmap"]
+        ok = np.isfinite(zm[1:-1, 1:-1]) & np.isfinite(zm[:-2, 1:-1])
+        d = np.abs(zm[1:-1, 1:-1][ok] - zm[:-2, 1:-1][ok]) / 10.0
+        return float(np.mean(d))
+
+    j0, j5 = jitter(0), jitter(5)
+    assert j5 < j0 * 0.6, (j0, j5)
+    assert j5 < 1.0, j5          # 相邻格平均差 < 1 cm
+
+
+def test_temporal_blend_follows_a_real_height_change():
+    """时序加权平均不能把地图焊死：地面真升高 0.3 m，几帧之内要跟上去。"""
+    import numpy as np
+    m = _load_pc()
+    _load_cloud_args(m, res=0.2, radius=10.0)
+    _reset_cloud(m)
+    g = np.arange(-5, 5.001, 0.1)
+    gx, gy = np.meshgrid(g, g)
+    flat = np.stack([gx.ravel(), gy.ravel(), np.zeros(gx.size)], axis=1)
+    m.add_points(flat.astype(np.float32))
+    m.localmap2d(force=True)
+    raised = flat.copy()
+    raised[:, 2] = 0.3                     # 真升高 30 cm（台阶/垫了东西）
+    for _ in range(10):
+        m.add_points(raised.astype(np.float32))
+        lm = m.localmap2d(force=True)
+    zm = lm["zmap"]
+    fin = np.isfinite(zm)
+    assert abs(int(np.median(zm[fin])) - 300) < 20, np.median(zm[fin])
+
+
+def test_align_prev_shifts_by_whole_cells():
+    """窗口一挪，旧图必须按**世界格**搬过去（差几格就搬几格）。"""
+    import numpy as np
+    m = _load_pc()
+    prev = np.arange(25, dtype=np.float32).reshape(5, 5)
+    out = m._align_prev(prev, 0.2, 0.0, 0.0, 0.4, 0.2, 5)   # 原点东移 2 格、北移 1 格
+    assert out[1, 2] == prev[0, 0], (out[1, 2], prev[0, 0])
+    assert out[4, 4] == prev[3, 2], (out[4, 4], prev[3, 2])
+    assert np.isnan(out[0, 0])                              # 新露出来的格子是空的
+    # 原点吸在网格上 ⇒ 位移一定是整数格；半格错位会被 round 掉
+    same = m._align_prev(prev, 0.2, 0.0, 0.0, 0.0, 0.0, 5)
+    assert np.array_equal(np.nan_to_num(same), prev)
+
+
+def test_static_scene_does_not_drift():
+    """车停着不动、同一片地形反复观测：融合后的高度不能一路往上/往下爬。"""
+    import numpy as np
+    m = _load_pc()
+    _load_cloud_args(m, res=0.2, radius=6.0)
+    _reset_cloud(m)
+    g = np.arange(-5, 5.001, 0.1)
+    gx, gy = np.meshgrid(g, g)
+    pts = np.stack([gx.ravel(), gy.ravel(),
+                    np.full(gx.size, 0.25)], axis=1).astype(np.float32)
+    seen = []
+    for _ in range(6):
+        m.add_points(pts)
+        lm = m.localmap2d(force=True)
+        zm = lm["zmap"]
+        fin = np.isfinite(zm)
+        seen.append(float(np.median(zm[fin])))
+    assert max(abs(v - 250.0) for v in seen) < 10, seen   # 一直钉在 25 cm
+
+
+def _main() -> int:
+    fns = [v for k, v in sorted(globals().items()) if k.startswith('test_')]
+    bad = 0
+    for fn in fns:
+        try:
+            fn()
+            print(f'  PASS {fn.__name__}')
+        except AssertionError as exc:
+            bad += 1
+            print(f'  FAIL {fn.__name__}: {exc}')
+    print(f'{len(fns) - bad}/{len(fns)} passed')
+    return 1 if bad else 0
+
+
+if __name__ == '__main__':
+    sys.exit(_main())
 def _main() -> int:
     fns = [v for k, v in sorted(globals().items()) if k.startswith('test_')]
     bad = 0

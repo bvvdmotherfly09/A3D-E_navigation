@@ -35,6 +35,7 @@ import struct
 import sys
 import threading
 import time
+from collections import deque
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -43,17 +44,26 @@ import numpy as np
 
 LOCK = threading.Lock()
 STATE: dict = {"state": None, "board": "", "rx": 0, "last_rx": 0.0, "estop": None}
+# recent = 最近几帧**没去重**的原始点（2.5D 俯视图用它当"新观测"）。
+# 为什么必须单独存：chunks 里是按体素**永久去重**后的点（那是为了省内存/带宽），
+# 同一格被反复观测到的点第二次就被丢掉了 —— 拿它做时序加权平均等于没有"新观测"，
+# 而且 0.12 m 的体素会把 0.2 m 格里的草压成两三个 z 层，分位统计就没意义了。
 CLOUD: dict = {"chunks": [], "keys": set(), "keyarr": None, "version": 0,
-               "count": 0, "t": 0.0, "err": ""}
+               "count": 0, "t": 0.0, "err": "",
+               "recent": deque(maxlen=8)}
 MAP: dict = {"w": 0, "h": 0, "res": 0.05, "ox": 0.0, "oy": 0.0,
              "data": None, "version": 0}
 NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
 # 2.5D localmap 俯视高度图（PC 侧从收到的点云栅格化，见 localmap2d()）：
 #   data = int16，单位 mm（/1000 = 米，够 ±32 m），EMPTY = 这一格没点。
-#   ox/oy = 第 0 行第 0 列那一格**左下角**的世界坐标；行 0 = 最南边。
+#   ox/oy = 第 0 行第 0 列那一格**左下角**的世界坐标（**吸到网格上**，见下）；
+#   行 0 = 最南边。zmap = 平滑/时序融合后的 float32 毫米图（NaN = 空），
+#   下一轮要和它做加权平均，所以必须留在内存里。
 LM2D: dict = {"w": 0, "h": 0, "res": 0.20, "ox": 0.0, "oy": 0.0,
               "zmin": 0.0, "zmax": 1.0, "cx": 0.0, "cy": 0.0,
-              "data": None, "version": 0, "pts": 0, "t": 0.0, "err": ""}
+              "data": None, "zmap": None, "version": 0, "pts": 0,
+              "cells": 0, "t": 0.0, "err": "",
+              "alpha": 0.35, "smooth": 5, "stat": "p35"}
 LM_EMPTY = -32768
 PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
                "state": "", "gnss": {"fix": 0, "sats": 0, "hdop": None,
@@ -154,6 +164,9 @@ def add_points(pts: np.ndarray) -> None:
     """
     if pts.size == 0:
         return
+    with LOCK:
+        # 原始帧（未去重）单独留一份给 2.5D 俯视图做时序融合
+        CLOUD["recent"].append(np.asarray(pts, dtype=np.float32))
     keys = np.floor(pts / ARGS.voxel).astype(np.int64)
     off = 1 << 20                       # 支持 ±120 km，够用
     enc = (((keys[:, 0] + off) << 42) | ((keys[:, 1] + off) << 21)
@@ -189,18 +202,89 @@ def cloud_xyz() -> np.ndarray | None:
     return np.concatenate(chunks, axis=0) if len(chunks) > 1 else chunks[0]
 
 
+def _cell_quantile(flat: np.ndarray, z: np.ndarray, ncells: int,
+                   q: float) -> np.ndarray:
+    """每个格子取 z 的 ``q`` 分位（默认 0.35）。空格 = NaN。
+
+    为什么不用"最大 z"：草地上每格最高的那几个点就是草尖，取 max 等于把草高
+    当成了地形，整张图全是麻点。低分位偏向**地面**（草叶在它上方），
+    再配合 5×5 邻域加权和时序融合，就能把草"抹"成一层平的地面。
+    """
+    if flat.size == 0:
+        return np.full(ncells, np.nan, dtype=np.float32)
+    order = np.lexsort((z, flat))
+    fs, zs = flat[order], z[order]
+    uniq, start, counts = np.unique(fs, return_index=True, return_counts=True)
+    pick = start + np.minimum(counts - 1,
+                              (counts - 1) * float(q)).astype(np.int64)
+    out = np.full(ncells, np.nan, dtype=np.float32)
+    out[uniq] = zs[pick]
+    return out
+
+
+def _conv1d(x: np.ndarray, w: np.ndarray, axis: int) -> np.ndarray:
+    """沿一个轴做加权和（零填充，配合归一化卷积用）。"""
+    r = len(w) // 2
+    pad = [(r, r) if a == axis else (0, 0) for a in (0, 1)]
+    xp = np.pad(x, pad)
+    out = np.zeros_like(x)
+    for i, wi in enumerate(w):
+        sl = [slice(None), slice(None)]
+        sl[axis] = slice(i, i + x.shape[axis])
+        out += np.float32(wi) * xp[tuple(sl)]
+    return out
+
+
+def _smooth_nb(a: np.ndarray, k: int) -> np.ndarray:
+    """k×k 三角权（k=5 → 1,2,3,2,1）归一化卷积；NaN 当"没观测"不参与。
+
+    这是"相邻 5×5 加权平均"：草地上一格里的草尖被周围 24 格的实测值稀释掉，
+    地面就浮出来了。归一化卷积的好处是**空格也能被邻域补上**（草缝、稀疏区）。
+    """
+    if k < 3:
+        return a
+    w = np.array([min(i + 1, k - i) for i in range(k)], dtype=np.float32)
+    valid = np.isfinite(a)
+    num = np.where(valid, a, 0.0).astype(np.float32)
+    den = valid.astype(np.float32)
+    for axis in (0, 1):
+        num = _conv1d(num, w, axis)
+        den = _conv1d(den, w, axis)
+    return np.where(den > 0.5, num / np.maximum(den, 1e-6),
+                    np.nan).astype(np.float32)
+
+
+def _align_prev(prev: np.ndarray | None, res: float, ox_p: float, oy_p: float,
+                ox_n: float, oy_n: float, n: int) -> np.ndarray:
+    """把上一张图按世界格对齐搬到新窗口里（ox/oy 都吸在网格上 → 整数格平移）。"""
+    out = np.full((n, n), np.nan, dtype=np.float32)
+    if prev is None or prev.shape != (n, n) or res <= 0:
+        return out
+    dx = int(round((ox_n - ox_p) / res))
+    dy = int(round((oy_n - oy_p) / res))
+    i0, i1 = max(0, -dy), min(n, n - dy)
+    j0, j1 = max(0, -dx), min(n, n - dx)
+    if i1 <= i0 or j1 <= j0:
+        return out
+    out[i0 + dy:i1 + dy, j0 + dx:j1 + dx] = prev[i0:i1, j0:j1]
+    return out
+
+
 def localmap2d(force: bool = False) -> dict:
-    """把收到的点云栅格化成**俯视高度图**（每格取最大 z）。
+    """把点云栅格化成 **2.5D 俯视高度图**：每个 XY 格只留**一个** z。
 
-    为什么不直接要板端的 /a3d/local_map：那套 2.5D 图本来就是"每格一个高度"，
-    只要板端桥接用 `--cloud-topic /a3d/local_map` 发过来，这里栅格化出来就是
-    同一张图（0.15 m 的格 vs 这里 0.2 m 的格，肉眼看不出差别）；好处是 PC 端
-    **不依赖**板端额外开话题，换 V2/V3 都能用。
+    三步（对应"新增量点云与旧点云相邻 5×5 加权平均"）：
 
-    视窗中心取**最新一帧点云的中值**（= 当前 localmap 窗口的中心 ≈ 车在哪），
-    这样不管点云在 odom 还是 enu 系、原点在哪，图都跟着车走。
+    1. **本帧每格取低分位**（默认 p35，`--map2d-cell-stat`）——比取 max 抗草尖；
+    2. **5×5 三角权加权平均**（`--map2d-smooth`，只对**最近几帧**的新观测做，
+       空格由邻域补上）——草叶这种高频噪声在这一步被抹平；
+    3. **与旧图做指数加权平均**（`--map2d-alpha`，默认 0.35 ≈ 3 帧 ≈ 1.5 s）
+       ——同一格被反复观测后收敛到地面，偶尔漏进来的草尖/人腿会被时间平均掉。
 
-    限频：默认最多 1 Hz（`--map2d-hz`），点云没变就不重算。
+    旧图按**世界格**对齐（窗口原点吸到 res 的整数倍），所以车一走、窗口一挪，
+    上一轮的高度还能对得上号，不会因为半格错位把地面抹成台阶。
+
+    视窗中心取最新一帧点云的中值（≈ 车在哪）；限频默认 1 Hz。
     """
     now = time.time()
     with LOCK:
@@ -215,34 +299,69 @@ def localmap2d(force: bool = False) -> dict:
         if now - old_t < 1.0 / max(0.05, ARGS.map2d_hz):
             return LM2D
 
-    pts = chunks[-1] if len(chunks) == 1 else np.concatenate(chunks, axis=0)
-    if pts.size == 0:
-        return LM2D
-    recent = chunks[-1]
-    cx = float(np.median(recent[:, 0]))
-    cy = float(np.median(recent[:, 1]))
     res = float(ARGS.map2d_res)
     rad = float(ARGS.map2d_radius)
-    sel = (np.abs(pts[:, 0] - cx) <= rad) & (np.abs(pts[:, 1] - cy) <= rad)
-    sub = pts[sel]
     n = int(round(2.0 * rad / res)) + 1
-    if sub.shape[0] < 50 or n < 8:
+    if n < 8:
+        return LM2D
+    with LOCK:
+        _rf = list(CLOUD["recent"])
+    recent = _rf[-1] if _rf else chunks[-1]
+    cx = float(np.median(recent[:, 0]))
+    cy = float(np.median(recent[:, 1]))
+    # 窗口原点**吸到网格上**：相邻两轮才能整数格对齐（时序融合的前提）
+    ox = round((cx - n * res * 0.5) / res) * res
+    oy = round((cy - n * res * 0.5) / res) * res
+
+    # ---- 新观测：最近几帧**原始点**（历史已经在 zmap 里了）----------------
+    k_new = max(1, int(ARGS.map2d_new_frames))
+    with LOCK:
+        recent_frames = list(CLOUD["recent"])[-k_new:]
+    if not recent_frames:                      # ICP 模式等特殊情况：退回去重后的块
+        recent_frames = chunks[-k_new:]
+    fresh = recent_frames
+    newp = fresh[-1] if len(fresh) == 1 else np.concatenate(fresh, axis=0)
+    sel = ((newp[:, 0] - ox >= 0) & (newp[:, 0] - ox < n * res)
+           & (newp[:, 1] - oy >= 0) & (newp[:, 1] - oy < n * res))
+    sub = newp[sel]
+    if sub.shape[0] < 30:
         with LOCK:
             LM2D.update({"pts": int(sub.shape[0]), "version": ver, "t": now,
                          "err": "点太少，先别画"})
         return LM2D
-    ix = np.clip(((sub[:, 0] - cx) / res + n * 0.5).astype(np.int32), 0, n - 1)
-    iy = np.clip(((sub[:, 1] - cy) / res + n * 0.5).astype(np.int32), 0, n - 1)
-    zmm = np.clip(np.rint(sub[:, 2] * 1000.0), -32000, 32000).astype(np.int16)
-    grid = np.full(n * n, LM_EMPTY, dtype=np.int16)
-    np.maximum.at(grid, iy * n + ix, zmm)          # 每格取最大 z
-    filled = grid[grid > LM_EMPTY]
-    if filled.size < 20:
+    ij = (np.clip(((sub[:, 1] - oy) / res).astype(np.int32), 0, n - 1) * n
+          + np.clip(((sub[:, 0] - ox) / res).astype(np.int32), 0, n - 1))
+    stat = ARGS.map2d_cell_stat
+    q = {'p35': 0.35, 'p25': 0.25, 'median': 0.5, 'min': 0.0,
+         'max': 1.0, 'mean': None}.get(stat, 0.35)
+    zmm = sub[:, 2].astype(np.float32) * 1000.0
+    if q is None:                                   # mean：用 bincount 算计数和求和
+        cnt = np.bincount(ij, minlength=n * n).astype(np.float32)
+        tot = np.bincount(ij, weights=zmm, minlength=n * n).astype(np.float32)
+        raw = np.where(cnt > 0, tot / np.maximum(cnt, 1.0),
+                       np.nan).astype(np.float32)
+    else:
+        raw = _cell_quantile(ij, zmm, n * n, q)
+    raw = raw.reshape(n, n)
+
+    # ---- 5×5 邻域加权 + 时序加权 ----------------------------------------
+    sm = _smooth_nb(raw, int(ARGS.map2d_smooth))
+    old = _align_prev(LM2D["zmap"], res, LM2D["ox"], LM2D["oy"], ox, oy, n)
+    a = float(min(1.0, max(0.0, ARGS.map2d_alpha)))
+    m_old = np.isfinite(old)
+    m_new = np.isfinite(sm)
+    zmap = np.where(m_old & m_new, (1.0 - a) * old + a * sm,
+                    np.where(m_new, sm, old)).astype(np.float32)
+
+    fin = np.isfinite(zmap)
+    cells = int(fin.sum())
+    if cells < 20:
         with LOCK:
             LM2D.update({"pts": int(sub.shape[0]), "version": ver, "t": now,
-                         "err": "栅格几乎是空的"})
+                         "err": "栅格几乎是空的", "zmap": zmap,
+                         "ox": ox, "oy": oy})
         return LM2D
-    z = filled.astype(np.float32) / 1000.0
+    z = zmap[fin] / 1000.0
     zlo = float(np.percentile(z, 2))
     zhi = float(np.percentile(z, 98))
     if zhi - zlo < 0.6:
@@ -251,13 +370,16 @@ def localmap2d(force: bool = False) -> dict:
         mid = 0.5 * (zlo + zhi)
         zlo, zhi = mid - 0.3, mid + 0.3
     zhi = min(zhi, zlo + 6.0)                      # 一支树枝不该压掉整个色标
+    zc = np.clip(np.nan_to_num(zmap, nan=0.0), -32000.0, 32000.0)
+    data = np.where(fin, np.rint(zc), LM_EMPTY).astype(np.int16)
     with LOCK:
-        LM2D.update({"w": n, "h": n, "res": res,
-                     "ox": cx - n * res * 0.5, "oy": cy - n * res * 0.5,
-                     "zmin": zlo, "zmax": zhi, "cx": cx, "cy": cy,
-                     "data": grid.reshape(n, n),
+        LM2D.update({"w": n, "h": n, "res": res, "ox": ox, "oy": oy,
+                     "zmin": zlo, "zmax": zhi, "cx": ox + n * res * 0.5,
+                     "cy": oy + n * res * 0.5, "data": data, "zmap": zmap,
                      "version": ver, "pts": int(sub.shape[0]),
-                     "t": now, "err": ""})
+                     "cells": cells, "t": now, "err": "",
+                     "alpha": a, "smooth": int(ARGS.map2d_smooth),
+                     "stat": stat})
     return LM2D
 
 
@@ -943,7 +1065,7 @@ function demoLocalmap(){
     }
   }
   LM={w:n,h:n,res,ox:0,oy:0,zmin:-0.6,zmax:1.2,cx:0,cy:0,version:-1,
-      pts:n*n, data};
+      pts:n*n, cells:n*n, alpha:0.35, smooth:5, stat:'p35', data};
   drawLocalmap();
 }
 
@@ -1039,10 +1161,17 @@ function drawLocalmap(){
   lg.fillStyle='#8b949e'; lg.font='11px sans-serif';
   lg.fillText(LM.zmax.toFixed(1)+'m', gx+gw+4, gy+9);
   lg.fillText(LM.zmin.toFixed(1)+'m', gx+gw+4, gy+gh);
-  $('lminfo').textContent=`${n}×${m} 格 · ${LM.res.toFixed(2)} m · 填 ${filled} 格`;
+  $('lminfo').textContent=`${n}×${m} 格 · ${LM.res.toFixed(2)} m · 填 ${filled} 格`
+    +(LM.cells!==undefined&&LM.cells!==null?`（融合 ${LM.cells}）`:'');
   const h=$('lmhint');
-  if(h) h.textContent=`高程色标 ${LM.zmin.toFixed(2)}…${LM.zmax.toFixed(2)} m · `
-    +`视窗 ±${(n*LM.res/2).toFixed(0)} m（中心 = 最新一帧点云中值 ≈ 车的位置）`;
+  if(h){
+    const sm=(LM.smooth===undefined||LM.smooth===null||LM.smooth<3)
+      ?'无邻域平滑':`${LM.smooth}×${LM.smooth} 邻域加权`;
+    const al=(LM.alpha===undefined||LM.alpha===null)?'--':LM.alpha.toFixed(2);
+    h.textContent=`高程 ${LM.zmin.toFixed(2)}…${LM.zmax.toFixed(2)} m · `
+      +`每格 ${LM.stat||'p35'} · ${sm} · 时序 α ${al}（与旧图加权平均） · `
+      +`视窗 ±${(n*LM.res/2).toFixed(0)} m`;
+  }
 }
 
 // ---- GNSS 导航图 ---------------------------------------------------------
@@ -1649,7 +1778,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/localmap2d":
             lm = localmap2d()
             meta = {k: lm[k] for k in ("w", "h", "res", "ox", "oy", "zmin",
-                                       "zmax", "cx", "cy", "version", "pts")}
+                                       "zmax", "cx", "cy", "version", "pts",
+                                       "cells", "alpha", "smooth", "stat")}
             meta["err"] = lm["err"]
             meta["empty"] = LM_EMPTY
             self._reply(200, json.dumps(meta, ensure_ascii=False).encode(),
@@ -1770,6 +1900,18 @@ def main() -> int:
                     help="俯视图半边长（米），默认 12（= 24 m 见方）")
     ap.add_argument("--map2d-hz", type=float, default=1.0,
                     help="俯视图重算频率（Hz），默认 1：只要看着舒服，不追求实时")
+    # ---- 草地地形的地面识别（每个 XY 只留一个 z）----------------------------
+    ap.add_argument("--map2d-cell-stat", default="p35",
+                    choices=["p35", "p25", "median", "min", "max", "mean"],
+                    help="每格先取什么统计量：p35 默认（偏地面、抗草尖）；"
+                         "max=老行为（草高当地形）；mean 最平但怕离群")
+    ap.add_argument("--map2d-smooth", type=int, default=5,
+                    help="邻域加权平均的边长（奇数，默认 5×5；0/1=关）")
+    ap.add_argument("--map2d-alpha", type=float, default=0.35,
+                    help="新观测在时序加权平均里的权重（0.35≈3 帧≈1.5 s；"
+                         "1=完全信新观测，越小越平但越跟不上变化）")
+    ap.add_argument("--map2d-new-frames", type=int, default=4,
+                    help="「新观测」用最近几帧点云（默认 4 帧 ≈2 s @2Hz）")
     ap.add_argument("--slam", choices=["icp", "none"], default="none",
                     help="none=直接用板子发来的已配准点云（默认）；"
                          "icp=PC 自发配准（板子--mode raw 时才用）")
