@@ -223,6 +223,28 @@ ros2 bag play  bags/a3d_20261121_180719/bag
   实际速度看 `/a3d/motion_setpoint`。
 - SS-Map 发布频率可调：`a3d_node` 参数 `ssmap_publish_hz`（默认 2.0，0=关闭）。
 
+### 四·六·一、录完怎么留档（实验目录约定）
+
+bag 本身**不进 git**（一条 10 分钟的点云包就 1–2 GB）。进 git 的是**可复算的诊断子集**：
+
+```bash
+source /opt/ros/humble/setup.bash
+cd experiments/<日期>_<场景>
+python3 analysis/export_csv.py ../../../bags data/csv   # bag → CSV（点云只留统计量）
+python3 analysis/summarize.py                           # → data/summary.json|md
+python3 analysis/make_figures.py                        # → figures/fig1..5
+```
+
+然后在 `README.md` 里写清：测试条件、**原始 bag 路径 + sha256**（可选再打一个 zip）、
+截图对应哪条包、结论摘要；把论证放进 `ANALYSIS.md`。现成模板见仓库里的 `experiments/2026-12-10_bench_v3/`（README + ANALYSIS + analysis/）。
+
+两个实测踩过的坑：
+
+- **边跑页面边录包会掉 IMU**：2026-12-10 的 bag2 里 `/livox/imu` 只有 31.6 Hz
+  （单跑时是 199.9 Hz），`yaw=fused` 会跟着降级。怀疑数据质量时先看这个话题的帧率。
+- **不同代码版本的 `psi` 不同**：15:28 之前的包 `psi≈0`，之后是启动朝向协议 `psi=+90°`。
+  跨版本对比轨迹/距离时先换算，否则会得出「车转错方向」的假结论。
+
 ## 四·七、定位健康度与搬运清图（2026-11 新增）
 
 ### 定位：`/odom/status` 一句话看懂
