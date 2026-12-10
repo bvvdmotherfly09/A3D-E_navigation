@@ -75,8 +75,12 @@ def _shot(port, query, path, workdir):
 
 
 # ---------------------------------------------------------------- 判定工具
-def _canvas_band(img) -> tuple:
-    """找出 GNSS 导航图 canvas 的像素区域（底色 #080b0f）。"""
+def _canvas_bands(img) -> list:
+    """把所有 canvas 的像素区域找出来，按面积从大到小排。
+
+    导航图和 2.5D 俯视图是**并排**的（同一行），所以只按"行带"分不开；
+    这里先合并行带，再把列切成连续段（两幅图之间是网页底色，能切开）。
+    """
     a = np.asarray(img.convert('RGB')).astype(int)
     bg = (np.abs(a - np.array([8, 11, 15])).max(axis=2) <= 4)
     rows = bg.sum(axis=1)
@@ -90,25 +94,82 @@ def _canvas_band(img) -> tuple:
             i = j
         else:
             i += 1
-    # 导航图里有每 2 m 一条的网格线，会把背景行带切成一截一截；先把间隔
-    # ≤8 行的带合并，再按"面积"挑（导航图整幅宽 ≈1200px，24 相位图只有 ~360px）
     merged = []
-    for b in bands:
+    for b in bands:                        # 网格线会把行带切碎，先接回去
         if merged and b[0] - merged[-1][1] <= 8:
             merged[-1] = (merged[-1][0], b[1])
         else:
             merged.append(b)
-    best = None
+    out = []
     for r0, r1 in merged:
-        cols = np.where(bg[r0:r1 + 1].sum(axis=0) > (r1 - r0) * 0.5)[0]
-        if not len(cols):
+        colmask = bg[r0:r1 + 1].sum(axis=0) > (r1 - r0) * 0.5
+        idx = np.where(colmask)[0]
+        if not len(idx):
             continue
-        area = (r1 - r0 + 1) * (int(cols.max()) - int(cols.min()) + 1)
-        if best is None or area > best[0]:
-            best = (area, r0, r1, int(cols.min()), int(cols.max()))
-    if best is None:
+        runs, start = [], idx[0]
+        for k in range(1, len(idx)):
+            if idx[k] - idx[k - 1] > 3:    # 断开了 = 另一幅图
+                runs.append((start, idx[k - 1]))
+                start = idx[k]
+        runs.append((start, idx[-1]))
+        for c0, c1 in runs:
+            area = (r1 - r0 + 1) * (int(c1) - int(c0) + 1)
+            if area > 20000:               # 太小的忽略
+                out.append((r0, r1, int(c0), int(c1), area))
+    out.sort(key=lambda b: -b[4])
+    if not out:
         raise SystemExit('截图里找不到 canvas')
-    return best[1], best[2], best[3], best[4]
+    return out
+
+
+def _rects(dom: str) -> dict:
+    """读页面自报的画布矩形（?dbg=1 写的 <pre id="rects">）。"""
+    import json
+    import re
+    m = re.search(r'<pre id="rects">(.*?)</pre>', dom, re.S)
+    if not m:
+        return {}
+    try:
+        return json.loads(m.group(1))
+    except ValueError:
+        return {}
+
+
+def _box_of(rect: list) -> tuple:
+    """页面 CSS 矩形 + 位图/CSS 比例 → 截图里的像素框 (r0,r1,c0,c1)。"""
+    left, top, w, h, cw, ch = rect        # cw/ch = 位图尺寸（dpr=1 时与 CSS 相同）
+    return (int(round(top)), int(round(top + h)) - 1,
+            int(round(left)), int(round(left + w)) - 1)
+
+
+def _canvas_band(img) -> tuple:
+    """兜底：页面没自报矩形时，按底色找最大的一块 canvas。"""
+    b = _canvas_bands(img)
+    if not b:
+        raise SystemExit('截图里找不到 canvas')
+    r0, r1, c0, c1, _ = b[0]
+    return r0, r1, c0, c1
+
+
+def _colorful(img, box, tol=40) -> dict:
+    """一块 canvas 里"有颜色的像素"有多少、左右两半的平均色（查色标用）。"""
+    r0, r1, c0, c1 = box[:4]
+    a = np.asarray(img.convert('RGB')).astype(int)[r0:r1 + 1, c0:c1 + 1]
+    mx = a.max(axis=2)
+    mn = a.min(axis=2)
+    col = (mx - mn) > 40                     # 饱和 = 有颜色（灰/黑不算）
+    ys, xs = np.where(col)
+    half = a.shape[1] // 2
+    left = a[:, :half][(mx - mn)[:, :half] > 40]
+    right = a[:, half:][(mx - mn)[:, half:] > 40]
+    return {
+        'n': int(col.sum()),
+        'w': int(a.shape[1]), 'h': int(a.shape[0]),
+        'left_r': float(left[:, 0].mean()) if len(left) else 0.0,
+        'right_r': float(right[:, 0].mean()) if len(right) else 0.0,
+        'bbox': (int(xs.min()), int(xs.max()), int(ys.min()), int(ys.max()))
+        if len(xs) else None,
+    }
 
 
 def _blue_arrow(img, box) -> dict:
@@ -142,19 +203,50 @@ def _heading_from_pixels(a: dict) -> str | None:
 EXPECT = {90: 'up', 0: 'right', -90: 'down', 180: 'left'}
 
 
+def _feed_localmap(data_port: int) -> int:
+    """往 PC 的数据口灌一帧"世界系点云"（模拟板端 /a3d/local_map）。
+
+    协议：HEADER '<BI' = (kind, length)，kind=2 是点云，payload = float32 xyz。
+    造一个 20 m 见方的院子：四周 1.5 m 高的墙 + 中间一个 0.6 m 的台阶。
+    """
+    import socket
+    import struct
+    rng = np.random.RandomState(0)
+    g = np.arange(-10.0, 10.01, 0.15)
+    gx, gy = np.meshgrid(g, g)
+    ground = np.stack([gx.ravel(), gy.ravel(), np.zeros(gx.size)], axis=1)
+    wall = []
+    for x, y in zip(g.repeat(len(g)), np.tile(g, len(g))):
+        if max(abs(x), abs(y)) > 9.6:                    # 墙
+            wall.append([x, y, 1.5])
+    step = np.stack([rng.uniform(1, 6, 800), rng.uniform(-4, 1, 800),
+                     np.full(800, 0.6)], axis=1)
+    pts = np.concatenate([ground, np.array(wall), step]).astype('<f4')
+    s = socket.create_connection(('127.0.0.1', data_port), timeout=5)
+    try:
+        s.sendall(struct.Struct('<BI').pack(2, pts.nbytes) + pts.tobytes())
+        time.sleep(0.3)
+    finally:
+        s.close()
+    return int(pts.shape[0])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument('--keep', action='store_true', help='保留截图')
     ap.add_argument('--port', type=int, default=0)
+    ap.add_argument('--no-feed', action='store_true',
+                    help='不灌假点云（默认灌一帧，用来验证 2.5D 俯视图真的画出来了）')
     args = ap.parse_args()
     if not CHROME:
         print('SKIP: 没有 chromium，跳过 PC 界面验证')
         return 0
 
     port = args.port or _free_port()
+    dport = port + 1
     work = tempfile.mkdtemp(prefix='pc_nav_ui_')
     srv = subprocess.Popen([sys.executable, _PC, '--port', str(port),
-                            '--no-data'],
+                            '--data-port', str(dport)],
                            stdout=subprocess.DEVNULL, stderr=subprocess.STDOUT)
     bad = 0
     try:
@@ -173,15 +265,61 @@ def main() -> int:
             if ln.startswith('FAIL'):
                 print('    ' + ln)
         bad += 0 if ok else 1
-        # ---- 2. 箭头朝向：四个象限，按像素反推
-        print('[2] 朝向箭头（截图逐象限比对）')
+        # ---- 2. 2.5D 俯视图：灌一帧世界系点云，看页面有没有真的画出来
+        if not args.no_feed:
+            try:
+                n_pts = _feed_localmap(dport)
+                dom2 = _dom(port, '', work)
+                ok2 = '121×121' in dom2 and '格 ·' in dom2
+                print(f'[2] 2.5D 俯视图：灌 {n_pts} 点 → '
+                      f'{"PASS" if ok2 else "FAIL"}'
+                      f'{"（页面没画出来，m 见 #lminfo）" if not ok2 else ""}')
+                if ok2:
+                    import re
+                    m = re.search(r'id="lminfo">([^<]*)', dom2)
+                    print('    ' + (m.group(1) if m else ''))
+                bad += 0 if ok2 else 1
+            except OSError as exc:
+                print(f'[2] 2.5D 俯视图：SKIP（灌点云失败 {exc}）')
+
+        # 画布的精确位置由页面自报（?dbg=1），比在截图里按底色猜靠谱
+        domd = _dom(port, '?demo=1&dbg=1&yaw=90', work)
+        R = _rects(domd)
+        BOX = {}
+        if R.get('gn') and R.get('lm'):
+            BOX['gn'] = _box_of(R['gn'])
+            BOX['lm'] = _box_of(R['lm'])
+            print(f'[2b] 画布矩形：导航图 {BOX["gn"][3]-BOX["gn"][2]+1}×'
+                  f'{BOX["gn"][1]-BOX["gn"][0]+1} px，俯视图 '
+                  f'{BOX["lm"][3]-BOX["lm"][2]+1}×{BOX["lm"][1]-BOX["lm"][0]+1} px')
+
+        # ---- 3. 俯视图那块 canvas 里真的有东西（不是一片黑）
+        try:
+            png = os.path.join(work, 'lm.png')
+            if _shot(port, '?demo=1&yaw=90', png, work):
+                img = Image.open(png)
+                box = BOX.get('lm')
+                if box is None:
+                    b = _canvas_bands(img)
+                    box = b[1][:4] if len(b) > 1 else None
+                lm = _colorful(img, box) if box else {'n': 0}
+                ok3 = lm['n'] > 2000
+                print(f'[3] 俯视画面：{lm["n"]} 个彩色像素 / '
+                      f'{lm.get("w", 0)}×{lm.get("h", 0)} → '
+                      f'{"PASS" if ok3 else "FAIL"}')
+                bad += 0 if ok3 else 1
+        except Exception as exc:                       # noqa: BLE001
+            print(f'[3] 俯视画面：SKIP（{exc}）')
+
+        # ---- 4. 箭头朝向：四个象限，按像素反推
+        print('[4] 朝向箭头（截图逐象限比对）')
         for yaw, want in EXPECT.items():
             png = os.path.join(work, f'nav_{yaw}.png')
             if not _shot(port, f'?demo=1&yaw={yaw}', png, work):
                 print(f'    yaw={yaw:+4d}° SKIP（截图失败）')
                 continue
             img = Image.open(png)
-            a = _blue_arrow(img, _canvas_band(img))
+            a = _blue_arrow(img, BOX.get('gn') or _canvas_band(img))
             got = _heading_from_pixels(a)
             good = got == want
             bad += 0 if good else 1
@@ -195,16 +333,16 @@ def main() -> int:
         a = None
         if os.path.exists(p90):
             img = Image.open(p90)
-            a = _blue_arrow(img, _canvas_band(img))
+            a = _blue_arrow(img, BOX.get('gn') or _canvas_band(img))
             if not a.get('W'):
-                print('[3] SKIP（截图里没有蓝色标记）')
+                print('[5] SKIP（截图里没有蓝色标记）')
                 a = None
         if a is not None:
-            span, sc = 24.0, min(a['W'], a['H']) / 24.0
+            sc = min(a['W'], a['H']) / 24.0        # span=24 m（含目标点）
             mx = a['W'] / 2 + (10 - 5.0) * sc
             my = a['H'] / 2 - (15 - 9.0) * sc
             err = math.hypot(a['cx'] - mx, a['cy'] - my)
-            print(f'[3] 标记位置：实测 ({a["cx"]:.0f},{a["cy"]:.0f}) '
+            print(f'[5] 标记位置：实测 ({a["cx"]:.0f},{a["cy"]:.0f}) '
                   f'预测 ({mx:.0f},{my:.0f}) 偏差 {err:.1f} px')
             bad += 0 if err < 4.0 else 1
     finally:

@@ -48,6 +48,13 @@ CLOUD: dict = {"chunks": [], "keys": set(), "keyarr": None, "version": 0,
 MAP: dict = {"w": 0, "h": 0, "res": 0.05, "ox": 0.0, "oy": 0.0,
              "data": None, "version": 0}
 NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
+# 2.5D localmap 俯视高度图（PC 侧从收到的点云栅格化，见 localmap2d()）：
+#   data = int16，单位 mm（/1000 = 米，够 ±32 m），EMPTY = 这一格没点。
+#   ox/oy = 第 0 行第 0 列那一格**左下角**的世界坐标；行 0 = 最南边。
+LM2D: dict = {"w": 0, "h": 0, "res": 0.20, "ox": 0.0, "oy": 0.0,
+              "zmin": 0.0, "zmax": 1.0, "cx": 0.0, "cy": 0.0,
+              "data": None, "version": 0, "pts": 0, "t": 0.0, "err": ""}
+LM_EMPTY = -32768
 PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
                "state": "", "gnss": {"fix": 0, "sats": 0, "hdop": None,
                                      "alive": False},
@@ -180,6 +187,78 @@ def cloud_xyz() -> np.ndarray | None:
     if not chunks:
         return None
     return np.concatenate(chunks, axis=0) if len(chunks) > 1 else chunks[0]
+
+
+def localmap2d(force: bool = False) -> dict:
+    """把收到的点云栅格化成**俯视高度图**（每格取最大 z）。
+
+    为什么不直接要板端的 /a3d/local_map：那套 2.5D 图本来就是"每格一个高度"，
+    只要板端桥接用 `--cloud-topic /a3d/local_map` 发过来，这里栅格化出来就是
+    同一张图（0.15 m 的格 vs 这里 0.2 m 的格，肉眼看不出差别）；好处是 PC 端
+    **不依赖**板端额外开话题，换 V2/V3 都能用。
+
+    视窗中心取**最新一帧点云的中值**（= 当前 localmap 窗口的中心 ≈ 车在哪），
+    这样不管点云在 odom 还是 enu 系、原点在哪，图都跟着车走。
+
+    限频：默认最多 1 Hz（`--map2d-hz`），点云没变就不重算。
+    """
+    now = time.time()
+    with LOCK:
+        chunks = list(CLOUD["chunks"])
+        ver = CLOUD["version"]
+        old_t = LM2D["t"]
+    if not chunks:
+        return LM2D
+    if not force and LM2D["data"] is not None:
+        if ver == LM2D["version"]:
+            return LM2D
+        if now - old_t < 1.0 / max(0.05, ARGS.map2d_hz):
+            return LM2D
+
+    pts = chunks[-1] if len(chunks) == 1 else np.concatenate(chunks, axis=0)
+    if pts.size == 0:
+        return LM2D
+    recent = chunks[-1]
+    cx = float(np.median(recent[:, 0]))
+    cy = float(np.median(recent[:, 1]))
+    res = float(ARGS.map2d_res)
+    rad = float(ARGS.map2d_radius)
+    sel = (np.abs(pts[:, 0] - cx) <= rad) & (np.abs(pts[:, 1] - cy) <= rad)
+    sub = pts[sel]
+    n = int(round(2.0 * rad / res)) + 1
+    if sub.shape[0] < 50 or n < 8:
+        with LOCK:
+            LM2D.update({"pts": int(sub.shape[0]), "version": ver, "t": now,
+                         "err": "点太少，先别画"})
+        return LM2D
+    ix = np.clip(((sub[:, 0] - cx) / res + n * 0.5).astype(np.int32), 0, n - 1)
+    iy = np.clip(((sub[:, 1] - cy) / res + n * 0.5).astype(np.int32), 0, n - 1)
+    zmm = np.clip(np.rint(sub[:, 2] * 1000.0), -32000, 32000).astype(np.int16)
+    grid = np.full(n * n, LM_EMPTY, dtype=np.int16)
+    np.maximum.at(grid, iy * n + ix, zmm)          # 每格取最大 z
+    filled = grid[grid > LM_EMPTY]
+    if filled.size < 20:
+        with LOCK:
+            LM2D.update({"pts": int(sub.shape[0]), "version": ver, "t": now,
+                         "err": "栅格几乎是空的"})
+        return LM2D
+    z = filled.astype(np.float32) / 1000.0
+    zlo = float(np.percentile(z, 2))
+    zhi = float(np.percentile(z, 98))
+    if zhi - zlo < 0.6:
+        # 地面本来就平（草地/水泥地）：色标至少给 ±0.3 m 的量程，否则 ±2 cm 的
+        # 噪声会被拉满整条色带，看着像"到处是坎"；立起来的东西照样打到红端。
+        mid = 0.5 * (zlo + zhi)
+        zlo, zhi = mid - 0.3, mid + 0.3
+    zhi = min(zhi, zlo + 6.0)                      # 一支树枝不该压掉整个色标
+    with LOCK:
+        LM2D.update({"w": n, "h": n, "res": res,
+                     "ox": cx - n * res * 0.5, "oy": cy - n * res * 0.5,
+                     "zmin": zlo, "zmax": zhi, "cx": cx, "cy": cy,
+                     "data": grid.reshape(n, n),
+                     "version": ver, "pts": int(sub.shape[0]),
+                     "t": now, "err": ""})
+    return LM2D
 
 
 def cloud_info() -> dict:
@@ -708,6 +787,9 @@ h1{font-size:17px;margin:0}
 #stopmsg.ok{color:#3fb950}#stopmsg.bad{color:#f85149}
 canvas{display:block;width:100%;border-radius:8px;border:1px solid #2a313a;background:#080b0f}
 canvas.pick{cursor:crosshair;border-color:#f0b132;box-shadow:0 0 0 1px #f0b132 inset}
+.maps{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.mapcol{min-width:280px}
+.hint{font-size:12px;color:#8b949e;margin-top:6px;min-height:16px}
 button.b.on{background:#3d2f12;color:#f0b132;border-color:#f0b132}
 .viewbar{display:flex;align-items:center;gap:10px;color:#8b949e;font-size:12px;margin:14px 0 8px;flex-wrap:wrap}
 input{width:150px;background:#222831;color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px}
@@ -789,20 +871,32 @@ button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
  </div>
 </div>
 
-<div class="viewbar">
- <b style="color:#e6edf3">GNSS 导航图</b><span id="navinfo">等待定位…</span>
- <button class="b" id="btnpick" title="按下后在导航图上点一下选目标">🎯 手动指定导航点</button>
- <input id="glat" placeholder="目标纬度"><input id="glon" placeholder="目标经度">
- <button class="b" id="btngoto">➤ 前往目标</button><span id="gotomsg"></span>
+<div class="maps">
+ <div class="mapcol" style="flex:2 1 0">
+  <div class="viewbar">
+   <b style="color:#e6edf3">GNSS 导航图</b><span id="navinfo">等待定位…</span>
+   <button class="b" id="btnpick" title="按下后在导航图上点一下选目标">🎯 手动指定导航点</button>
+   <input id="glat" placeholder="目标纬度"><input id="glon" placeholder="目标经度">
+   <button class="b" id="btngoto">➤ 前往目标</button><span id="gotomsg"></span>
+  </div>
+  <canvas id="gn" style="height:420px"></canvas>
+  <div id="navhint" class="hint"></div>
+ </div>
+ <div class="mapcol" style="flex:1 1 0">
+  <div class="viewbar">
+   <b style="color:#e6edf3">2.5D localmap 俯视</b><span id="lminfo">等待点云…</span>
+  </div>
+  <canvas id="lm" style="height:420px"></canvas>
+  <div id="lmhint" class="hint"></div>
+ </div>
 </div>
-<canvas id="gn" style="height:420px"></canvas>
-<div id="navhint" style="font-size:12px;color:#8b949e;margin-top:6px;min-height:16px"></div>
 </div>
 <script>
 const $=i=>document.getElementById(i);
 const n=(v,d=2)=>(v===null||v===undefined||v==='')?'--':(typeof v==='number'?v.toFixed(d):v);
 let PD=null, GOAL=null, LAST_OD={};
 const pol=$('pol'), pg=pol.getContext('2d'), gn=$('gn'), gg=gn.getContext('2d');
+const lmc=$('lm'), lg=lmc.getContext('2d');
 
 function drawPolar(){
   const W=pol.clientWidth,H=pol.clientHeight;
@@ -829,6 +923,126 @@ function drawPolar(){
   pg.strokeStyle='#58a6ff'; pg.lineWidth=3; pg.beginPath(); pg.moveTo(cx,cy);
   pg.lineTo(cx, cy-R*0.85); pg.stroke();
   pg.fillStyle='#58a6ff'; pg.beginPath(); pg.arc(cx,cy,4,0,6.3); pg.fill();
+}
+
+
+/** ?demo=1 用的假高度图：西边平地下沉、中间一个 1.2 m 的凸台、东边升起 0.8 m。
+ *  纯粹为了让"没有板子也能看界面 / 截图按像素验证色标"这件事成立。 */
+function demoLocalmap(){
+  const n=121, res=0.2;
+  const data=new Int16Array(n*n).fill(LM_EMPTY);
+  for(let r=0;r<n;r++){
+    for(let c=0;c<n;c++){
+      const x=(c-n*0.5)*res, y=(r-n*0.5)*res;
+      if(Math.hypot(x,y)>11.5) continue;
+      let z=0;
+      if(x<-4) z=-0.6;                                  // 西侧低地
+      else if(x>6) z=0.8;                               // 东侧台阶
+      if(Math.hypot(x-2,y-3) < 2.5) z=1.2;              // 凸台
+      data[r*n+c]=Math.round(z*1000);
+    }
+  }
+  LM={w:n,h:n,res,ox:0,oy:0,zmin:-0.6,zmax:1.2,cx:0,cy:0,version:-1,
+      pts:n*n, data};
+  drawLocalmap();
+}
+
+// ---- 2.5D localmap 俯视（按高程着色）---------------------------------------
+// 数据：板端点云（V3 用 --cloud-topic /a3d/local_map）经 PC 端栅格化成
+// int16 mm 高度图，每格取最大 z，空格 = LM_EMPTY。**不追求和 RViz2 一样**：
+// 只要能一眼看出"哪高哪低、哪儿有台阶/障碍"就够，所以没做插值、没做占位膨胀。
+const LM_EMPTY=-32768;
+let LM=null, LMOFF=null;
+const LMAP=(()=>{                       // 256 级色标：低=蓝 → 青 → 绿 → 黄 → 红=高
+  const a=[];
+  const stops=[[0,  40, 90,220],[0.28, 0,180,200],[0.5, 60,200, 80],
+               [0.75,240,210, 40],[1, 230, 60, 40]];
+  for(let i=0;i<256;i++){
+    const t=i/255;
+    let k=0; while(k<stops.length-2 && t>stops[k+1][0]) k++;
+    const s0=stops[k], s1=stops[k+1];
+    const w=(t-s0[0])/Math.max(1e-6,(s1[0]-s0[0]));
+    a.push([Math.round(s0[1]+(s1[1]-s0[1])*w),
+            Math.round(s0[2]+(s1[2]-s0[2])*w),
+            Math.round(s0[3]+(s1[3]-s0[3])*w)]);
+  }
+  return a;
+})();
+
+async function pullLocalmap(){
+  if(DEMO) return;
+  try{
+    const meta=await (await fetch('/localmap2d?t='+Date.now())).json();
+    if(!meta||!meta.w||!meta.h){$('lminfo').textContent='等待点云…';return;}
+    if(LM && meta.version===LM.version && LM.data){drawLocalmap();return;}
+    const buf=await (await fetch('/localmap2d.bin?t='+Date.now())).arrayBuffer();
+    const d=new Int16Array(buf);
+    if(d.length!==meta.w*meta.h) return;
+    LM={...meta, data:d};
+    drawLocalmap();
+  }catch(e){}
+}
+
+function drawLocalmap(){
+  const W=lmc.clientWidth, H=lmc.clientHeight;
+  if(!W||!H) return;
+  if(lmc.width!==W||lmc.height!==H){lmc.width=W;lmc.height=H;}
+  lg.clearRect(0,0,W,H);
+  if(!LM||!LM.data){$('lminfo').textContent='等待点云…';return;}
+  const n=LM.w, m=LM.h;
+  if(!LMOFF||LMOFF.width!==n||LMOFF.height!==m){
+    LMOFF=document.createElement('canvas'); LMOFF.width=n; LMOFF.height=m;
+  }
+  const oc=LMOFF.getContext('2d');
+  const img=oc.createImageData(n,m), px=img.data;
+  const z0=LM.zmin, span=Math.max(0.2, LM.zmax-LM.zmin);
+  let filled=0;
+  for(let i=0;i<n*m;i++){
+    const v=LM.data[i], o=i*4;
+    if(v===LM_EMPTY){px[o]=8;px[o+1]=11;px[o+2]=15;px[o+3]=255;continue;}
+    filled++;
+    let t=(v/1000-z0)/span; t=t<0?0:(t>1?1:t);
+    const c=LMAP[(t*255)|0];
+    px[o]=c[0]; px[o+1]=c[1]; px[o+2]=c[2]; px[o+3]=255;
+  }
+  oc.putImageData(img,0,0);
+  // 等比放进画布，行 0 = 最南边 → 画的时候翻 y
+  const side=Math.min(W,H)*0.9, s=side/n;
+  lg.save();
+  lg.imageSmoothingEnabled=false;
+  lg.translate(W/2,H/2); lg.scale(1,-1);
+  lg.drawImage(LMOFF, -side/2, -side/2, side, side);
+  lg.restore();
+  // 5 m 网格 + 中心十字（视窗中心 = 当前 localmap 窗口中心 ≈ 车的位置）
+  const m5=5/LM.res*s;
+  lg.strokeStyle='rgba(255,255,255,0.10)'; lg.lineWidth=1;
+  for(let k=-10;k<=10;k++){
+    const x=W/2+k*m5; if(x>0&&x<W){lg.beginPath();lg.moveTo(x,H/2-side/2);lg.lineTo(x,H/2+side/2);lg.stroke();}
+    const y=H/2+k*m5; if(y>0&&y<H){lg.beginPath();lg.moveTo(W/2-side/2,y);lg.lineTo(W/2+side/2,y);lg.stroke();}
+  }
+  lg.strokeStyle='#58a6ff'; lg.lineWidth=1.5;
+  lg.beginPath(); lg.moveTo(W/2-7,H/2); lg.lineTo(W/2+7,H/2);
+  lg.moveTo(W/2,H/2-7); lg.lineTo(W/2,H/2+7); lg.stroke();
+  // 比例尺（右下角 5 m）
+  const bx=W-12-5/LM.res*s, by=H-14;
+  lg.strokeStyle='#8b949e'; lg.lineWidth=2;
+  lg.beginPath(); lg.moveTo(bx,by); lg.lineTo(bx+5/LM.res*s,by); lg.stroke();
+  lg.fillStyle='#8b949e'; lg.font='11px sans-serif'; lg.fillText('5 m', bx+2, by-4);
+  // 色标（左上角，竖条）
+  const gx=10, gy=12, gw=10, gh=Math.min(120,H*0.3);
+  for(let i=0;i<gh;i++){
+    const c=LMAP[(255*(1-i/(gh-1)))|0];
+    lg.fillStyle=`rgb(${c[0]},${c[1]},${c[2]})`;
+    lg.fillRect(gx, gy+i, gw, 1);
+  }
+  lg.strokeStyle='#2a313a'; lg.strokeRect(gx, gy, gw, gh);
+  lg.fillStyle='#8b949e'; lg.font='11px sans-serif';
+  lg.fillText(LM.zmax.toFixed(1)+'m', gx+gw+4, gy+9);
+  lg.fillText(LM.zmin.toFixed(1)+'m', gx+gw+4, gy+gh);
+  $('lminfo').textContent=`${n}×${m} 格 · ${LM.res.toFixed(2)} m · 填 ${filled} 格`;
+  const h=$('lmhint');
+  if(h) h.textContent=`高程色标 ${LM.zmin.toFixed(2)}…${LM.zmax.toFixed(2)} m · `
+    +`视窗 ±${(n*LM.res/2).toFixed(0)} m（中心 = 最新一帧点云中值 ≈ 车的位置）`;
 }
 
 // ---- GNSS 导航图 ---------------------------------------------------------
@@ -1283,6 +1497,52 @@ function selftest(){
   updateHeading();
   t('拐弯段不采样', NAV.n===n0, 'n='+NAV.n);
   clearNavDisplay('selftest-end');
+  // 10) 2.5D 俯视图：色标方向 + 画到画布上的颜色与高程一致（直接读回像素）
+  t('色标低端偏蓝', LMAP[0][2] > LMAP[0][0] + 60, LMAP[0].join(','));
+  t('色标高偏红', LMAP[255][0] > LMAP[255][2] + 60, LMAP[255].join(','));
+  t('色标中段偏绿', LMAP[128][1] > 150, LMAP[128].join(','));
+  demoLocalmap();
+  const LW=lmc.clientWidth, LH=lmc.clientHeight;
+  t('俯视画布有尺寸', LW>50 && LH>50, LW+'×'+LH);
+  // side/n 是"每格多少像素"，世界坐标要乘"每米多少像素"= side/n/res
+  const nL=LM.w, side=Math.min(LW,LH)*0.9, sCell=side/nL, sM=sCell/LM.res;
+  const px2=(x,y)=>[Math.round(LW/2+x*sM), Math.round(LH/2-y*sM)];
+  const pxOf=(x,y)=>{const q=px2(x,y);return lg.getImageData(q[0],q[1],1,1).data;};
+  const bump=pxOf(2,3), low=pxOf(-7,0), east=pxOf(8,-6), outside=lg.getImageData(2,2,1,1).data;
+  t('凸台(1.2m) 是红的', bump[0]>150 && bump[1]<120, `rgb(${bump[0]},${bump[1]},${bump[2]})`);
+  t('西侧低地(-0.6m) 是蓝的', low[2]>120 && low[0]<120, `rgb(${low[0]},${low[1]},${low[2]})`);
+  t('东侧台阶(0.8m) 比低地更亮红', east[0]>low[0]+40, `rgb(${east[0]},${east[1]},${east[2]})`);
+  t('图外是背景色', outside[0]<30 && outside[1]<30, `rgb(${outside[0]},${outside[1]},${outside[2]})`);
+  const mid=lg.getImageData(Math.round(LW/2),Math.round(LH/2),1,1).data;
+  t('中心有十字准星(蓝)', mid[2]>150 && mid[0]<150, `rgb(${mid[0]},${mid[1]},${mid[2]})`);
+  t('信息行显示格数', /121×121/.test($('lminfo').textContent), $('lminfo').textContent);
+  // 假高度图本身：凸台中心 1200mm、低地 -600mm、圆外为空
+  t('假高度图 凸台=1200mm', LM.data[(60+15)*nL+(60+10)]===1200, LM.data[(60+15)*nL+(60+10)]);
+  t('假高度图 低地=-600mm', LM.data[(60)*nL+(60-30)]===-600, LM.data[(60)*nL+(60-30)]);
+  t('假高度图 圆外为空', LM.data[0]===LM_EMPTY, LM.data[0]);
+  t('俯视提示行含高程范围', /0\.60|1\.20/.test($('lmhint').textContent), $('lmhint').textContent.slice(0,40));
+
+  // DEBUG 剖面：沿中线从左到右采样，看红蓝到底画在哪
+  if(/[?&]dbg=1/.test(location.search)){
+    const row=[];
+    for(let k=0;k<21;k++){
+      const X=Math.round(LW*k/20), d=lg.getImageData(X,Math.round(LH/2),1,1).data;
+      row.push(`x${X}:${d[0]},${d[1]},${d[2]}`);
+    }
+    const off=(()=>{  // 离屏栅格本体（未经缩放/翻转）
+      const a=[]; const oc=LMOFF.getContext('2d');
+      for(let k=0;k<21;k++){
+        const c=Math.round(120*k/20), d=oc.getImageData(c,60,1,1).data;
+        a.push(`c${c}:${d[0]},${d[1]},${d[2]}`);
+      }
+      return a;
+    })();
+    const pre0=document.createElement('pre'); pre0.id='dbg';
+    pre0.textContent='MAIN '+row.join(' | ')+'\nOFF '+off.join(' | ')
+      +`\nLM w=${LM.w} res=${LM.res} zmin=${LM.zmin} zmax=${LM.zmax}`
+      +` side=${side.toFixed(1)} pxPerCell=${sCell.toFixed(2)} pxPerM=${sM.toFixed(2)} W=${LW} H=${LH}`;
+    document.body.appendChild(pre0);
+  }
 
   const ok=R.every(x=>x.startsWith('PASS'));
   document.title=ok?'SELFTEST-OK':'SELFTEST-FAIL';
@@ -1310,7 +1570,23 @@ function demoInject(){
   NAV.ref=null; NAV.n=0; NAV.off=0; NAV.az=null; NAV.cog=null;
   updateHeading();                              // 让 NAV.az 拿到假 yaw
   drawNav();
+  demoLocalmap();
 }
+// ?dbg=1：把画布在页面里的精确矩形写进 DOM，给无人值守的截图检查用
+// （比在截图里靠底色找方块靠谱：网格线/文字会把"连续底色"切断）。
+function dumpRects(){
+  const r=o=>{const b=o.getBoundingClientRect();
+    return [Math.round(b.left),Math.round(b.top),Math.round(b.width),
+            Math.round(b.height),o.width,o.height];};
+  const pre=document.createElement('pre'); pre.id='rects';
+  pre.textContent=JSON.stringify({gn:r(gn), lm:r(lmc), dpr:window.devicePixelRatio||1});
+  document.body.appendChild(pre);
+}
+if(/[?&]dbg=1/.test(location.search)){
+  if(/[?&]demo=1/.test(location.search)) setTimeout(dumpRects, 300);
+  else setTimeout(dumpRects, 300);
+}
+
 if(/[?&]demo=1/.test(location.search)){
   DEMO=true; demoInject();
   setInterval(demoInject, 1000);                // 每秒重画一次，模拟实时刷新
@@ -1318,6 +1594,7 @@ if(/[?&]demo=1/.test(location.search)){
 
 tick(); setInterval(tick,1000);
 pullPanel(); setInterval(pullPanel,600);
+pullLocalmap(); setInterval(pullLocalmap,1000);   // 俯视图 1 Hz 就够
 </script></body></html>
 """
 
@@ -1369,6 +1646,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/slam_info":
             self._reply(200, json.dumps(slam_info(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
+        elif path == "/localmap2d":
+            lm = localmap2d()
+            meta = {k: lm[k] for k in ("w", "h", "res", "ox", "oy", "zmin",
+                                       "zmax", "cx", "cy", "version", "pts")}
+            meta["err"] = lm["err"]
+            meta["empty"] = LM_EMPTY
+            self._reply(200, json.dumps(meta, ensure_ascii=False).encode(),
+                        "application/json; charset=utf-8")
+        elif path == "/localmap2d.bin":
+            lm = localmap2d()
+            d = lm["data"]
+            self._reply(200, b"" if d is None else d.astype('<i2').tobytes(),
+                        "application/octet-stream")
         elif path == "/cloud_info":
             self._reply(200, json.dumps(cloud_info(), ensure_ascii=False).encode(),
                         "application/json; charset=utf-8")
@@ -1474,6 +1764,12 @@ def main() -> int:
     ap.add_argument("--voxel", type=float, default=0.12, help="点云去重体素（米）")
     ap.add_argument("--max-points", type=int, default=400000)
     ap.add_argument("--no-data", action="store_true", help="不监听开发板数据")
+    ap.add_argument("--map2d-res", type=float, default=0.20,
+                    help="2.5D 俯视图的格子边长（米），默认 0.20")
+    ap.add_argument("--map2d-radius", type=float, default=12.0,
+                    help="俯视图半边长（米），默认 12（= 24 m 见方）")
+    ap.add_argument("--map2d-hz", type=float, default=1.0,
+                    help="俯视图重算频率（Hz），默认 1：只要看着舒服，不追求实时")
     ap.add_argument("--slam", choices=["icp", "none"], default="none",
                     help="none=直接用板子发来的已配准点云（默认）；"
                          "icp=PC 自发配准（板子--mode raw 时才用）")
@@ -1494,8 +1790,11 @@ def main() -> int:
         threading.Thread(target=data_server, daemon=True).start()
 
     print(f"浏览器打开： http://127.0.0.1:{ARGS.port}/")
-    print(f"开发板上执行：")
-    print(f"  ros2 run a3d_bringup livox_bridge_tx.py --host {ip} --port {ARGS.data_port} --rate-div 2")
+    print("开发板上执行：")
+    # V3 没有 FAST-LIO，world 系点云就是 /a3d/local_map（2.5D 局部图，2 Hz）；
+    # 指到它，PC 的「2.5D 俯视」才是一张真正的地图（而不是一帧帧雷达原始点）。
+    print(f"  ros2 run a3d_bringup livox_bridge_tx.py --host {ip} --port {ARGS.data_port} "
+          f"--cloud-topic /a3d/local_map --rate-div 1")
     print(f"  python3 web_ui.py --push-to http://{ip}:{ARGS.port}/push")
     print(flush=True)
 

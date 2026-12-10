@@ -151,6 +151,83 @@ def test_clear_map_resets_nav_display_state():
         assert m.PANEL['origin'] is None
 
 
+def _load_cloud_args(m, res=0.2, radius=12.0):
+    import types
+    m.ARGS = types.SimpleNamespace(voxel=0.05, max_points=400000,
+                                   map2d_res=res, map2d_radius=radius,
+                                   map2d_hz=1.0)
+
+
+def test_localmap2d_rasterises_max_height_per_cell():
+    """点云 → 俯视高度图：每格取最大 z，空格是哨兵值，色标范围合理。"""
+    import numpy as np
+    m = _load_pc()
+    _load_cloud_args(m, res=0.2, radius=12.0)
+    with m.LOCK:
+        m.CLOUD.update({"chunks": [], "keys": set(), "keyarr": None,
+                        "version": 0, "count": 0, "t": 0.0, "err": ""})
+        m.LM2D.update({"data": None, "version": -1, "t": 0.0})
+
+    # 地面：±10 m 见方、z=0，0.1 m 间距；再加一根 1 m 高的柱子（x=3,y=4）
+    g = np.arange(-10, 10.01, 0.1)
+    gx, gy = np.meshgrid(g, g)
+    ground = np.stack([gx.ravel(), gy.ravel(), np.zeros(gx.size)], axis=1)
+    pillar = np.array([[3.0, 4.0, 1.0], [3.02, 4.01, 0.98]])   # 同一格里的两个点
+    pts = np.concatenate([ground, pillar]).astype(np.float32)
+    m.add_points(pts)
+    lm = m.localmap2d(force=True)
+
+    n = lm["w"]
+    assert lm["h"] == n and n > 20, (lm["w"], lm["h"])
+    assert abs(lm["res"] - 0.2) < 1e-9
+    grid = lm["data"]
+    assert grid.shape == (n, n)
+
+    def cell(x, y):
+        # 和 localmap2d 里的索引算法一致（截断，不是四舍五入）
+        i = int((x - lm["cx"]) / lm["res"] + n * 0.5)
+        j = int((y - lm["cy"]) / lm["res"] + n * 0.5)
+        return min(max(j, 0), n - 1), min(max(i, 0), n - 1)
+
+    # 柱子所在格：取到了**最大** z（1.00 m），不是同一格里那个 0.98 m 的点
+    r, c = cell(3.0, 4.0)
+    assert abs(int(grid[r, c]) - 1000) <= 1, grid[r, c]
+    # 地面格：0 mm
+    r0, c0 = cell(0.0, 0.0)
+    assert abs(int(grid[r0, c0])) <= 1, grid[r0, c0]
+    # 四角在 12 m 半径外 → 空格
+    assert int(grid[0, 0]) == m.LM_EMPTY
+    assert int(grid[n - 1, n - 1]) == m.LM_EMPTY
+    # 地面是平的 → 色标被兜到至少 ±0.3 m 的量程；1 m 的柱子打到红端（饱和）
+    assert lm["zmax"] - lm["zmin"] >= 0.59, (lm["zmin"], lm["zmax"])
+    assert 1.0 > lm["zmax"], (lm["zmin"], lm["zmax"])
+    assert lm["pts"] > 30000
+
+
+def test_localmap2d_is_rate_limited():
+    """点云没变 / 没到刷新间隔就不重算（用户要求刷新率别高，默认 1 Hz）。"""
+    import numpy as np
+    m = _load_pc()
+    _load_cloud_args(m, res=0.5, radius=6.0)
+    with m.LOCK:
+        m.CLOUD.update({"chunks": [], "keys": set(), "keyarr": None,
+                        "version": 0, "count": 0, "t": 0.0, "err": ""})
+        m.LM2D.update({"data": None, "version": -1, "t": 0.0})
+    pts = np.random.RandomState(0).uniform(-5, 5, (5000, 3)).astype(np.float32)
+    m.add_points(pts)
+    a = m.localmap2d(force=True)
+    v1 = a["version"]
+    t1 = a["t"]
+    b = m.localmap2d()                     # 立刻再要一次：没到 1 s → 直接返回旧的
+    assert b["t"] == t1 and b["version"] == v1
+    m.add_points(pts + 0.3)                # 来了新点，但还在 1 s 内 → 仍不重算
+    c = m.localmap2d()
+    assert c["version"] == v1
+    m.ARGS.map2d_hz = 1000.0               # 放开限频 → 重算
+    d = m.localmap2d()
+    assert d["version"] > v1
+
+
 def _main() -> int:
     fns = [v for k, v in sorted(globals().items()) if k.startswith('test_')]
     bad = 0

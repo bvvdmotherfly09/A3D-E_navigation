@@ -285,7 +285,11 @@ if [ $PUSH -eq 1 ]; then
   st webui python3 "$HERE/web_ui.py" --no-gnss --no-chassis --push-to "http://$PC:8099/push"
   sleep 4
   grep -q "本机在到 PC" "$L/webui.log" && ok "$(grep '本机在到 PC' $L/webui.log | tail -1)" || warn "web_ui 异常"
-  st bridge ros2 run a3d_bringup livox_bridge_tx.py --host "$PC" --port 9099 --mode points --rate-div 1
+  # --cloud-topic 指到 **/a3d/local_map**（V3 的 2.5D 局部图，enu 系，2 Hz）：
+  #   · 默认 --cloud-topic 是 /cloud_registered（FAST-LIO 才有），V3 没有；
+  #   · 不指的话会退到 /livox/lidar 的 CustomMsg → PC 拿到的是**单帧雷达原始点**，
+  #     「2.5D 俯视」就只是一帧扫描而不是一张地图。
+  st bridge ros2 run a3d_bringup livox_bridge_tx.py --host "$PC" --port 9099 --mode points --rate-div 1 --cloud-topic /a3d/local_map
   for i in $(seq 1 25); do grep -q "已连接 PC" "$L/bridge.log" 2>/dev/null && break; sleep 1; done
   grep -q "已连接 PC" "$L/bridge.log" && ok "点云通道已连 PC:9099" || bad "桥接未连上（看 $L/bridge.log）"
 else echo; echo "== 8. 推 PC（跳过）=="; fi
