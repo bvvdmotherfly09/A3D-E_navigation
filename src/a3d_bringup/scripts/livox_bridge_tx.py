@@ -277,11 +277,17 @@ class BridgeTx(Node):
             d = json.loads(msg.data)
         except Exception:                     # noqa: BLE001
             return
+        # gnss_mode: 'delta'（位移观测）| 'abs'（绝对位置观测）——帧旋转没标定
+        # 成功时节点会自动退回 abs，PC 上要能看见当前到底是哪种。
+        # gnss_pos_sigma_abs: 含 GNSS 共模偏置的**绝对**位置 σ；
+        # gnss_pos_sigma 只是相对最近一次锚点的 σ，增量模式下会小得多。
         self.panel["odom"] = {
             k: d.get(k) for k in ('x', 'y', 'yaw', 'state', 'dist', 'v_ratio',
                                   'gnss_d2', 'gnss_window_n', 'gnss_window_s',
                                   'odom_scale', 'gnss_accepts', 'gnss_outliers',
-                                  'gnss_pos_sigma')
+                                  'gnss_pos_sigma', 'gnss_mode',
+                                  'gnss_pos_sigma_abs', 'gnss_anchor_age',
+                                  'gnss_abs_resid')
         }
 
     def on_gnss_status(self, msg: String) -> None:

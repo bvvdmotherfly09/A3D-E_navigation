@@ -51,7 +51,12 @@ NAV: dict = {"x": 0.0, "y": 0.0, "yaw": 0.0, "path": [], "t": 0.0}
 PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
                "state": "", "gnss": {"fix": 0, "sats": 0, "hdop": None,
                                      "alive": False},
-               "gps": None, "trail": [], "t": 0.0}
+               # origin = 米制原点（本题第一帧 GNSS）。**必须和 trail 分开存**：
+               #   · 板端的 ENU 原点在节点启动后的第一个 fix 处定死（gnss_ref_mode=first）；
+               #   · PC 的 /goto 把经纬度换成米时用的就是这个原点；
+               #   · 而「清空导航图」要清 trail —— 如果拿来当原点用，清一次之后所有
+               #     目标的米制坐标就整体平移了（实测过的坑）。
+               "gps": None, "trail": [], "origin": None, "t": 0.0}
 
 
 def update_panel(d: dict) -> None:
@@ -76,6 +81,9 @@ def update_panel(d: dict) -> None:
         gps = d.get("gnss_fix")
         if gps:
             PANEL["gps"] = gps
+            if PANEL["origin"] is None:
+                # 只取第一次：这是板端 ENU 原点（也是 /goto 的米制原点）
+                PANEL["origin"] = list(gps)
             trail = PANEL["trail"]
             if not trail or (abs(trail[-1][0] - gps[0]) > 1e-7
                              or abs(trail[-1][1] - gps[1]) > 1e-7):
@@ -540,7 +548,9 @@ def goto_gps(lat: float, lon: float) -> dict:
     """经纬度目标 → 相对首个 GNSS 原点的米制坐标 → 让板子发 /goal_pose。"""
     import math
     with LOCK:
-        origin = PANEL["trail"][0] if PANEL["trail"] else PANEL["gps"]
+        # 优先用"第一个 fix"这个稳定原点；trail 会被「清空导航图」清掉，不能当原点
+        origin = PANEL["origin"] or (PANEL["trail"][0] if PANEL["trail"]
+                                    else PANEL["gps"])
     if not origin:
         return {"ok": False, "error": "还没有 GNSS 定位，无法换算"}
     R = 6378137.0
@@ -632,6 +642,13 @@ def forward_clear_map() -> dict:
         with urllib.request.urlopen(req, timeout=8) as resp:
             r = json.loads(resp.read().decode() or "{}")
         r["board"] = board
+        if r.get("ok"):
+            # 复位 = 重启 a3d_e_node + a3d_odom：ENU 原点、odom、yaw 基准全部重来，
+            # 所以导航图上的轨迹/目标/朝向补偿也一起作废（否则新旧坐标系混画）。
+            with LOCK:
+                PANEL["trail"].clear()
+                PANEL["origin"] = None       # 下一个 fix 重新定原点
+            r["nav_cleared"] = True
         print(f"[MAP] 清图 -> {url} : {r.get('msg') or r}", flush=True)
         return r
     except urllib.error.HTTPError as exc:
@@ -690,6 +707,8 @@ h1{font-size:17px;margin:0}
 #stopmsg{margin-top:6px;font-size:12px;min-height:16px;color:#8b949e}
 #stopmsg.ok{color:#3fb950}#stopmsg.bad{color:#f85149}
 canvas{display:block;width:100%;border-radius:8px;border:1px solid #2a313a;background:#080b0f}
+canvas.pick{cursor:crosshair;border-color:#f0b132;box-shadow:0 0 0 1px #f0b132 inset}
+button.b.on{background:#3d2f12;color:#f0b132;border-color:#f0b132}
 .viewbar{display:flex;align-items:center;gap:10px;color:#8b949e;font-size:12px;margin:14px 0 8px;flex-wrap:wrap}
 input{width:150px;background:#222831;color:#e6edf3;border:1px solid #2a313a;border-radius:6px;padding:4px 8px}
 button.b{background:#222831;color:#c9d1d9;border:1px solid #2a313a;border-radius:6px;padding:5px 12px;cursor:pointer}
@@ -772,15 +791,17 @@ button.rec:disabled,button.recstop:disabled{opacity:.4;cursor:not-allowed}
 
 <div class="viewbar">
  <b style="color:#e6edf3">GNSS 导航图</b><span id="navinfo">等待定位…</span>
+ <button class="b" id="btnpick" title="按下后在导航图上点一下选目标">🎯 手动指定导航点</button>
  <input id="glat" placeholder="目标纬度"><input id="glon" placeholder="目标经度">
  <button class="b" id="btngoto">➤ 前往目标</button><span id="gotomsg"></span>
 </div>
 <canvas id="gn" style="height:420px"></canvas>
+<div id="navhint" style="font-size:12px;color:#8b949e;margin-top:6px;min-height:16px"></div>
 </div>
 <script>
 const $=i=>document.getElementById(i);
 const n=(v,d=2)=>(v===null||v===undefined||v==='')?'--':(typeof v==='number'?v.toFixed(d):v);
-let PD=null, GOAL=null;
+let PD=null, GOAL=null, LAST_OD={};
 const pol=$('pol'), pg=pol.getContext('2d'), gn=$('gn'), gg=gn.getContext('2d');
 
 function drawPolar(){
@@ -810,21 +831,99 @@ function drawPolar(){
   pg.fillStyle='#58a6ff'; pg.beginPath(); pg.arc(cx,cy,4,0,6.3); pg.fill();
 }
 
+// ---- GNSS 导航图 ---------------------------------------------------------
+// 坐标系：x = 东，y = 北（北朝上的地理图）。板端 /a3d/status 的 yaw 是
+// 「图坐标系」下的角度（x 轴向东、逆时针），屏幕系 y 向下 → 画的时候要取负。
+const TAU=Math.PI*2;
+const wrapA=a=>{a=(a+Math.PI)%TAU; if(a<0)a+=TAU; return a-Math.PI;};
+const NAV={az:null,      // 板端朝向（数学角，rad，图坐标系）
+           cog:null,     // 航迹角（数学角：atan2(北,东)）
+           off:0,        // 帧旋转差 = yaw − 航迹角（板端 initial_psi 没标定时不为 0）
+           n:0,          // 已采纳的航迹样本数
+           ref:null};    // 直线段采样参考 {lat,lon,yaw,t}
+let NAVVIEW=null;        // 上一帧的几何，点击取点用同一套（保证"点哪打哪"）
+let PICK=null;           // 'arm' = 等待点击 | null
+let PICKV=null;          // 光标预览的 [lat,lon]
+let PENDING=null;        // 已点但还没被板端确认的目标
+
+// 米/度：纬向 k，经向 k·cos(lat)。**kc 是纯余弦**（和老代码一致），
+// 所有东西向换算都必须写成 *k*kc —— 写成 kc=k*cos 会让经向尺度虚高 1.1e5 倍。
+function geoK(lat0){
+  const k=Math.PI/180*6378137;
+  return [k, Math.cos(lat0*Math.PI/180)];
+}
+
+/** 用最近一段 ≥1 m 的直线位移估"板端 yaw 与真实航迹角"的差（帧旋转补偿）。
+ *  只当显示用：板端 gnss_psi_auto 标定完之后这个差会自己回到 0。
+ *  拐弯超过 30°、或位移不足 1 m 的段不采样（方向不可比）。 */
+function updateHeading(){
+  const tr=(PD&&PD.trail)||[], od=LAST_OD||{};
+  const yaw=(od.yaw===null||od.yaw===undefined)?null:Number(od.yaw);
+  if(!tr.length||yaw===null) return;
+  const cur=tr[tr.length-1], now=Date.now()/1000;
+  NAV.az=yaw;
+  if(!NAV.ref){NAV.ref={lat:cur[0],lon:cur[1],yaw:yaw,t:now};return;}
+  const r=NAV.ref, [k,kc]=geoK(r.lat);
+  const dE=(cur[1]-r.lon)*kc*k, dN=(cur[0]-r.lat)*k;
+  const dist=Math.hypot(dE,dN), turn=Math.abs(wrapA(yaw-r.yaw));
+  if(turn>Math.PI/6 || now-r.t>30){NAV.ref={lat:cur[0],lon:cur[1],yaw:yaw,t:now};return;}
+  if(dist<1.0) return;
+  NAV.cog=Math.atan2(dN,dE);
+  if(NAV.cog!==null){
+    const off=wrapA(yaw-NAV.cog);
+    NAV.off=(NAV.n===0)?off:wrapA(NAV.off+0.4*wrapA(off-NAV.off));
+    NAV.n++;
+  }
+  NAV.ref={lat:cur[0],lon:cur[1],yaw:yaw,t:now};
+}
+
+/** 画机器人：箭头指向朝向（已按航迹角补偿帧旋转）+ 一条虚线航迹角。 */
+function drawRobot(T,x,y){
+  const m=T(x,y);
+  const az=(NAV.az===null)?null:wrapA(NAV.az-NAV.off);   // 补偿后的图系角度
+  const cog=NAV.cog;
+  if(cog!==null){                                        // 航迹角（实测）
+    const L=34, c=-cog;                                  // 数学角 → 屏幕角
+    gg.save(); gg.setLineDash([4,4]); gg.strokeStyle='#2ea043';
+    gg.lineWidth=1.5; gg.beginPath(); gg.moveTo(m[0],m[1]);
+    gg.lineTo(m[0]+Math.cos(c)*L, m[1]+Math.sin(c)*L); gg.stroke(); gg.restore();
+  }
+  if(az===null){                                         // 朝向未知：只画点
+    gg.fillStyle='#58a6ff'; gg.beginPath(); gg.arc(m[0],m[1],6,0,TAU); gg.fill();
+    return;
+  }
+  const s=-az, cs=Math.cos(s), sn=Math.sin(s);
+  const L=17, Wd=8.5;                                    // 箭头长/半宽
+  const tip=[m[0]+cs*L, m[1]+sn*L];
+  const bk=[m[0]-cs*L*0.6, m[1]-sn*L*0.6];
+  const lf=[bk[0]-sn*Wd, bk[1]+cs*Wd], rg=[bk[0]+sn*Wd, bk[1]-cs*Wd];
+  gg.fillStyle='#58a6ff';
+  gg.beginPath(); gg.moveTo(tip[0],tip[1]); gg.lineTo(lf[0],lf[1]);
+  gg.lineTo(rg[0],rg[1]); gg.closePath(); gg.fill();
+  gg.fillStyle='#0f1216'; gg.beginPath(); gg.arc(m[0],m[1],2.5,0,TAU); gg.fill();
+}
+
 function drawNav(){
   const W=gn.clientWidth,H=gn.clientHeight;
   if(gn.width!==W||gn.height!==H){gn.width=W;gn.height=H;}
-  gg.clearRect(0,0,W,H);
-  if(!PD||!PD.trail||!PD.trail.length){$('navinfo').textContent='等待 GNSS 定位…';return;}
-  const tr=PD.trail, lat0=tr[0][0], lon0=tr[0][1];
-  const k=Math.PI/180*6378137, kc=Math.cos(lat0*Math.PI/180);
+  gg.clearRect(0,0,W,H); NAVVIEW=null;
+  const tr=(PD&&PD.trail)||[];
+  // 原点用**第一个 fix**（= 板端 ENU 原点），不用 trail[0]：清空导航图会清 trail
+  const org=(PD&&(PD.origin||PD.trail&&PD.trail[0]))||null;
+  if(!tr.length||!org){$('navinfo').textContent='等待 GNSS 定位…';return;}
+  const lat0=org[0], lon0=org[1], [k,kc]=geoK(lat0);
   const toXY=p=>[(p[1]-lon0)*k*kc,(p[0]-lat0)*k];
-  const M=tr.map(toXY);
+  const curXY=toXY(tr[tr.length-1]);
+  const M=tr.map(toXY).concat([curXY]);
   if(GOAL) M.push(toXY(GOAL));
+  if(PENDING) M.push(toXY(PENDING));
+  if(PICKV) M.push(toXY(PICKV));
   let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;
   M.forEach(p=>{mnx=Math.min(mnx,p[0]);mxx=Math.max(mxx,p[0]);mny=Math.min(mny,p[1]);mxy=Math.max(mxy,p[1]);});
   const span=Math.max(4,mxx-mnx,mxy-mny)+6, sc=Math.min(W,H)/span;
   const cx=(mnx+mxx)/2, cy=(mny+mxy)/2;
   const T=(x,y)=>[W/2+(x-cx)*sc, H/2-(y-cy)*sc];
+  NAVVIEW={T,sc,cx,cy,lat0,lon0,k,kc,W,H};
   gg.strokeStyle='#1e242c';
   for(let g0=-10;g0<=10;g0++){const p=T(cx+g0*2,cy);gg.beginPath();gg.moveTo(p[0],0);gg.lineTo(p[0],H);gg.stroke();
     const q=T(cx,cy+g0*2);gg.beginPath();gg.moveTo(0,q[1]);gg.lineTo(W,q[1]);gg.stroke();}
@@ -832,11 +931,69 @@ function drawNav(){
   tr.forEach((p,i)=>{const m=T(...toXY(p)); i?gg.lineTo(m[0],m[1]):gg.moveTo(m[0],m[1]);});
   gg.stroke();
   if(GOAL){const m=T(...toXY(GOAL));
-    gg.fillStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],6,0,6.3);gg.fill();
-    gg.strokeStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],11,0,6.3);gg.stroke();}
-  const cur=tr[tr.length-1], m=T(...toXY(cur));
-  gg.fillStyle='#58a6ff'; gg.beginPath(); gg.arc(m[0],m[1],6,0,6.3); gg.fill();
+    gg.fillStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],6,0,TAU);gg.fill();
+    gg.strokeStyle='#f0b132';gg.beginPath();gg.arc(m[0],m[1],11,0,TAU);gg.stroke();
+    gg.fillStyle='#f0b132'; gg.font='11px sans-serif';
+    gg.fillText('目标', m[0]+13, m[1]-12);}
+  if(PENDING && !GOAL){const m=T(...toXY(PENDING));   // 已点、还没确认
+    gg.strokeStyle='#f0b132'; gg.setLineDash([3,3]); gg.lineWidth=2;
+    gg.beginPath(); gg.arc(m[0],m[1],9,0,TAU); gg.stroke(); gg.setLineDash([]);}
+  if(PICKV){const m=T(...toXY(PICKV));                 // 光标预览十字
+    gg.strokeStyle='#f0b132'; gg.lineWidth=1;
+    gg.beginPath(); gg.moveTo(m[0]-12,m[1]); gg.lineTo(m[0]+12,m[1]);
+    gg.moveTo(m[0],m[1]-12); gg.lineTo(m[0],m[1]+12); gg.stroke();}
+  drawRobot(T, curXY[0], curXY[1]);
+  const cur=tr[tr.length-1];
   $('navinfo').textContent=`当前 ${cur[0].toFixed(6)}, ${cur[1].toFixed(6)} · 轨迹 ${tr.length} 点`;
+  drawNavHint();
+}
+
+/** 导航图下方那行：朝向 / 航迹角 / 帧旋转差（差大了要人看着办）。 */
+function drawNavHint(){
+  const h=$('navhint'); if(!h) return;
+  if(PICK) return;                       // 选点模式下这行由 mousemove 写
+  if(NAV.az===null){h.textContent='朝向未知（板端还没推 yaw）';return;}
+  const fmt=v=>(v>=0?'+':'')+v.toFixed(0)+'°';
+  const d=wrapA(NAV.off);
+  const parts=[`朝向 ${fmt(wrapA(NAV.az-NAV.off)*180/Math.PI)}`];
+  if(NAV.cog!==null) parts.push(`航迹角 ${fmt(NAV.cog*180/Math.PI)}`);
+  if(NAV.n>0){
+    parts.push(`帧旋转差 ${fmt(d*180/Math.PI)} 已补偿`);
+    if(Math.abs(d)>Math.PI/9) parts.push('initial_psi 可能没标定');
+  }
+  h.textContent=parts.join(' · ');
+}
+
+/** 画布像素 → 经纬度（纯函数，和 drawNav 用同一套几何 → "点哪打哪"）。
+ *  T(x,y)=[W/2+(x-cx)*sc, H/2-(y-cy)*sc]，这里就是它的逆。 */
+function llFromPx(px,py,view){
+  if(!view) return null;
+  const {sc,cx,cy,lat0,lon0,k,kc,W,H}=view;
+  if(!sc||!isFinite(sc)) return null;
+  const x=cx+(px-W/2)/sc, y=cy-(py-H/2)/sc;        // 米（东，北）
+  const lat=lat0+y/k, lon=lon0+x/(k*kc);
+  if(!isFinite(lat)||!isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180) return null;
+  return [lat,lon];
+}
+
+/** 鼠标事件 → 画布像素 → 经纬度（CSS 尺寸和 canvas 位图尺寸可能不同，要换算）。 */
+function pxToLatLon(ev){
+  if(!NAVVIEW) return null;
+  const r=gn.getBoundingClientRect();
+  if(!r.width||!r.height) return null;
+  return llFromPx((ev.clientX-r.left)*(gn.width/r.width),
+                  (ev.clientY-r.top)*(gn.height/r.height), NAVVIEW);
+}
+
+/** 重置导航图上的所有"旧坐标系"痕迹（清图 = 复位重启后必须做）。 */
+function clearNavDisplay(msg){
+  GOAL=null; PENDING=null; PICKV=null; PICK=null;
+  NAV.az=null; NAV.cog=null; NAV.off=0; NAV.n=0; NAV.ref=null;
+  if(PD){PD.trail=[];PD.origin=null;}
+  $('btnpick').classList.remove('on');
+  gn.classList.remove('pick');
+  $('navhint').textContent=msg||'';
+  drawNav();
 }
 
 async function tick(){
@@ -877,6 +1034,7 @@ async function tick(){
 }
 
 async function pullPanel(){
+  if(DEMO) return;                              // demo 模式用假数据，别被真实/空数据覆盖
   try{
     const d=await (await fetch('/panel_data?t='+Date.now())).json();
     PD=d;
@@ -888,12 +1046,15 @@ async function pullPanel(){
     $('praw').textContent=(d.state||'--').slice(0,80);
     // 板端 ENU 位姿 + GNSS 修正健康度（0.2 Hz 均值观测，见 enu_kf.windowed_gnss）
     const od=d.odom||{};
+    LAST_OD=od;                 // 导航图上要画朝向（yaw），见 updateHeading()
+    updateHeading();
     if(od.x===undefined||od.x===null){$('podom').textContent='--';}
     else{
       const d2=(od.gnss_d2===undefined||od.gnss_d2===null)?null:od.gnss_d2;
       let txt='x '+n(od.x,2)+', y '+n(od.y,2)+' m / '+n((od.yaw||0)*180/Math.PI,1)+'°';
       txt+=' · d2 '+(d2===null?'--':(d2>13.8?'✘ '+n(d2,1):n(d2,1)));
       if(od.odom_scale!==undefined&&od.odom_scale!==null) txt+=' · scale '+n(od.odom_scale,2);
+      if(od.gnss_mode) txt+=' · '+(od.gnss_mode==='delta'?'增量':'绝对');
       $('podom').textContent=txt;
       $('podom').className=(d2!==null&&d2>13.8)?'bad':'';
     }
@@ -958,23 +1119,28 @@ $('mapclear').onclick=async()=>{
     const r=await (await fetch('/map/clear',{method:'POST'})).json();
     if(r.ok){m.className='ok';
       m.textContent='✔ '+(r.msg||('已清空 '+r.cells_before+' 个 cell'))
-        +' · '+new Date().toLocaleTimeString();}
+        +' · '+new Date().toLocaleTimeString();
+      // 复位 = 重启 a3d_e_node + a3d_odom：ENU 原点 / odom / 朝向基准全部重来，
+      // 旧的轨迹线、旧目标、朝向补偿值一起作废（否则新旧坐标系混在图上）。
+      clearNavDisplay('🗑 已复位：轨迹与目标已清空，朝向基准已重置（等台 A3D-E 起来后重新指定导航点）');}
     else{m.className='bad';m.textContent='✘ '+(r.msg||r.error||'失败');}
   }catch(e){m.className='bad';m.textContent='✘ '+e;}
   b.disabled=false;
 };
 $('recstart').onclick=()=>record('start');
 $('recstop').onclick=()=>record('stop');
-$('btngoto').onclick=async()=>{
-  const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
-  if(isNaN(lat)||isNaN(lon)){$('gotomsg').textContent='请输入经纬度';return;}
+// ---- 下发目标（经纬度输入框 和 导航图点选 共用这一条路径）----
+async function gotoLL(lat, lon, src){
   $('gotomsg').textContent='下发中…（板子在等 A3D 确认，最多几秒）';
   try{
     const r=await (await fetch(`/goto?lat=${lat}&lon=${lon}`,{method:'POST'})).json();
     // 板子现在回 confirmed：只有 A3D 回显了同样的目标才算真的接上了
     if(r.ok&&r.confirmed!==false){
-      GOAL=[lat,lon];
-      $('gotomsg').textContent='✔ '+(r.msg||('已下发 '+JSON.stringify(r.target_m||'')));
+      GOAL=[lat,lon]; PENDING=null;
+      $('gotomsg').textContent='✔ '+(r.msg||('已下发 '+JSON.stringify(r.target_m||'')))
+        +' · '+lat.toFixed(6)+', '+lon.toFixed(6);
+      $('glat').value=lat.toFixed(6); $('glon').value=lon.toFixed(6);
+      if(src==='pick') setPick(false);        // 选完就退出选点模式
       drawNav();
     }else if(r.ok){
       $('gotomsg').textContent='⚠ '+(r.msg||'已发送但 A3D 未确认');
@@ -982,7 +1148,174 @@ $('btngoto').onclick=async()=>{
       $('gotomsg').textContent='✘ '+(r.error||r.msg||'失败');
     }
   }catch(e){$('gotomsg').textContent='✘ '+e;}
+  drawNav();
+}
+$('btngoto').onclick=()=>{
+  const lat=parseFloat($('glat').value), lon=parseFloat($('glon').value);
+  if(isNaN(lat)||isNaN(lon)){$('gotomsg').textContent='请输入经纬度';return;}
+  gotoLL(lat, lon, 'input');
 };
+
+// ---- 手动指定导航点：按下 → 在导航图上点一下 → 直接下发 ----
+function setPick(on){
+  PICK=on?'arm':null; PICKV=null;
+  $('btnpick').classList.toggle('on', !!on);
+  gn.classList.toggle('pick', !!on);
+  if(on){
+    $('gotomsg').textContent='';
+    $('navhint').textContent='点导航图选目标（Esc 或再按一次按钮取消）';
+  }else{ drawNavHint(); }
+  drawNav();
+}
+$('btnpick').onclick=()=>setPick(!PICK);
+gn.addEventListener('click', ev=>{
+  if(!PICK) return;
+  const ll=pxToLatLon(ev);
+  if(!ll){$('navhint').textContent='这一下没落在图里，再点一次';return;}
+  PENDING=ll; PICKV=null; drawNav();
+  gotoLL(ll[0], ll[1], 'pick');
+});
+gn.addEventListener('mousemove', ev=>{
+  if(!PICK) return;
+  const ll=pxToLatLon(ev);
+  PICKV=ll;
+  if(ll) $('navhint').textContent='目标 '+ll[0].toFixed(6)+', '+ll[1].toFixed(6)
+    +'（点击确认，Esc 取消）';
+  drawNav();
+});
+gn.addEventListener('mouseleave', ()=>{if(PICK){PICKV=null;drawNav();}});
+document.addEventListener('keydown', e=>{if(e.key==='Escape'&&PICK) setPick(false);});
+
+// ---- 自测（只有 ?selftest=1 才跑）：把几何/朝向约定变成可断言的，方便无人值守验证
+//      结果写进 <title> 和页面里的 <pre id="st">，headless 抓 DOM 就能判。
+function selftest(){
+  const R=[], t=(name,ok,extra)=>{R.push((ok?'PASS':'FAIL')+' '+name
+    +(extra!==undefined?' ('+extra+')':''));};
+  // 1) 角度归一化
+  t('wrapA(0)=0', Math.abs(wrapA(0))<1e-12);
+  t('wrapA(3π)=±π', Math.abs(Math.abs(wrapA(3*Math.PI))-Math.PI)<1e-9, wrapA(3*Math.PI).toFixed(4));
+  t('wrapA(-190°)=+170°', Math.abs(wrapA(-190*Math.PI/180)-170*Math.PI/180)<1e-9);
+  // 2) 像素 → 经纬度 → 米 往返（这是"点哪打哪"的核心）
+  const lat0=34.0294693, lon0=108.7615000, [k,kc]=geoK(lat0);
+  const view={sc:20, cx:0, cy:0, lat0, lon0, k, kc, W:800, H:420};
+  const px=500.5, py=290.25;      // 中心 (400,210) 的右下方 → 东南
+  const ll=llFromPx(px,py,view);
+  const ex=view.cx+(px-view.W/2)/view.sc, ny=view.cy-(py-view.H/2)/view.sc;
+  const bx=(ll[1]-lon0)*k*kc, by=(ll[0]-lat0)*k;
+  const err=Math.hypot(bx-ex, by-ny);
+  t('px→经纬→米 往返 <1cm', err<0.01, err.toExponential(2)+' m');
+  t('取点方向：右侧=东', ll[1]>lon0);
+  t('取点方向：下方=南', ll[0]<lat0);
+  // 3) 屏幕角约定（drawRobot 里是 s=-az，y 轴向下）
+  const sAng=az=>-az;
+  t('az=0°(东) 指屏幕右', Math.abs(Math.cos(sAng(0))-1)<1e-12 && Math.abs(Math.sin(sAng(0)))<1e-12);
+  t('az=+90°(北) 指屏幕上', Math.abs(Math.sin(sAng(Math.PI/2))+1)<1e-12);
+  t('az=-90°(南) 指屏幕下', Math.abs(Math.sin(sAng(-Math.PI/2))-1)<1e-12);
+  // 4) 帧旋转补偿：补偿后的朝向必须等于航迹角
+  for(const [yd,cgd] of [[167,0],[0,167],[-105,45],[30,-150]]){
+    const yaw=yd*Math.PI/180, cog=cgd*Math.PI/180, off=wrapA(yaw-cog);
+    t(`补偿后朝向=航迹角 (yaw ${yd}°, cog ${cgd}°)`,
+      Math.abs(wrapA(yaw-off-cog))<1e-12);
+  }
+  // 5) 事件路径（含 CSS→位图像素换算）
+  NAVVIEW=view;
+  const rect=gn.getBoundingClientRect();
+  const ev={clientX:rect.left+px*(rect.width/gn.width),
+            clientY:rect.top+py*(rect.height/gn.height)};
+  const ll2=pxToLatLon(ev);
+  const err2=(ll2&&ll)?Math.hypot((ll2[0]-ll[0])*k,(ll2[1]-ll[1])*k*kc):1e9;
+  t('事件→经纬 与 纯函数一致 <1cm', err2<0.01, err2.toExponential(2)+' m');
+  NAVVIEW=null;
+  // 6) 选点按钮的界面状态
+  setPick(true);
+  t('#btnpick 高亮', $('btnpick').classList.contains('on'));
+  t('canvas 十字光标', gn.classList.contains('pick'));
+  setPick(false);
+  t('取消后恢复', !$('btnpick').classList.contains('on') && !gn.classList.contains('pick'));
+  // 7) 页面元素齐不齐
+  ['btnpick','navhint','gn','glat','glon'].forEach(id=>t('存在 #'+id, !!$(id)));
+  // 8) 清图后导航图必须真的空（不能让旧轨迹在刷新后回来）
+  clearNavDisplay('selftest');
+  t('清图后 GOAL/轨迹为空', GOAL===null && NAV.off===0 && NAV.n===0);
+  // 9) 带数据的整链路：假 trail + 假 yaw 走真 drawNav / updateHeading
+  //    场景：车实际向北走了 5 m，但板端 yaw 说"朝东"（= ENU 帧整体转了 90°，
+  //    就是 initial_psi 没标定的情形）。PC 应当用航迹角把它补偿回来。
+  const lat0s=34.0, lon0s=108.0, [ks,kcs]=geoK(lat0s);
+  PANEL_RESET: {
+    PD={trail:[[lat0s,lon0s]], origin:[lat0s,lon0s], sectors:[], gnss:{}};
+    LAST_OD={}; NAV.ref=null; NAV.n=0; NAV.off=0; NAV.az=null; NAV.cog=null;
+    updateHeading();                       // 没 yaw → 不建参考点
+    LAST_OD={yaw:0};                       // 板端 yaw = 0（朝东，错的）
+    updateHeading();                       // 建参考点
+    PD.trail.push([lat0s+5/ks, lon0s]);    // 再向北 5 m
+    updateHeading();                       // 位移 5 m 直线 → 采到样本
+  }
+  t('航迹角 = +90°(向北)', Math.abs(wrapA(NAV.cog-Math.PI/2))<1e-6,
+    (NAV.cog*180/Math.PI).toFixed(2)+'°');
+  t('帧旋转差 = -90°', Math.abs(wrapA(NAV.off+Math.PI/2))<1e-6,
+    (NAV.off*180/Math.PI).toFixed(2)+'°');
+  t('补偿后朝向 = 航迹角(北)', Math.abs(wrapA(NAV.az-NAV.off-Math.PI/2))<1e-6,
+    ((NAV.az-NAV.off)*180/Math.PI).toFixed(2)+'°');
+  drawNav();
+  t('drawNav 建立了可点击的视图', !!NAVVIEW && isFinite(NAVVIEW.sc) && NAVVIEW.W>0,
+    NAVVIEW?('sc='+NAVVIEW.sc.toFixed(2)+' px/m'):'null');
+  // 点"原点正北 5 m"的像素 → 经纬度必须北移 5 m（点哪打哪）
+  // 米制换算用**独立算出来的**常数（不借用 NAVVIEW 里的 k/kc），
+  // 否则"两边一起错"的 bug 会被自洽性掩盖（geoK 的 kc 定义就踩过这个坑）。
+  const kB=Math.PI/180*6378137, kcB=Math.cos(lat0s*Math.PI/180);
+  const mp=NAVVIEW.T(0,5), llc=llFromPx(mp[0],mp[1],NAVVIEW);
+  const dN=(llc[0]-lat0s)*kB, dE=(llc[1]-lon0s)*kB*kcB;
+  t('点正北 5m → 纬度北移 5m', Math.abs(dN-5)<0.05, dN.toFixed(3)+' m');
+  t('点正北 5m → 经度不变', Math.abs(dE)<0.05, dE.toFixed(3)+' m');
+  // 点"原点正东 4 m" → 东移 4 m（东西向有 cos(lat) 因子，最容易错的一步）
+  const mp2=NAVVIEW.T(4,0), ll2b=llFromPx(mp2[0],mp2[1],NAVVIEW);
+  const dN2=(ll2b[0]-lat0s)*kB;
+  const dE2=(ll2b[1]-lon0s)*kB*kcB;
+  t('点正东 4m → 东移 4m', Math.abs(dE2-4)<0.05, dE2.toFixed(3)+' m');
+  t('点正东 4m → 纬度不变', Math.abs(dN2)<0.05, dN2.toFixed(3)+' m');
+  // 航迹角样本只在"走够 1 m 且没拐弯"时才采
+  const n0=NAV.n;
+  PD.trail.push([lat0s+5.2/ks, lon0s]);     // 只走 0.2 m
+  LAST_OD={yaw:0}; updateHeading();
+  t('位移 <1m 不采样', NAV.n===n0, 'n='+NAV.n);
+  LAST_OD={yaw:90*Math.PI/180};             // 拐了 90°
+  PD.trail.push([lat0s+9/ks, lon0s]);
+  updateHeading();
+  t('拐弯段不采样', NAV.n===n0, 'n='+NAV.n);
+  clearNavDisplay('selftest-end');
+
+  const ok=R.every(x=>x.startsWith('PASS'));
+  document.title=ok?'SELFTEST-OK':'SELFTEST-FAIL';
+  const pre=document.createElement('pre');
+  pre.id='st'; pre.textContent=R.join('\n')+'\nTOTAL '+(ok?'PASS':'FAIL');
+  document.body.appendChild(pre);
+}
+if(/[?&]selftest=1/.test(location.search)) setTimeout(selftest,400);
+
+// ---- ?demo=1：没有板子也能看这张图（假轨迹 + 假朝向），离线检查/截图用 ----
+let DEMO=false;
+function demoInject(){
+  const lat0=34.0, lon0=108.0, [k,kc]=geoK(lat0);
+  const tr=[];
+  for(let i=0;i<=40;i++){                       // L 形：先向北 15 m，再向东 10 m
+    const s=i/40;
+    if(s<0.6) tr.push([lat0+(15*s/0.6)/k, lon0]);
+    else tr.push([lat0+15/k, lon0+(10*(s-0.6)/0.4)/(k*kc)]);
+  }
+  PD={trail:tr, origin:[lat0,lon0], sectors:[], gnss:{fix:12,sats:18,hdop:0.8}};
+  const q=new URLSearchParams(location.search);
+  const yawd=(q.get('yaw')===null)?90:parseFloat(q.get('yaw'));
+  LAST_OD={yaw:(isNaN(yawd)?90:yawd)*Math.PI/180, x:0, y:0};   // 板端 yaw（默认朝北）
+  GOAL=[lat0+18/k, lon0+9/(k*kc)];
+  NAV.ref=null; NAV.n=0; NAV.off=0; NAV.az=null; NAV.cog=null;
+  updateHeading();                              // 让 NAV.az 拿到假 yaw
+  drawNav();
+}
+if(/[?&]demo=1/.test(location.search)){
+  DEMO=true; demoInject();
+  setInterval(demoInject, 1000);                // 每秒重画一次，模拟实时刷新
+}
+
 tick(); setInterval(tick,1000);
 pullPanel(); setInterval(pullPanel,600);
 </script></body></html>
