@@ -17,6 +17,11 @@
 
 > 手动截图与 `main/low/top` 不是同一套取景流程（人工拖拽选定），尺寸也不同；
 > 图注里如果有相机参数要求，请用手动图自己记录的角度，别套用 manifest 里自动图的值。
+>
+> 命名：用户原始文件名是 `Screenshot from 2026-12-10 12-06-23.png` / `…12-09-17.png`
+> （带空格，`\includegraphics` 里要加引号很麻烦），这里改成 `manual_<YYYYMMDD>_<HHMMSS>.png`；
+> 只做了 RGBA→RGB 的无损转换（原图 alpha 全为 255，逐像素比对完全一致），
+> 原始文件仍在 `~/Pictures/Screenshots/`，来源记录写在 `manifest_manual.json` 的 `source` 字段。
 
 两段 bag：`173157` 85 s / 点云 5955 → 显示 4416 点 / 轨迹 15.9 m；`172649` 121 s /
 点云 7494 → 显示 7356 点 / 轨迹 52.2 m。固定帧 `enu`，回放速率 2×，背景为 rviz 默认深灰。
