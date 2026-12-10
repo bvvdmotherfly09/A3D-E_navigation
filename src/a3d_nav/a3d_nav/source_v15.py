@@ -35,7 +35,7 @@ from tf2_ros import TransformBroadcaster
 
 from .a3d_core import align_up_to_z, quat_to_matrix, up_from_imu_quaternion
 from .enu_kf import (EnuEkf, EnuEkfParams, estimate_frame_psi,
-                     windowed_gnss)
+                     rotate_goal_xy, windowed_gnss)
 from .local_map_v15 import LocalMap
 from .yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
@@ -256,8 +256,16 @@ class SourceV15:
         # 0 = 纯增量（绝对偏置是常数，不影响局部导航）；0.05 ≈ 时间常数 400 s。
         self.gnss_abs_gain = float(node.declare_parameter(
             'gnss_abs_gain', 0.0).value)
+        # ---- 启动朝向协议 ----------------------------------------------------
+        # 约定：**每次启动时车头朝正北**。a3d_odom 的 yaw 从 0 起算、里程计系的
+        # x 轴 = 开机时的车头方向，所以「车头朝北」⇒ 里程计 +x = 北 ⇒
+        # odom→ENU 的帧旋转 psi = +90°（ENU 的 x 是东、y 是北）。
+        # 这就是 initial_psi 的**默认值**；实跑时 gnss_psi_auto 再用直行位移
+        # 把它修正到 ±几度，修正量同时用来报"摆位误差"。
+        self.protocol_psi = math.radians(float(node.declare_parameter(
+            'startup_heading_deg', 90.0).value))
         self.initial_psi = float(node.declare_parameter(
-            'initial_psi', 0.0).value)
+            'initial_psi', math.pi / 2.0).value)
         # 自动标定 odom→ENU 的帧旋转（现场标定那一步的在线版）。
         # initial_psi 是"开机那一刻车头朝哪"，没有磁力计就只能手标；而增量观测
         # 对帧旋转极敏感（走 10 m，10° 错 = 1.7 m 假位移），所以默认开。
@@ -333,6 +341,17 @@ class SourceV15:
             max_lio_step=0.50,
             max_lio_dpsi=0.60,
         ))
+        _dev = wrap_angle(self.initial_psi - self.protocol_psi)
+        if abs(math.degrees(_dev)) > 5.0:
+            node.get_logger().warning(
+                f'V15 启动朝向：initial_psi={math.degrees(self.initial_psi):+.1f}° '
+                f'与协议（startup_heading_deg={math.degrees(self.protocol_psi):+.1f}°，'
+                f'车头朝正北）差 {math.degrees(_dev):+.1f}° → '
+                f'启动瞬间的 ENU 系是歪的；直行标定会修正，但目标最好等标定完再下发')
+        else:
+            node.get_logger().info(
+                f'V15 启动朝向：按协议车头朝正北，initial_psi='
+                f'{math.degrees(self.initial_psi):+.1f}°（ENU 的 x=东、y=北）')
         self.gnss_latest = None       # (stamp, e, n, sigma)
         # 窗口按**时间**取（不是按条数）：接收机可能是 1 Hz 也可能是 10 Hz，
         # 条数会在两种情况下差 10 倍。这里留够 5 s × 12 Hz 的余量。
@@ -354,6 +373,7 @@ class SourceV15:
         #   g_* = 锚点窗口的 GNSS 均值  x_* = 滤波器在那一刻对位置的估计
         # 每次修正通过后锚点前移一格，于是每一步只比「这 20 s 的位移」。
         self.delta_anchor = None
+        self._goal_pub = None
         self.psi_auto_done = not self.psi_auto
         self.psi_auto_ref = None        # (stamp, x_odom, y_odom, yaw_odom, e, n)
         self.psi_auto_est = []          # 各样本的 psi 估计
@@ -588,7 +608,8 @@ class SourceV15:
         self.psi_auto_done = not self.psi_auto
         self.node.get_logger().info(
             f'V15 ENU initialised: E={e:.2f} N={n:.2f} '
-            f'psi={math.degrees(self.initial_psi):+.1f}deg '
+            f'psi={math.degrees(self.initial_psi):+.1f}deg'
+            f'（启动协议：车头朝正北 ⇒ +90°）'
             f'({nfix} fixes / {self.gnss_window_s:g}s window, '
             f'mode={self.gnss_obs_mode} '
             f'{self.gnss_update_hz:g}Hz, sigma={sigma:.2f}m)')
@@ -857,12 +878,66 @@ class SourceV15:
         self.psi_auto_ref = (float(stamp), float(cur[0]), float(cur[1]),
                              float(cur[3]), float(e), float(n))
         self.psi_auto_done = True
+        dpsi = wrap_angle(psi_new - old_psi)
+        dev = wrap_angle(psi_new - self.protocol_psi)
         self.node.get_logger().info(
             f'V15 GNSS 增量：自动标定 odom→ENU 帧旋转 psi='
             f'{math.degrees(psi_new):+.1f}°（{len(self.psi_auto_est)} 个样本，'
             f'原 initial_psi={math.degrees(old_psi):+.1f}°）→ '
-            f'位置重锚到 E={e:+.2f} N={n:+.2f}')
+            f'位置重锚到 E={e:+.2f} N={n:+.2f}；'
+            f'相对启动协议（车头朝正北 = +90°）偏 {math.degrees(dev):+.1f}°'
+            f'{"（摆位误差）" if abs(math.degrees(dev)) > 5.0 else ""}')
+        # 帧转了 dpsi：板子手里的目标必须**重新表示**，否则它在世界里跟着转
+        self._reregister_goal(dpsi, float(e), float(n))
         return True
+
+    def _reregister_goal(self, dpsi: float, pivot_e: float,
+                         pivot_n: float) -> None:
+        """帧旋转改了 dpsi → 把节点手里的目标绕车当前位置转回来（世界位置不变）。
+
+        节点里的 ``goal_x/goal_y`` 是 **ENU 坐标**；ENU 系绕"车当前位置"转了
+        dpsi 之后，同一个世界点在新 ENU 里就是 R(dpsi)(g - E) + E。不转的话，
+        目标会跟着地图一起转走 —— 直行标定 5° 的修正，在 20 m 外就是 1.7 m
+        的偏差。转完再把 /goal_pose 重发一次，让适配层/PC 的回显也跟着对上。
+        """
+        if abs(float(dpsi)) < 1e-4:
+            return
+        gx0 = getattr(self.node, 'goal_x', None)
+        gy0 = getattr(self.node, 'goal_y', None)
+        if gx0 is None or gy0 is None:
+            return
+        gx1, gy1 = rotate_goal_xy(float(gx0), float(gy0), pivot_e, pivot_n, dpsi)
+        try:
+            self.node.goal_x, self.node.goal_y = gx1, gy1
+        except Exception:                       # noqa: BLE001 - 只读属性就算了
+            return
+        moved = math.hypot(gx1 - float(gx0), gy1 - float(gy0))
+        hint = ''
+        if abs(math.degrees(dpsi)) > 30.0:
+            hint = '；偏差这么大，多半是摆车时车头没对准正北（协议要求朝正北）'
+        self.node.get_logger().warning(
+            f'V15 目标重新配准：帧旋转 Δ={math.degrees(dpsi):+.1f}° → '
+            f'目标 ({float(gx0):+.2f},{float(gy0):+.2f}) → ({gx1:+.2f},{gy1:+.2f}) m '
+            f'（绕车当前位置转，世界位置不变；ENU 里挪了 {moved:.2f} m）{hint}')
+        self._publish_goal(gx1, gy1)
+
+    def _publish_goal(self, gx: float, gy: float) -> None:
+        """把重配准后的目标重发一次，让 pc_telemetry / PC 的回显同步。"""
+        try:
+            if self._goal_pub is None:
+                from geometry_msgs.msg import PoseStamped
+                self._goal_pub = self.node.create_publisher(
+                    PoseStamped, '/goal_pose', 10)
+            from geometry_msgs.msg import PoseStamped
+            msg = PoseStamped()
+            msg.header.stamp = self.node.get_clock().now().to_msg()
+            msg.header.frame_id = self.frame
+            msg.pose.position.x = float(gx)
+            msg.pose.position.y = float(gy)
+            msg.pose.orientation.w = 1.0
+            self._goal_pub.publish(msg)
+        except Exception as exc:                # noqa: BLE001 - 回显失败不影响导航
+            self.node.get_logger().debug(f'重发 /goal_pose 失败：{exc}')
 
     @staticmethod
     def _world_to_enu(points: np.ndarray, psi: float, tx: float, ty: float) -> np.ndarray:

@@ -188,7 +188,10 @@
     ekf_sigma_trans_rel: 0.05
     ekf_sigma_yaw_deg: 0.05
     ekf_sigma_scale: 0.004
-    initial_psi: 0.0           # [rad] odom -> ENU frame rotation
+    # [rad] odom -> ENU frame rotation.  V3 的启动协议是「车头朝正北」：
+    # a3d_odom 的 yaw 从 0 起算、里程计 +x = 开机时的车头 ⇒ psi = +90°。
+    startup_heading_deg: 90.0
+    initial_psi: 1.5707963
     gnss_update_psi: false     # GNSS position alone weakly observes yaw
 
     # ---- V1.5 yaw fusion (P0) --------------------------------------------

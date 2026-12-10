@@ -128,6 +128,27 @@ def estimate_frame_psi(d_odom, d_gnss, min_dist: float = 0.0):
     return wrap_angle(psi)
 
 
+def rotate_goal_xy(gx: float, gy: float, pivot_x: float, pivot_y: float,
+                   dpsi: float):
+    """帧旋转变了 ``dpsi`` 之后，把**目标点重新表示**，使它在世界里不动。
+
+    为什么需要：``initial_psi``（odom→ENU 的帧旋转）由"启动朝向协议 + 直行标定"
+    决定，标定完成后它会变一个 ``dpsi``。板子手里那个目标（``goal_x/goal_y``）
+    是 **ENU 坐标**，帧一转它就会绕**车当前位置**转过去 —— 世界里的目标点就跑了。
+
+    推导：``p_enu(psi) = R(psi)·(p_odom − o) + E``（o = 车当前 odom 位姿，
+    E = 车当前 ENU 位置）。让 p_odom 不变、psi 变 dpsi：
+
+        p_new = R(dpsi)·(p_old − E) + E
+
+    也就是绕"车当前 ENU 位置"转 dpsi。返回 ``(gx_new, gy_new)``。
+    """
+    c, s = math.cos(float(dpsi)), math.sin(float(dpsi))
+    rx, ry = float(gx) - float(pivot_x), float(gy) - float(pivot_y)
+    return (float(pivot_x) + c * rx - s * ry,
+            float(pivot_y) + s * rx + c * ry)
+
+
 def windowed_gnss(hist, now: float, window_s: float = 5.0,
                   agg: str = 'mean', min_fixes: int = 3,
                   max_age: float = 2.0, min_sigma: float = 0.3):

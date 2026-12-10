@@ -4,7 +4,8 @@ import math
 import numpy as np
 
 from a3d_nav.enu_kf import (EnuEkf, EnuEkfParams, estimate_frame_psi,
-                            wrap_angle, windowed_gnss, zupt_increment)
+                            rotate_goal_xy, wrap_angle, windowed_gnss,
+                            zupt_increment)
 
 
 def _straight_step(ekf, dx, dy, dpsi=0.0, n=1, dt=0.1):
@@ -373,3 +374,52 @@ def test_psi_error_breaks_delta_observation():
     _drive(ekf, 0.1, 100)                            # 里程计说走了 10 m
     resid = math.hypot(10.0 - ekf.x[0], 0.0 - ekf.x[1])
     assert 1.5 < resid < 1.9, resid
+
+
+# ------------------------------------------------- 启动朝向协议 / 目标重新配准
+def test_north_startup_protocol_makes_imu_forward_north():
+    """协议：开机车头朝正北 ⇒ psi=+90° ⇒ 车体前进方向在 ENU 里就是 +N。"""
+    psi = math.pi / 2.0                       # 启动协议值
+    ekf = EnuEkf(EnuEkfParams(enable_scale=False))
+    ekf.initialize(0.0, 0.0, psi)
+    _drive(ekf, 0.1, 100)                     # 车体 x 方向走 10 m（车头朝北）
+    assert abs(ekf.x[0]) < 1e-6, ekf.x[0]     # E 不动
+    assert abs(ekf.x[1] - 10.0) < 0.2, ekf.x[1]   # N 走 10 m
+    # 车体朝右（yaw_map=+90°=朝西）→ ENU 航向 = yaw_map + psi = 180° = 西
+    e, n, yaw = ekf.map_to_enu(0.0, 0.0, math.pi / 2.0)
+    assert abs(abs(wrap_angle(yaw)) - math.pi) < 1e-9, math.degrees(yaw)
+    # 反过来：psi=0（不按协议、也不标定）时，同样的前进方向是"东"，错 90°
+    ekf0 = EnuEkf(EnuEkfParams(enable_scale=False))
+    ekf0.initialize(0.0, 0.0, 0.0)
+    _drive(ekf0, 0.1, 100)
+    assert abs(ekf0.x[0] - 10.0) < 0.2 and abs(ekf0.x[1]) < 1e-6
+
+
+def test_estimate_frame_psi_recovers_the_protocol_value():
+    """按协议摆车（车头朝北）直行 → 标定出来的 psi 就是 +90°。"""
+    d_o = (5.0, 0.0)                          # 里程计：车体 x 走 5 m
+    d_g = (0.0, 5.0)                          # GNSS：向北 5 m
+    got = estimate_frame_psi(d_o, d_g)
+    assert got is not None
+    assert abs(wrap_angle(got - math.pi / 2.0)) < 1e-9, math.degrees(got)
+
+
+def test_goal_reregistration_keeps_the_world_point():
+    """帧旋转改了 Δ 之后，目标要绕**车当前位置**转回 Δ，世界位置不变。"""
+    # 车在 ENU (2, 1)，目标在 (12, 1)（东 10 m）。psi 从协议值 +90° 修到 +95°
+    pivot = (2.0, 1.0)
+    goal = (12.0, 1.0)
+    dpsi = math.radians(5.0)
+    gx, gy = rotate_goal_xy(goal[0], goal[1], pivot[0], pivot[1], dpsi)
+    # 相对矢量转了 +5°：距离不变、方位角 +5°
+    r0 = math.hypot(goal[0] - pivot[0], goal[1] - pivot[1])
+    r1 = math.hypot(gx - pivot[0], gy - pivot[1])
+    assert abs(r0 - r1) < 1e-9, (r0, r1)
+    a0 = math.atan2(goal[1] - pivot[1], goal[0] - pivot[0])
+    a1 = math.atan2(gy - pivot[1], gx - pivot[0])
+    assert abs(wrap_angle(a1 - a0 - dpsi)) < 1e-9
+    # 再转回来必须回到原点（可逆）
+    bx, by = rotate_goal_xy(gx, gy, pivot[0], pivot[1], -dpsi)
+    assert abs(bx - goal[0]) < 1e-9 and abs(by - goal[1]) < 1e-9
+    # Δ=0 时不动
+    assert rotate_goal_xy(goal[0], goal[1], *pivot, 0.0) == goal
