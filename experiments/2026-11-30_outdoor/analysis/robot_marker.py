@@ -283,6 +283,25 @@ class RobotView(Node):
                         yaw + 2.0 * math.pi * int(bp) / max(1, self.n_sect),
                         1.2, (1.0, 0.15, 0.15, 0.95))
 
+        # ---- 4b) 目标点本身（论文图里要能一眼看到"要去哪"）
+        gl = d.get('goal')
+        if isinstance(gl, (list, tuple)) and len(gl) >= 2:
+            m = self._base('a3d_goal_pos', 24, Marker.SPHERE, stamp)
+            m.pose.position.x = float(gl[0])
+            m.pose.position.y = float(gl[1])
+            m.pose.position.z = z0 + 0.20
+            m.scale.x = m.scale.y = m.scale.z = 0.45
+            m.color.r, m.color.g, m.color.b, m.color.a = 1.0, 0.78, 0.15, 0.95
+            self._add(arr, m)
+            m = self._base('a3d_goal_pos', 25, Marker.TEXT_VIEW_FACING, stamp)
+            m.pose.position.x = float(gl[0])
+            m.pose.position.y = float(gl[1])
+            m.pose.position.z = z0 + 0.95
+            m.scale.z = 0.42
+            m.text = 'GOAL'
+            m.color.r, m.color.g, m.color.b, m.color.a = 1.0, 0.78, 0.15, 0.95
+            self._add(arr, m)
+
         # ---- 5) 文字
         m = self._base('robot_label', 30, Marker.TEXT_VIEW_FACING, stamp)
         m.pose.position.x, m.pose.position.y = x, y
