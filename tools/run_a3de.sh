@@ -176,9 +176,15 @@ st_sup odom ros2 run a3d_nav a3d_odom --ros-args \
    -p imu_topic:=/livox/imu \
    -p wheel_topic:=/a3d/odom_cmd \
    -p odom_topic:=/a3d/body_odom \
-   -p use_wheel:=true -p publish_tf:=true -p rate:=30.0
+   -p use_wheel:=true -p publish_tf:=true -p rate:=30.0 \
+   -p wheel_dist_scale:=0.88
 for i in $(seq 1 15); do grep -q "a3d_odom:" "$L/odom.log" 2>/dev/null && break; sleep 1; done
 grep -q "a3d_odom:" "$L/odom.log" && ok "a3d_odom 已起（/a3d/body_odom + TF odom→base_link）" || bad "a3d_odom 未起（看 $L/odom.log）"
+# wheel_dist_scale：履带里程计的**尺度**。草地上实测 0.81–0.95（打滑：轮子转、
+# 车没走那么远），台架硬地 0.98，这里按 0.88 起步。这是唯一能**同时**修地图、
+# 位姿、A3D 的 dist 三者的地方（GNSS 只能事后截断，截不断的 5 s 内游走还在）。
+# 标定法：找一段直线 15–20 m，wheel_dist_scale = GNSS 位移 / 编码器位移；
+#        改完重跑这一段，/a3d/status 的 gnss_abs_resid 应当明显变小。
 warn "编码器通路要等底盘桥起来才有数据；先看下面第 7 步的 'wheel odom:' 日志"
 
 # ---------------------------------------------------------------- 4. 静态 TF

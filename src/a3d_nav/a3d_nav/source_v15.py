@@ -823,12 +823,19 @@ class SourceV15:
             age = float(stamp) - float(_st)
             if age > self.psi_auto_timeout:
                 self.psi_auto_done = True
+                # 帧旋转不可信时增量观测会把"旋转误差"当"位移误差"整块吃进去，
+                # 比绝对观测更脆 —— 所以这时**自动退回绝对位置观测**：宁可吃
+                # GNSS 的偏置，也不要拿错的旋转去改位姿。
+                old = self.gnss_obs_mode
+                self.gnss_obs_mode = 'abs'
                 self.node.get_logger().warning(
-                    f'V15 GNSS 增量：{age:.0f}s 内没攒到 '
+                    f'V15 GNSS：{age:.0f}s 内没攒到 '
                     f'{self.psi_auto_min_samples} 段直线位移（每段 ≥'
-                    f'{self.psi_auto_min_dist:g}m），放弃自动标定帧旋转，'
-                    f'沿用 initial_psi={math.degrees(self.initial_psi):+.1f}°。'
-                    f'下一趟记得手动标：直行 15-20 m，psi = GNSS 航迹角 − odom yaw')
+                    f'{self.psi_auto_min_dist:g}m 且 GNSS 位移 ≥'
+                    f'{self.psi_auto_min_gnss:g}m），帧旋转不可信 → '
+                    f'观测形态 {old} → abs（只吃位置，不吃位移）。'
+                    f'下一趟先直行 15-20 m 让它标定，或手动设 initial_psi '
+                    f'（= GNSS 航迹角 − odom yaw）')
                 return True
             self.node.get_logger().info(
                 f'V15 GNSS 增量：正在标定 odom→ENU 帧旋转 '
