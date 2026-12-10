@@ -3,7 +3,8 @@ import math
 
 import numpy as np
 
-from a3d_nav.enu_kf import EnuEkf, EnuEkfParams, zupt_increment
+from a3d_nav.enu_kf import (EnuEkf, EnuEkfParams, estimate_frame_psi,
+                            wrap_angle, windowed_gnss, zupt_increment)
 
 
 def _straight_step(ekf, dx, dy, dpsi=0.0, n=1, dt=0.1):
@@ -225,3 +226,150 @@ def test_scale_state_learns_over_reading_odometry():
                 ekf.update_gnss(g[1], g[2], g[3], allow_yaw=False)
     assert abs(ekf.odom_scale - 0.8) < 0.12, f'scale={ekf.odom_scale:.3f}'
     assert abs(ekf.x[0] - true_x) < 1.0, f'x={ekf.x[0]:.2f} true={true_x:.2f}'
+
+
+# --------------------------------------------------------------- 增量观测模式
+def _drive(ekf, step, n, dt=0.1):
+    """走 n 帧，每帧车体系 x 方向 step 米（psi=0 → 就是 ENU +x）。"""
+    for _ in range(n):
+        assert ekf.predict(step, 0.0, 0.0, dt)
+
+
+def test_delta_update_removes_odom_scale_error():
+    """里程计多报 10%，位移观测把它一次截掉（绝对观测做不到这么干净）。"""
+    ekf = EnuEkf(EnuEkfParams(gate_chi2=13.8))
+    ekf.initialize(0.0, 0.0, 0.0)
+    _drive(ekf, 0.11, 100)                  # 真实走了 10 m，里计报了 11 m
+    assert abs(ekf.x[0] - 11.0) < 0.2
+    d2, ok = ekf.update_gnss_delta(10.0, 0.0, 0.30,
+                                   anchor_e=0.0, anchor_n=0.0,
+                                   pred_e=11.0, pred_n=0.0)
+    assert ok, d2
+    assert abs(ekf.x[0] - 10.0) < 0.1, ekf.x[0]
+    assert abs(ekf.x[1]) < 1e-6
+
+
+def test_delta_update_ignores_common_mode_bias():
+    """GNSS 整体带 (5, 3) m 的共模偏置时，轨迹与无偏置时**逐点相同**。
+
+    这是增量观测的核心卖点：偏置在 dz 的差分里相消，绝对值根本没进状态。
+    """
+    def run(bias_e, bias_n):
+        ekf = EnuEkf(EnuEkfParams(gate_chi2=13.8))
+        ekf.initialize(bias_e, bias_n, 0.0)
+        g_prev = (bias_e, bias_n)            # 锚点窗口的 GNSS 均值
+        a_pe, a_pn = float(ekf.x[0]), float(ekf.x[1])
+        for k in range(1, 6):                # 5 格 × 20 s
+            _drive(ekf, 0.11, 100)           # 里程计报 11 m，真实 10 m
+            pred_e, pred_n = float(ekf.x[0]), float(ekf.x[1])
+            g_now = (bias_e + 10.0 * k, bias_n)   # GNSS 报告的绝对位置（含偏置）
+            ekf.update_gnss_delta(g_now[0] - g_prev[0], g_now[1] - g_prev[1],
+                                  0.30, a_pe, a_pn, pred_e, pred_n)
+            shift = ekf.x[:2] - np.array([pred_e, pred_n])
+            a_pe, a_pn = pred_e + shift[0], pred_n + shift[1]
+            g_prev = g_now
+        return ekf
+
+    a = run(0.0, 0.0)
+    b = run(5.0, 3.0)
+    # 形状完全一致，只差初始化时的那个常数（= 共模偏置本身）
+    assert abs((b.x[0] - a.x[0]) - 5.0) < 1e-6
+    assert abs((b.x[1] - a.x[1]) - 3.0) < 1e-6
+    # 两者都跟着真实位移走：5 格 × 10 m
+    assert abs((a.x[0]) - 50.0) < 0.5
+
+
+def test_delta_update_rejects_inconsistent_jump():
+    """位移残差 10 m（多径跳变/坐标跳变）必须被卡方门挡住。"""
+    ekf = EnuEkf(EnuEkfParams(gate_chi2=13.8))
+    ekf.initialize(0.0, 0.0, 0.0)
+    ekf.reset_anchor_cov(0.6 ** 2)          # 锚点相对方差 = 窗口均值噪声
+    # 先正常修两格，把 P 收到实测量级
+    for k in range(2):
+        _drive(ekf, 0.1, 100)
+        pred = float(ekf.x[0])
+        assert ekf.update_gnss_delta(10.0, 0.0, 0.30, 10.0 * k, 0.0,
+                                     pred, 0.0)[1]
+    _drive(ekf, 0.1, 100)
+    x_before = ekf.position.copy()
+    d2, ok = ekf.update_gnss_delta(30.0, 0.0, 0.30,
+                                   anchor_e=20.0, anchor_n=0.0,
+                                   pred_e=float(ekf.x[0]), pred_n=0.0)
+    assert not ok
+    assert d2 > 13.8
+    assert np.allclose(ekf.position, x_before)
+
+
+def test_delta_update_does_not_claim_absolute_accuracy():
+    """增量观测不改善绝对精度：pos_sigma 会降，pos_sigma_abs 不会。"""
+    ekf = EnuEkf(EnuEkfParams(gate_chi2=13.8))
+    ekf.initialize(0.0, 0.0, 0.0)
+    ekf.set_abs_var(0.6 ** 2)
+    _drive(ekf, 0.1, 100)
+    rel0 = ekf.pos_sigma
+    for k in range(1, 4):
+        pred = float(ekf.x[0])
+        ekf.update_gnss_delta(10.0, 0.0, 0.30, 10.0 * (k - 1), 0.0,
+                              pred, 0.0)
+        _drive(ekf, 0.1, 100)
+    assert ekf.pos_sigma < rel0 + 1e-9          # 相对精度确实变好了
+    assert ekf.pos_abs_var == 0.6 ** 2          # 共模偏置没有被"修掉"
+    assert ekf.pos_sigma_abs >= math.sqrt(0.6 ** 2) - 1e-9
+    assert ekf.pos_sigma_abs > ekf.pos_sigma    # 绝对 σ 仍是偏置量级
+
+
+def test_shift_position_inflates_variance():
+    """无信息地挪状态必须往 P 里补回 d·dᵀ，否则下一次会被自己的门拒掉。"""
+    ekf = EnuEkf()
+    ekf.initialize(0.0, 0.0, 0.0)
+    p0 = float(ekf.P[0, 0])
+    ekf.shift_position(1.0, 0.0)
+    assert abs(ekf.x[0] - 1.0) < 1e-12
+    assert abs(float(ekf.P[0, 0]) - (p0 + 1.0)) < 1e-12
+    assert abs(float(ekf.P[0, 1])) < 1e-12
+
+
+def test_windowed_gnss_centroid_is_the_representative_time():
+    """窗口均值的代表时刻是各 fix 时间戳的均值（延迟观测对齐要用它）。"""
+    # stamp 10..20 各一个 fix，值 e = i（按时戳递增 1 m）
+    hist = [(10.0 + i, float(i), 0.0, 0.5) for i in range(11)]
+    out = windowed_gnss(hist, 20.0, window_s=5.0, min_fixes=3, max_age=2.0)
+    assert out is not None
+    cen, e, n, sig, nfix = out
+    # 窗口 = [15, 20] → 6 个 fix，质心时刻 17.5 s，均值 7.5（i=5..10）
+    assert nfix == 6
+    assert abs(cen - 17.5) < 1e-9
+    assert abs(e - 7.5) < 1e-9
+
+
+# ------------------------------------------------------- odom→ENU 帧旋转标定
+def test_estimate_frame_psi_recovers_rotation():
+    """d_gnss = R(psi) d_odom，反解 psi。"""
+    for deg in (0.0, 30.0, -105.0, 167.0, -179.0):
+        psi = math.radians(deg)
+        d_o = np.array([3.0, -1.5])
+        c, s = math.cos(psi), math.sin(psi)
+        d_g = np.array([c * d_o[0] - s * d_o[1], s * d_o[0] + c * d_o[1]])
+        got = estimate_frame_psi(d_o, d_g, min_dist=1.0)
+        assert got is not None
+        err = abs(wrap_angle(got - psi))
+        assert err < 1e-9, (deg, math.degrees(got))
+
+
+def test_estimate_frame_psi_rejects_short_baseline():
+    """位移太短时方向噪声占主导，宁可返回 None 也不要瞎给。"""
+    assert estimate_frame_psi((0.1, 0.0), (0.1, 0.0), min_dist=5.0) is None
+    assert estimate_frame_psi((float('nan'), 0.0), (1.0, 0.0)) is None
+    assert estimate_frame_psi((0.0, 0.0), (10.0, 0.0), min_dist=0.0) is None
+
+
+def test_psi_error_breaks_delta_observation():
+    """帧旋转错 10° 时，10 m 的位移观测会报出 1.7 m 的假残差。
+
+    这就是为什么增量观测必须先把 initial_psi 标定出来（节点里 gnss_psi_auto）。
+    """
+    ekf = EnuEkf()
+    ekf.initialize(0.0, 0.0, math.radians(-10.0))    # psi 错 10°
+    _drive(ekf, 0.1, 100)                            # 里程计说走了 10 m
+    resid = math.hypot(10.0 - ekf.x[0], 0.0 - ekf.x[1])
+    assert 1.5 < resid < 1.9, resid

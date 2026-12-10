@@ -44,10 +44,35 @@
     gnss_ref_mode: first
     gnss_sigma: 1.0             # 无协方差时的兜底 [m]
     gnss_min_sigma: 0.6         # 中值后的下限（1 m 单点 GNSS 不该被当 0.3 m）
-    # 2026-12-09 改为 **0.2 Hz 修正 + 5 s 均值**（原来是 1 Hz 中值）：
-    # 均值把 1 Hz 单点 GNSS 的 1–2 m 噪声压到 ~1/sqrt(5)，代价是观测滞后 2.5 s，
-    # 已在 enu_kf 里用 ref_e/ref_n 对着"那个时刻的预测"算新息抵消。
-    gnss_update_hz: 0.2         # 每 5 s 修正一次
+    # 2026-12-10 起改用 **增量（位移）观测 + 0.05 Hz**：
+    #   * 绝对位置观测会把 GNSS 的共模偏置（静止 20–55 s 均值漂移 0.2–0.5 m，
+    #     坏的时候 1–4 m）整块搬进位姿 → 位姿每修一次就跳一次；
+    #   * 位移观测只比「两个窗口均值之差」，偏置在差分里相消，剩下随机噪声
+    #     （实测 20 s 位移残差 0.1–0.5 m），所以里程计的尺度/打滑误差照样被截断，
+    #     而 GNSS 自己的绝对漂移不进轨迹；
+    #   * 代价：绝对位置的常数偏置观测不到 → status 里 gnss_pos_sigma_abs 如实报。
+    # 实测警告（2026-12-10，四段 bag）：真卡住位姿的是**履带打滑**（odom 20 s
+    # 能漂 1–2 m），不是 GNSS 噪声（1 Hz 抖动只有 4 cm）。所以 20 s 一修太稀：
+    # 每次要把位姿一次挪 1.5–2 m（跳变是 abs 0.2 Hz 的 3 倍），绝对 RMS
+    # 1.40/0.95/1.04/1.45 反而比 abs 0.2 Hz + Q↑ 的 0.95/0.57/0.64/0.84 差。
+    # 想同时要"抗偏置"和"不被里程计带飞"，把 gnss_update_hz 改成 0.2（delta
+    # 0.2 Hz 实测 1.06/0.77/0.76/0.80，且段增量误差更小）。详见方案 §14.4。
+    gnss_obs_mode: delta
+    gnss_update_hz: 0.05        # 每 20 s 修正一次（按需；实战建议 0.2）
+    gnss_delta_sigma: 0.30      # [m] 一个窗口均值的随机噪声，R = 2σ²
+    # 绝对残差渗入比例（一阶互补）：0.05 ≈ 时间常数 400 s。留一点非零是为了
+    # GNSS 绝对解整体跳变（换场地/天线被搬）时位姿还能慢慢被拉回来；0 = 纯增量。
+    gnss_abs_gain: 0.05
+    # 自动标定 odom→ENU 帧旋转：Mid-360 没有姿态输出，initial_psi 只能手标
+    # （实测四段 bag 真值 +167°/+105°/+89°/−105°，配置里是 0）。增量观测对帧
+    # 旋转极敏感（10 m 上 10° 错 = 1.7 m 假位移），所以默认开自动标定。
+    gnss_psi_auto: true
+    gnss_psi_auto_min_dist: 2.0    # [m] 一段基线至少这么长才出样本
+    gnss_psi_auto_min_gnss: 1.0    # [m] 同段 GNSS 位移至少要这么大
+    gnss_psi_auto_min_ratio: 0.4   # GNSS 位移 / 里程计位移 的下限（防纯打滑）
+    gnss_psi_auto_min_samples: 3   # 攒这么多段取中值
+    gnss_psi_auto_max_turn_deg: 30.0
+    gnss_psi_auto_timeout: 120.0   # [s] 攒不到就回落到 initial_psi
     gnss_window_s: 5.0          # 取最近 5 s 的所有 fix 求均值
     gnss_agg: mean
     gnss_window: 10
@@ -63,8 +88,12 @@
     # odom 系刚体变换，两者会不一致（地图看起来比实际大/小）。真正的尺度
     # 修正要在源头做：a3d_odom 的 wheel_dist_scale（实测草地 0.81–0.95）。
     ekf_scale_enabled: false
-    ekf_sigma_trans: 0.05       # [m] 每帧
-    ekf_sigma_trans_rel: 0.05   # 相对行程
+    # 2026-12-10：按打滑实测回正 0.05+5% → 0.10+20%。
+    # 履带在草地上 20 s 就能漂 1–2 m（162605：odom 1.8 m vs GNSS 0.53 m），
+    # 原来那套"每帧只错 5 cm"让滤波器过度自信、修正只吃进去一部分。
+    # 离线四段 bag：abs 0.2 Hz 的绝对 RMS 1.23/0.77/0.86/1.02 → 0.95/0.57/0.64/0.84。
+    ekf_sigma_trans: 0.10       # [m] 每帧
+    ekf_sigma_trans_rel: 0.20   # 相对行程
     ekf_sigma_yaw_deg: 0.05
     ekf_sigma_scale: 0.004
     # odom → ENU 的初始帧旋转。**必须现场标定**：psi 错了整个 ENU 系相对

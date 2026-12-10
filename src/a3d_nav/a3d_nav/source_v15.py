@@ -34,7 +34,8 @@ from std_msgs.msg import Header
 from tf2_ros import TransformBroadcaster
 
 from .a3d_core import align_up_to_z, quat_to_matrix, up_from_imu_quaternion
-from .enu_kf import EnuEkf, EnuEkfParams, windowed_gnss
+from .enu_kf import (EnuEkf, EnuEkfParams, estimate_frame_psi,
+                     windowed_gnss)
 from .local_map_v15 import LocalMap
 from .yaw_fusion import YawFusion, YawFusionParams, wrap_angle
 
@@ -216,11 +217,19 @@ class SourceV15:
             'gnss_sigma', 1.0).value)
         self.gnss_min_sigma = float(node.declare_parameter(
             'gnss_min_sigma', 0.60).value)
-        # 修正频率：0.2 Hz = 每 5 s 一次；观测值取这 5 s 里所有 fix 的**均值**。
-        # GNSS 1 Hz、单点 sigma 1–2 m，均值把它压到 ~0.5–0.9 m，
-        # 代价是观测时刻滞后约 2.5 s（更新时用 ref_e/ref_n 对着那个时刻的预测算新息）。
+        # 观测形态：
+        #   'delta' —— 只观测「这 20 s 走了多少」（两个窗口均值之差），GNSS 的
+        #              共模偏置在差分里相消，位姿不会跟着绝对解跳；
+        #   'abs'   —— 旧的绝对位置观测（0.2 Hz 那套），留着做对照。
+        self.gnss_obs_mode = str(node.declare_parameter(
+            'gnss_obs_mode', 'delta').value).lower()
+        if self.gnss_obs_mode not in ('delta', 'abs'):
+            raise ValueError(f'unknown gnss_obs_mode {self.gnss_obs_mode!r}')
+        # 修正频率：delta 模式默认 0.05 Hz = 每 20 s 一次（观测值取最近 5 s 的
+        # 均值）。窗口均值的噪声被均值压到 cm 级，所以 20 s 才修一次也够；
+        # 修得越稀，位姿被噪声推动的次数越少 —— 长程导航要的就是这个稳。
         self.gnss_update_hz = float(node.declare_parameter(
-            'gnss_update_hz', 0.2).value)
+            'gnss_update_hz', 0.05).value)
         self.gnss_window_s = float(node.declare_parameter(
             'gnss_window_s', 5.0).value)
         self.gnss_agg = str(node.declare_parameter(
@@ -240,8 +249,34 @@ class SourceV15:
             'gnss_inflate_on_reject', 4.0).value)
         self.gnss_reanchor_streak = int(node.declare_parameter(
             'gnss_reanchor_streak', 3).value)
+        # 增量观测的随机噪声（一个窗口均值的 σ），R = 2σ²。
+        self.gnss_delta_sigma = float(node.declare_parameter(
+            'gnss_delta_sigma', 0.30).value)
+        # 可选：把绝对残差的一小部分渗进位置，慢慢消掉锚点继承的常数偏置。
+        # 0 = 纯增量（绝对偏置是常数，不影响局部导航）；0.05 ≈ 时间常数 400 s。
+        self.gnss_abs_gain = float(node.declare_parameter(
+            'gnss_abs_gain', 0.0).value)
         self.initial_psi = float(node.declare_parameter(
             'initial_psi', 0.0).value)
+        # 自动标定 odom→ENU 的帧旋转（现场标定那一步的在线版）。
+        # initial_psi 是"开机那一刻车头朝哪"，没有磁力计就只能手标；而增量观测
+        # 对帧旋转极敏感（走 10 m，10° 错 = 1.7 m 假位移），所以默认开。
+        # 只有增量观测才需要它（绝对观测被 5 s 一次的钉死掩盖了帧旋转误差）
+        self.psi_auto = (bool(node.declare_parameter(
+            'gnss_psi_auto', True).value)
+            and self.gnss_obs_mode == 'delta')
+        self.psi_auto_min_dist = float(node.declare_parameter(
+            'gnss_psi_auto_min_dist', 2.0).value)
+        self.psi_auto_min_gnss = float(node.declare_parameter(
+            'gnss_psi_auto_min_gnss', 1.0).value)
+        self.psi_auto_min_ratio = float(node.declare_parameter(
+            'gnss_psi_auto_min_ratio', 0.4).value)
+        self.psi_auto_min_samples = int(node.declare_parameter(
+            'gnss_psi_auto_min_samples', 3).value)
+        self.psi_auto_max_turn_deg = float(node.declare_parameter(
+            'gnss_psi_auto_max_turn_deg', 30.0).value)
+        self.psi_auto_timeout = float(node.declare_parameter(
+            'gnss_psi_auto_timeout', 120.0).value)
         self.gnss_update_psi = bool(node.declare_parameter(
             'gnss_update_psi', False).value)
 
@@ -294,6 +329,7 @@ class SourceV15:
             sigma_gnss=self.gnss_sigma,
             min_sigma_gnss=self.gnss_min_sigma,
             gate_chi2=self.gnss_gate_chi2,
+            delta_sigma=self.gnss_delta_sigma,
             max_lio_step=0.50,
             max_lio_dpsi=0.60,
         ))
@@ -314,6 +350,15 @@ class SourceV15:
         self.gnss_outliers = 0
         self.last_gnss_update = -1.0
         self.last_d2 = float('nan')
+        # 增量观测的锚点 (stamp_cen, g_e, g_n, x_e, x_n)：
+        #   g_* = 锚点窗口的 GNSS 均值  x_* = 滤波器在那一刻对位置的估计
+        # 每次修正通过后锚点前移一格，于是每一步只比「这 20 s 的位移」。
+        self.delta_anchor = None
+        self.psi_auto_done = not self.psi_auto
+        self.psi_auto_ref = None        # (stamp, x_odom, y_odom, yaw_odom, e, n)
+        self.psi_auto_est = []          # 各样本的 psi 估计
+        self.gnss_abs_resid = float('nan')
+        self.gnss_delta_updates = 0
         self.enu_ready = False
         self.last_enu_pose = None
         self.last_enu_stamp = None
@@ -392,6 +437,15 @@ class SourceV15:
             'gnss_window_n': self.gnss_window_n,
             'gnss_window_s': self.gnss_window_s,
             'gnss_update_hz': self.gnss_update_hz,
+            'gnss_mode': self.gnss_obs_mode,
+            'gnss_abs_resid': self.gnss_abs_resid,
+            'gnss_delta_sigma': self.gnss_delta_sigma,
+            'gnss_abs_gain': self.gnss_abs_gain,
+            'gnss_anchor_age': (float('nan')
+                                if (self.delta_anchor is None
+                                    or self.last_enu_stamp is None)
+                                else float(self.last_enu_stamp -
+                                           self.delta_anchor[0])),
             'odom_scale': (self.ekf.odom_scale if self.enu_ready
                            else float('nan')),
             'odom_scale_sigma': (self.ekf.scale_sigma if self.enu_ready
@@ -400,6 +454,8 @@ class SourceV15:
                              if self.enu_ready else float('nan')),
             'gnss_pos_sigma': (self.ekf.pos_sigma
                                if self.enu_ready else float('nan')),
+            'gnss_pos_sigma_abs': (self.ekf.pos_sigma_abs
+                                   if self.enu_ready else float('nan')),
             **self.yaw_est.status(),
         }
 
@@ -507,21 +563,43 @@ class SourceV15:
         g = self._filtered_gnss(stamp)
         if g is None:
             return False
-        _stamp, e, n, _sigma, nfix = g
+        cen, e, n, sigma, nfix = g
         self.ekf.initialize(e, n, self.initial_psi)
+        # 绝对位置的共模偏置 ≈ 初始化那次窗口均值的噪声；增量观测修不了它，
+        # 但 status 里的 pos_sigma_abs 要如实把它算进去。
+        self.ekf.set_abs_var(float(sigma) ** 2)
+        if self.gnss_obs_mode == 'delta':
+            # 增量模式下位置状态是"相对锚点"的，相对方差应回到窗口均值的噪声
+            # 量级（否则 P=25 m²，前几次更新的卡方门形同虚设）。
+            self.ekf.reset_anchor_cov(float(sigma) ** 2)
         self.enu_ready = True
         self.last_enu_pose = np.asarray(pose_odom, dtype=float).copy()
         self.last_enu_stamp = float(stamp)
         self.enu_pred.clear()
         self.enu_pred.append((float(stamp), float(e), float(n)))
+        # 增量观测的锚点从这里起步：GNSS 均值 + 滤波器此刻的位置估计（就是它）
+        self.delta_anchor = (float(cen), float(e), float(n),
+                             float(e), float(n))
+        # psi 自动标定的起点：此刻的 odom 位姿 + GNSS 绝对位置
+        self.psi_auto_ref = (float(stamp), float(pose_odom[0]),
+                             float(pose_odom[1]), float(pose_odom[3]),
+                             float(e), float(n))
+        self.psi_auto_est = []
+        self.psi_auto_done = not self.psi_auto
         self.node.get_logger().info(
             f'V15 ENU initialised: E={e:.2f} N={n:.2f} '
             f'psi={math.degrees(self.initial_psi):+.1f}deg '
-            f'({nfix} fixes / {self.gnss_window_s:g}s window)')
+            f'({nfix} fixes / {self.gnss_window_s:g}s window, '
+            f'mode={self.gnss_obs_mode} '
+            f'{self.gnss_update_hz:g}Hz, sigma={sigma:.2f}m)')
         return True
 
     def _update_enu(self, pose_odom: np.ndarray, stamp: float):
-        """Predict with odom increments, correct at ``gnss_update_hz`` (0.2 Hz).
+        """Predict with odom increments, correct at ``gnss_update_hz``.
+
+        修正频率默认 0.05 Hz（每 20 s），观测形态见 ``gnss_obs_mode``：
+        ``delta`` = 只观测这 20 s 的**位移**（默认，抗 GNSS 共模偏置），
+        ``abs``   = 观测绝对位置（旧行为，留作对照）。
 
         Returns ``(pose_enu, psi, tx, ty)`` or ``None`` while waiting for the
         first GNSS window.  The LocalMap itself stays in odom; this method only
@@ -548,58 +626,19 @@ class SourceV15:
             self.enu_pred.append((float(stamp), float(self.ekf.x[0]),
                                   float(self.ekf.x[1])))
 
-        # 低频（默认 0.2 Hz = 每 5 s）GNSS 修正：窗口均值 + 延迟观测对齐。
+        # 低频 GNSS 修正（默认 0.05 Hz = 每 20 s）：观测值取最近 gnss_window_s
+        # 的窗口均值，形态由 gnss_obs_mode 决定（delta = 只看位移）。
         due = (self.last_gnss_update < 0.0
                or float(stamp) - self.last_gnss_update
                >= 1.0 / max(0.05, self.gnss_update_hz))
         if due:
             g = self._filtered_gnss(stamp)
             if g is not None:
-                cen, e, n, sigma, nfix = g
-                pred = self._pred_at(cen)
-                ref_e = pred[0] if pred else None
-                ref_n = pred[1] if pred else None
-                d2, ok = self.ekf.update_gnss(
-                    e, n, sigma,
-                    allow_yaw=self.gnss_update_psi,
-                    ref_e=ref_e, ref_n=ref_n)
-                self.last_d2 = d2
                 self.last_gnss_update = float(stamp)
-                if ok:
-                    self.gnss_accepts += 1
-                    self.node.get_logger().info(
-                        f'V15 GNSS 修正 #{self.gnss_accepts}: '
-                        f'E={e:+.2f} N={n:+.2f} ({nfix} fix, {self.gnss_window_s:g}s 均值) '
-                        f'sigma={sigma:.2f}m d2={d2:.1f} '
-                        f'scale={self.ekf.odom_scale:.3f}±{self.ekf.scale_sigma:.3f} '
-                        f'sig_pos={self.ekf.pos_sigma:.2f}m',
-                        throttle_duration_sec=1.0)
+                if self.gnss_obs_mode == 'delta':
+                    self._gnss_delta_update(stamp, g)
                 else:
-                    self.gnss_outliers += 1
-                    # 被拒 ≠ GNSS 错：先承认自己不确定（放大 P），再不行就重锚。
-                    self.ekf.inflate_position(self.gnss_inflate)
-                    self.node.get_logger().warning(
-                        f'V15 GNSS rejected: d2={d2:.1f} sigma={sigma:.2f}m '
-                        f'streak={self.ekf.reject_streak} '
-                        f'（已放大位置方差 ×{self.gnss_inflate:g}）')
-                    if (self.gnss_reanchor_streak > 0
-                            and self.ekf.reject_streak
-                            >= self.gnss_reanchor_streak):
-                        # 连续拒满 N 次：以**最新** fix 为准重锚（窗口均值滞后
-                        # 2.5 s，重锚要的是"现在在哪"）。
-                        re = rn = None
-                        if (self.gnss_latest is not None
-                                and abs(float(stamp) - self.gnss_latest[0])
-                                <= max(0.05, self.gnss_max_age)):
-                            re, rn = self.gnss_latest[1], self.gnss_latest[2]
-                        else:
-                            re, rn = e, n
-                        self.ekf.reanchor(re, rn)
-                        self.last_reanchor = int(stamp * 1000)
-                        self.node.get_logger().warning(
-                            f'V15 GNSS 连续被拒 {self.gnss_reanchor_streak} 次 → '
-                            f'重锚到 E={re:+.2f} N={rn:+.2f}（否则位姿会一直'
-                            f'按航位推算漂下去）')
+                    self._gnss_abs_update(stamp, g)
 
         psi, tx, ty = self.ekf.transform_map_pose(
             float(pose_odom[0]), float(pose_odom[1]), float(pose_odom[3]))
@@ -609,6 +648,214 @@ class SourceV15:
         yaw = wrap_angle(float(pose_odom[3]) + psi)
         pose_enu = np.array([e, n, float(pose_odom[2]), yaw], dtype=float)
         return pose_enu, psi, tx, ty
+
+    def _gnss_abs_update(self, stamp: float, g) -> None:
+        """绝对位置观测（旧行为）：新息对着窗口质心时刻的预测位置算。"""
+        cen, e, n, sigma, nfix = g
+        pred = self._pred_at(cen)
+        ref_e = pred[0] if pred else None
+        ref_n = pred[1] if pred else None
+        d2, ok = self.ekf.update_gnss(
+            e, n, sigma,
+            allow_yaw=self.gnss_update_psi,
+            ref_e=ref_e, ref_n=ref_n)
+        self.last_d2 = d2
+        self.gnss_abs_resid = math.hypot(
+            e - (ref_e if ref_e is not None else self.ekf.x[0]),
+            n - (ref_n if ref_n is not None else self.ekf.x[1]))
+        if ok:
+            self.gnss_accepts += 1
+            self.node.get_logger().info(
+                f'V15 GNSS 绝对修正 #{self.gnss_accepts}: '
+                f'E={e:+.2f} N={n:+.2f} ({nfix} fix, {self.gnss_window_s:g}s 均值) '
+                f'sigma={sigma:.2f}m d2={d2:.1f} '
+                f'sig_pos={self.ekf.pos_sigma:.2f}m',
+                throttle_duration_sec=1.0)
+        else:
+            self._gnss_on_reject(stamp, e, n, d2, sigma)
+
+    def _gnss_delta_update(self, stamp: float, g) -> None:
+        """增量（位移）观测：只问「这 20 s 走了多少」。
+
+        GNSS 绝对解里那个几十秒不变的共模偏置在 ``dz`` 的差分里相消，所以
+        它不会被搬进位姿；换来的是位姿跟着**位移**走 —— 长程导航要的正是这个：
+        里程计的尺度/打滑误差被每一次 20 s 的位移观测截掉，而 GNSS 自己的
+        绝对漂移不进轨迹。
+        """
+        cen, e, n, sigma, nfix = g
+        pred = self._pred_at(cen)
+        if pred is None:
+            pred = (float(self.ekf.x[0]), float(self.ekf.x[1]))
+        if self.delta_anchor is None:
+            self.delta_anchor = (float(cen), float(e), float(n),
+                                 float(pred[0]), float(pred[1]))
+            self.ekf.reset_anchor_cov(float(self.gnss_delta_sigma) ** 2)
+            self.node.get_logger().info(
+                f'V15 GNSS 增量锚点: E={e:+.2f} N={n:+.2f} '
+                f'({nfix} fix)，下一格 '
+                f'{1.0 / max(0.05, self.gnss_update_hz):.0f}s 后再修')
+            return
+        if not self.psi_auto_done and not self._try_psi_auto(stamp, cen, e, n):
+            return
+        a_t, a_ge, a_gn, a_pe, a_pn = self.delta_anchor
+        span = float(cen) - float(a_t)
+        if span <= 0.05:                       # 锚点没往前走，别拿零长基线去修
+            return
+        dz_e, dz_n = e - a_ge, n - a_gn
+        dp_e, dp_n = pred[0] - a_pe, pred[1] - a_pn
+        before = self.ekf.x[:2].copy()
+        d2, ok = self.ekf.update_gnss_delta(
+            dz_e, dz_n, self.gnss_delta_sigma,
+            a_pe, a_pn, pred[0], pred[1],
+            allow_yaw=self.gnss_update_psi)
+        self.last_d2 = d2
+        self.gnss_delta_updates += 1
+        # 绝对残差只是诊断：增量模式**不修**它，用来回答"这次 GNSS 偏了多少"。
+        self.gnss_abs_resid = math.hypot(e - pred[0], n - pred[1])
+        if ok:
+            self.gnss_accepts += 1
+            if self.gnss_abs_gain > 0.0:
+                # 把绝对残差的一小部分渗进位置（一阶互补），用来慢慢消掉
+                # 锚点继承的常数偏置；0 = 纯增量。
+                self.ekf.shift_position(self.gnss_abs_gain * (e - pred[0]),
+                                        self.gnss_abs_gain * (n - pred[1]))
+            shift = self.ekf.x[:2] - before
+            self.delta_anchor = (float(cen), float(e), float(n),
+                                 float(pred[0] + shift[0]),
+                                 float(pred[1] + shift[1]))
+            self.node.get_logger().info(
+                f'V15 GNSS 增量修正 #{self.gnss_accepts}: '
+                f'位移 Δ=({dz_e:+.2f},{dz_n:+.2f})m / {span:.0f}s，'
+                f'里程计预测 Δ=({dp_e:+.2f},{dp_n:+.2f})m，'
+                f'残差 {math.hypot(dz_e - dp_e, dz_n - dp_n):.2f}m '
+                f'(d2={d2:.1f}, {nfix} fix) → 位姿挪 '
+                f'{math.hypot(shift[0], shift[1]) * 100:.0f}cm，'
+                f'相对 σ={self.ekf.pos_sigma:.2f}m '
+                f'绝对 σ={self.ekf.pos_sigma_abs:.2f}m',
+                throttle_duration_sec=1.0)
+        else:
+            self._gnss_on_reject(stamp, e, n, d2, sigma)
+
+    def _gnss_on_reject(self, stamp: float, e: float, n: float,
+                        d2: float, sigma: float) -> None:
+        """被拒的处理：先放大位置方差，连续被拒才以绝对解重锚。
+
+        被拒 ≠ GNSS 错，多半是滤波器过度自信（或这一格真的走了很多路而过程
+        噪声给小了）。放大 P 之后下一次的卡方门就宽了。
+        """
+        self.gnss_outliers += 1
+        self.ekf.inflate_position(self.gnss_inflate)
+        self.node.get_logger().warning(
+            f'V15 GNSS 被拒: d2={d2:.1f} sigma={sigma:.2f}m '
+            f'streak={self.ekf.reject_streak} '
+            f'（已放大位置方差 ×{self.gnss_inflate:g}）')
+        if (self.gnss_reanchor_streak > 0
+                and self.ekf.reject_streak >= self.gnss_reanchor_streak):
+            # 连续拒满 N 次：以**最新** fix 为准重锚（窗口均值滞后 2.5 s，
+            # 重锚要的是"现在在哪"）。
+            rt, re, rn = float(stamp), float(e), float(n)
+            if (self.gnss_latest is not None
+                    and abs(float(stamp) - self.gnss_latest[0])
+                    <= max(0.05, self.gnss_max_age)):
+                rt, re, rn = (float(self.gnss_latest[0]),
+                              float(self.gnss_latest[1]),
+                              float(self.gnss_latest[2]))
+            self.ekf.reanchor(re, rn)
+            self.ekf.set_abs_var(float(self.gnss_min_sigma) ** 2)
+            if self.gnss_obs_mode == 'delta':
+                self.ekf.reset_anchor_cov(float(self.gnss_min_sigma) ** 2)
+            # 重锚 = 以绝对解为准，增量锚点也跟着重置（否则下一格会把这次
+            # 跳变当成"里程计漂了"，瞬间再把它修回去）。
+            self.delta_anchor = (rt, re, rn,
+                                 float(self.ekf.x[0]), float(self.ekf.x[1]))
+            self.last_reanchor = int(stamp * 1000)
+            self.node.get_logger().warning(
+                f'V15 GNSS 连续被拒 {self.gnss_reanchor_streak} 次 → '
+                f'重锚到 E={re:+.2f} N={rn:+.2f}（增量锚点同时重置；'
+                f'否则位姿会一直按航位推算漂下去）')
+
+    def _try_psi_auto(self, stamp: float, cen: float,
+                      e: float, n: float) -> bool:
+        """用一段足够长、足够直的位移把 odom→ENU 的帧旋转量出来。
+
+        返回 True = "可以去修位置了"（标定完成，或本来就不需要标定）。
+
+        为什么要它：``initial_psi`` 是"开机那一刻车头朝哪个方位"，没有磁力计
+        就只能人工标定；而增量观测对帧旋转极敏感——走 10 m，10° 的错就是
+        1.7 m 的假位移，会被整块吃进位置。所以用头几段直线把它量出来。
+
+        做法：维护一个**标定游标**（不是位置锚点）。每格比较「游标以来的
+        odom 位移」和「同一段的 GNSS 位移」，基线 ≥ ``gnss_psi_auto_min_dist``
+        且这期间转过 ≤ ``gnss_psi_auto_max_turn_deg`` 就出一个样本，游标前移；
+        攒够 ``gnss_psi_auto_min_samples`` 个取中值。拐得太狠就丢弃这次基线
+        （方向不可比），基线拉得太长也重开。
+
+        标定完成时要**重锚位置**：之前的 E,N 是用错的旋转积出来的，只能丢掉。
+        """
+        ref = self.psi_auto_ref
+        if ref is None or self.last_enu_pose is None:
+            return True
+        _st, x0, y0, yaw0, e0, n0 = ref
+        cur = self.last_enu_pose
+        d_o = (float(cur[0]) - x0, float(cur[1]) - y0)
+        d_g = (float(e) - e0, float(n) - n0)
+        n_o, n_g = math.hypot(*d_o), math.hypot(*d_g)
+        dyaw = abs(wrap_angle(float(cur[3]) - yaw0))
+
+        ok_base = (n_o >= self.psi_auto_min_dist
+                   and dyaw <= math.radians(self.psi_auto_max_turn_deg)
+                   and n_g >= self.psi_auto_min_gnss
+                   and n_g >= self.psi_auto_min_ratio * n_o)
+        if ok_base:
+            est = estimate_frame_psi(d_o, d_g, min_dist=self.psi_auto_min_dist)
+            if est is not None:
+                self.psi_auto_est.append(est)
+                self.psi_auto_ref = (float(stamp), float(cur[0]), float(cur[1]),
+                                     float(cur[3]), float(e), float(n))
+        elif (n_o > 3.0 * self.psi_auto_min_dist
+              or dyaw > math.radians(60.0)):
+            # 这一段不直/不走，基线作废，从当前位置重新开始
+            self.psi_auto_ref = (float(stamp), float(cur[0]), float(cur[1]),
+                                 float(cur[3]), float(e), float(n))
+
+        if (len(self.psi_auto_est) < self.psi_auto_min_samples
+                and not (self.psi_auto_est and n_o >= 3.0 * self.psi_auto_min_dist)):
+            age = float(stamp) - float(_st)
+            if age > self.psi_auto_timeout:
+                self.psi_auto_done = True
+                self.node.get_logger().warning(
+                    f'V15 GNSS 增量：{age:.0f}s 内没攒到 '
+                    f'{self.psi_auto_min_samples} 段直线位移（每段 ≥'
+                    f'{self.psi_auto_min_dist:g}m），放弃自动标定帧旋转，'
+                    f'沿用 initial_psi={math.degrees(self.initial_psi):+.1f}°。'
+                    f'下一趟记得手动标：直行 15-20 m，psi = GNSS 航迹角 − odom yaw')
+                return True
+            self.node.get_logger().info(
+                f'V15 GNSS 增量：正在标定 odom→ENU 帧旋转 '
+                f'（样本 {len(self.psi_auto_est)}/{self.psi_auto_min_samples}，'
+                f'当前基线 {n_o:.1f}m/{self.psi_auto_min_dist:g}m，'
+                f'已转 {math.degrees(dyaw):.0f}°）',
+                throttle_duration_sec=20.0)
+            return False
+
+        psi_new = float(np.median(self.psi_auto_est))
+        old_psi = float(self.initial_psi)
+        self.initial_psi = psi_new
+        self.ekf.set_psi(psi_new, var=math.radians(5.0) ** 2)
+        self.ekf.reanchor(float(e), float(n))
+        self.ekf.set_abs_var(float(self.gnss_min_sigma) ** 2)
+        self.ekf.reset_anchor_cov(float(self.gnss_delta_sigma) ** 2)
+        self.delta_anchor = (float(cen), float(e), float(n),
+                             float(self.ekf.x[0]), float(self.ekf.x[1]))
+        self.psi_auto_ref = (float(stamp), float(cur[0]), float(cur[1]),
+                             float(cur[3]), float(e), float(n))
+        self.psi_auto_done = True
+        self.node.get_logger().info(
+            f'V15 GNSS 增量：自动标定 odom→ENU 帧旋转 psi='
+            f'{math.degrees(psi_new):+.1f}°（{len(self.psi_auto_est)} 个样本，'
+            f'原 initial_psi={math.degrees(old_psi):+.1f}°）→ '
+            f'位置重锚到 E={e:+.2f} N={n:+.2f}')
+        return True
 
     @staticmethod
     def _world_to_enu(points: np.ndarray, psi: float, tx: float, ty: float) -> np.ndarray:

@@ -152,7 +152,22 @@
     gnss_ref_lon: 0.0
     gnss_sigma: 1.0            # [m] fallback when covariance is absent
     gnss_min_sigma: 0.60       # [m]
-    gnss_update_hz: 0.2        # 0.2 Hz = every 5 s (was 1 Hz)
+    # 观测形态：delta = 只观测「这一段走了多少」（抗 GNSS 共模偏置，长程用）；
+    #           abs   = 绝对位置观测（旧行为，留作对照）。
+    gnss_obs_mode: delta
+    # 0.05 Hz = every 20 s.  One window mean (5 s) per update; the increment
+    # between two window means cancels the GNSS common-mode bias.
+    gnss_update_hz: 0.05
+    gnss_delta_sigma: 0.30     # [m] random part of ONE window mean (R = 2 sig^2)
+    gnss_abs_gain: 0.05        # 0 = pure increment; >0 leaks the absolute residual
+    # 自动标定 odom->ENU 帧旋转（initial_psi 只能手标，且增量观测对它敏感）
+    gnss_psi_auto: true
+    gnss_psi_auto_min_dist: 2.0
+    gnss_psi_auto_min_gnss: 1.0
+    gnss_psi_auto_min_ratio: 0.4
+    gnss_psi_auto_min_samples: 3
+    gnss_psi_auto_max_turn_deg: 30.0
+    gnss_psi_auto_timeout: 120.0
     gnss_window_s: 5.0         # [s] averages every fix inside this window
     gnss_agg: mean             # mean | median
     gnss_window: 10            # legacy count cap (time window dominates)
@@ -165,6 +180,8 @@
     # 0.02/0.01 (the FAST-LIO tuned values) made the filter overconfident and
     # every GNSS update got gated out -> pure dead reckoning.
     ekf_scale_enabled: false
+    # 板上（履带打滑实测）用 0.10 + 20%，见 a3d_robot_overlay.yaml；这里保留
+    # 通用默认值，避免离线/仿真行为被动改变。
     ekf_sigma_trans: 0.05
     ekf_sigma_trans_rel: 0.05
     ekf_sigma_yaw_deg: 0.05

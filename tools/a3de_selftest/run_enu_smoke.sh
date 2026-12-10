@@ -5,6 +5,10 @@
 #   ./run_enu_smoke.sh [bag_dir] [秒数]
 #   默认用 a3d_20261209_161822（129 s，GNSS 1 Hz，曾出现 94/109 次被拒）
 #
+# 追加参数（覆盖配置，测特定分支用）：
+#   SMOKE_PARAMS="-p gnss_obs_mode:=delta -p gnss_update_hz:=0.2" ./run_enu_smoke.sh
+#   （delta 分支要能接受修正，initial_psi 必须对，或等 gnss_psi_auto 标定完）
+#
 # 与 run_v3_smoke.sh 的区别：那个只跑 odom 腿（不需要 GNSS），这个专测 ENU 腿。
 set +u
 SELF="$(cd "$(dirname "$0")" && pwd)"
@@ -35,6 +39,7 @@ ros2 run a3d_nav a3d_e_node --ros-args \
   --params-file "$SHARE/config/a3d_e_params.yaml" \
   --params-file "$OVL" \
   -p localmap_frame:=enu -p map_frame:=enu -p startup_spin:=false \
+  ${SMOKE_PARAMS:-} \
   > $ETC/a3d.log 2>&1 &
 
 # /tf_static 必须一起放：SourceV15 在 on_cloud 里要查 base_link<-livox_frame，
@@ -52,13 +57,18 @@ echo "== 统计 =="
 python3 - "$ETC/a3d.log" <<'PY'
 import re, sys
 lines = open(sys.argv[1], errors='replace').read().splitlines()
-fix = [l for l in lines if 'V15 GNSS 修正' in l]
-rej = [l for l in lines if 'rejected' in l and 'V15 GNSS' in l]
+fix = [l for l in lines if 'V15 GNSS 修正' in l or 'V15 GNSS 增量修正' in l]
+rej = [l for l in lines if 'V15 GNSS 被拒' in l or 'V15 GNSS rejected' in l]
 rea = [l for l in lines if '重锚' in l]
+psi = [l for l in lines if '自动标定 odom→ENU' in l]
+mode = [l for l in lines if 'V15 ENU initialised' in l]
 print(f'  ENU 初始化 : {"有" if any("V15 ENU initialised" in l for l in lines) else "✘ 没有"}')
 print(f'  GNSS 修正   : {len(fix)} 次')
 print(f'  GNSS 被拒   : {len(rej)} 次')
 print(f'  重锚        : {len(rea)} 次')
+print(f'  psi 自动标定: {"已收敛" if psi else "未完成/不需要"}')
+if mode:
+    print('  模式        : ' + mode[0].split('] ')[-1])
 d2 = [float(m.group(1)) for l in fix
       for m in [re.search(r'd2=([\d.]+)', l)] if m]
 if d2:
