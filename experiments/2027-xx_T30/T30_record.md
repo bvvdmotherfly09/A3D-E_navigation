@@ -48,7 +48,20 @@
 - `A3D ready` 出现、无 Traceback、control 帧数 ≥5（`d1_stats2.py`）。
 - 看门狗 early fail（NAVIGATION FAILED）算**有效失败**，不剔除。
 
-## 6. 待办
+## 6. M 臂进一步诊断（02:00–03:30 追加）
+
+- **native 路径确认**：`localmap_v15` 的 M 臂记忆来自 `source_v15.py` 内部 `LocalMap`（`map_enabled`），
+  与 `a3d_node` 的 `local_map_topic` 无关（该订阅只在 `fastlio_m2` 源下建立）；外部 `surface_builder` 不是必需。
+- 实测 M 臂内部地图世界点 ≈1.5–2.2k；`LocalMap.extract(r_max+0.8)` 后 body cloud 仅 **681 点**（dump_npy 实测），
+  其中 r∈[0.6,6] 内 538 点、|z|<0.5 内 440 点 → A3D 每 cell 点数不足（默认 min_points=4），有效 cell = 0。
+- 尝试 `min_points:=1/2`（两臂同改）：M 臂仍 cells=0；说明不是单纯阈值问题，而是 2.5D 地图把墙面/地面混在同一格高度
+  （`insert` 用"最新观测覆盖"），A3D 的竖直落差检查把格子判为不可通行。
+- **顺带修好 S 臂配置**：Livox 线数 32→**64** 且 `livox_clean` 的 `min_range` 0.3→**0.6**（去掉自车近距点）后，
+  S 臂 cells 23–25/144、单格 dist 11.6→1.8 m（此前 64 线 cells 归零正是被自车点淹没）。
+- 结论：M 臂要在 `localmap_v15` 源下可用，需要改 `LocalMap` 的地面/墙面分离（或改用 `fastlio_m2` + surface_builder 的 M2 路径）；
+  属代码级修改，超出本次 D1 时间盒。
+
+## 7. 待办
 
 - [ ] P0-06：修 M 臂记忆地图（surface_builder 参数/帧/时效；或恢复真履带后重跑）
 - [ ] R1/R14：等 M 臂可用后再判
