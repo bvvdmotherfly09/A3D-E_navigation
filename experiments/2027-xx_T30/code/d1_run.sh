@@ -43,6 +43,7 @@ NODEPID=""; RELAYPID=""
 cleanup() {
   [ -n "$NODEPID" ] && kill -INT "$NODEPID" 2>/dev/null || true
   [ -n "$RELAYPID" ] && kill -INT "$RELAYPID" 2>/dev/null || true
+  [ -n "${SURFPID:-}" ] && kill -INT "$SURFPID" 2>/dev/null || true
   pkill -INT -f "ign gazebo" 2>/dev/null || true
   kill -INT "$SIMPID" 2>/dev/null || true
   sleep 2
@@ -55,15 +56,16 @@ ARGS=(--ros-args --params-file "$CFG/a3d_params.yaml"
   -p map_frame:=odom -p localmap_frame:=odom
   -p goal_x:=$GX -p goal_y:=$GY -p v_max:=0.28 -p control_rate_hz:=16.0
   -p goal_tolerance:=0.5 -p startup_spin:=true -p startup_spin_timeout:=25.0 -p escape_enabled:=false -p failure_watchdog:=false)
+python3 /mnt/d/Dev/Projects/A3D-E/_cache/transform_cloud2.py > "$OUT/relay.log" 2>&1 &
+RELAYPID=$!
+SURFPID=""
 if [ "$ARM" = "M" ]; then
-  ARGS+=(-p map_enabled:=true -p publish_local_map:=true
-         -p local_map_topic:=/a3d/local_map -p use_map_for_a3d:=true)
+  ARGS+=(-p map_enabled:=true -p use_map_for_a3d:=true -p map_res:=0.08)
 else
-  python3 /mnt/d/Dev/Projects/A3D-E/_cache/transform_cloud2.py > "$OUT/relay.log" 2>&1 &
-  RELAYPID=$!
   ARGS+=(-p map_enabled:=false -p use_map_for_a3d:=false
          -p local_map_topic:=/livox/lidar/points_odom)
 fi
+
 ros2 run a3d_nav a3d_node "${ARGS[@]}" > "$OUT/node.log" 2>&1 &
 NODEPID=$!
 sleep 120
