@@ -1,0 +1,33 @@
+total runs : 40
+frames<20 : 22
+  invalid: maze.sdf M P3 S2 frames=11 dist=3.5
+  invalid: maze.sdf S P2 S2 frames=11 dist=8.3
+  invalid: maze.sdf S P4 S2 frames=13 dist=8.7
+  invalid: rubicon.sdf M P1 S1 frames=11 dist=12.3
+  invalid: rubicon.sdf M P1 S2 frames=11 dist=12.3
+  invalid: rubicon.sdf M P2 S1 frames=11 dist=18.4
+  invalid: rubicon.sdf M P2 S2 frames=11 dist=18.4
+  invalid: rubicon.sdf M P3 S1 frames=11 dist=10.7
+  invalid: rubicon.sdf M P3 S2 frames=11 dist=10.7
+  invalid: rubicon.sdf M P4 S1 frames=11 dist=17.1
+  invalid: rubicon.sdf M P4 S2 frames=11 dist=17.0
+  invalid: rubicon.sdf M P5 S1 frames=11 dist=3.5
+  invalid: rubicon.sdf M P5 S2 frames=11 dist=3.8
+  invalid: rubicon.sdf S P1 S1 frames=11 dist=12.3
+  invalid: rubicon.sdf S P1 S2 frames=11 dist=12.3
+  invalid: rubicon.sdf S P2 S1 frames=11 dist=18.4
+  invalid: rubicon.sdf S P2 S2 frames=11 dist=18.4
+  invalid: rubicon.sdf S P3 S1 frames=11 dist=10.7
+  invalid: rubicon.sdf S P3 S2 frames=11 dist=10.7
+  invalid: rubicon.sdf S P4 S2 frames=11 dist=16.8
+  invalid: rubicon.sdf S P5 S1 frames=11 dist=3.8
+  invalid: rubicon.sdf S P5 S2 frames=11 dist=3.8
+
+world        arm    n  SR    meanD   LFmean   SR95CI
+maze.sdf     S      8   4     3.39    0.201 0.22-0.78
+maze.sdf     M      9   5     2.38    0.005 0.27-0.81
+rubicon.sdf  S      1   0    19.60    0.339 0.00-0.79
+rubicon.sdf  M      0   --  (all invalid)
+
+maze.sdf paired n=7 mean(S-M dist)=0.40 S-only-win=1 M-only-win=0 both=3
+rubicon.sdf paired n=0 mean(S-M dist)=nan S-only-win=0 M-only-win=0 both=0
