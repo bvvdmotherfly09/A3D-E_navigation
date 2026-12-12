@@ -16,23 +16,26 @@ w, pi, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
 d = json.load(open('/mnt/d/Dev/Projects/A3D-E/_cache/d1_pairs.json'))
 p = d[w + '.sdf']['pairs'][pi-1]
 sx, sy = p['start']; gx, gy = p['goal']
-yaw = math.atan2(gy-sy, gx-sx)
+gyaw = math.atan2(gy-sy, gx-sx)
 offs = [(0,0,0), (0.25,0,0)]
 dx, dy, dyaw = offs[seed-1]
-wx = sx + math.cos(yaw)*dx - math.sin(yaw)*dy
-wy = sy + math.sin(yaw)*dx + math.cos(yaw)*dy
-z0 = float(p.get('start_z', 0.0))
-print(f'{wx} {wy} {yaw+dyaw} {gx} {gy} {z0}')
+wx = sx + math.cos(gyaw)*dx - math.sin(gyaw)*dy
+wy = sy + math.sin(gyaw)*dx + math.cos(gyaw)*dy
+# goal in odom frame: odom origin is the spawn point
+gxo = gx - sx
+gyo = gy - sy
+z0 = float(p.get('start_z_hf', p.get('start_z', 0.0)))
+spawn_z = (z0 + 0.35) if (w + '.sdf') == 'rubicon.sdf' else 0.10
+print(f'{wx} {wy} 1.57079632679 {gxo} {gyo} {spawn_z} {z0}')
 EOF
-read -r SX SY SYAW GX GY STARTZ < "$OUT/pose.txt"
-WORLD="$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf"
+read -r SX SY SYAW GX GY SPAWNZ GROUNDZ < "$OUT/pose.txt"
+
 if [ "$W" = "rubicon" ]; then
-  python3 /mnt/d/Dev/Projects/A3D-E/_cache/patch_rubicon_world.py "$WORLD" "$OUT/world.sdf" "-$STARTZ" >/dev/null
-  SPAWNZ=0.2
+  python3 /mnt/d/Dev/Projects/A3D-E/_cache/patch_rubicon_world.py "$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf" "$OUT/world.sdf" 0 >/dev/null
 else
-  python3 /mnt/d/Dev/Projects/A3D-E/_cache/patch_dune_world.py "$WORLD" "$OUT/world.sdf" >/dev/null
-  SPAWNZ=0.4
+  python3 /mnt/d/Dev/Projects/A3D-E/_cache/patch_dune_world.py "$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf" "$OUT/world.sdf" >/dev/null
 fi
+
 ros2 launch ugv_gazebo sim.launch.py headless:=true world:="$OUT/world.sdf" \
   spawn_x:=$SX spawn_y:=$SY spawn_z:=$SPAWNZ spawn_yaw:=$SYAW rviz:=false > "$OUT/sim.log" 2>&1 &
 SIMPID=$!
@@ -51,7 +54,7 @@ ARGS=(--ros-args --params-file "$CFG/a3d_params.yaml"
   -p use_sim_time:=true -p source:=localmap_v15 -p drive_mode:=velocity
   -p map_frame:=odom -p localmap_frame:=odom
   -p goal_x:=$GX -p goal_y:=$GY -p v_max:=0.28 -p control_rate_hz:=16.0
-  -p goal_tolerance:=0.5 -p startup_spin:=false -p escape_enabled:=false)
+  -p goal_tolerance:=0.5 -p startup_spin:=true -p startup_spin_timeout:=25.0 -p escape_enabled:=false -p failure_watchdog:=false)
 if [ "$ARM" = "M" ]; then
   ARGS+=(-p map_enabled:=true -p publish_local_map:=true
          -p local_map_topic:=/a3d/local_map -p use_map_for_a3d:=true)
@@ -63,6 +66,6 @@ else
 fi
 ros2 run a3d_nav a3d_node "${ARGS[@]}" > "$OUT/node.log" 2>&1 &
 NODEPID=$!
-sleep 75
+sleep 120
 echo "== $W $ARM P$PAIR S$SEED =="
 grep -E '^\[INFO\].*a3d_node' "$OUT/node.log" | tail -3 || true

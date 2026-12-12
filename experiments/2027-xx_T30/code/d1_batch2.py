@@ -37,7 +37,7 @@ def one(job):
     outdir = os.path.join(ROOT, f'{world[:-4]}_{arm}_p{pi}_s{seed}')
     t0 = time.time()
     try:
-        subprocess.run(['bash', RUN, world[:-4], arm, str(pi), str(seed), outdir], timeout=220)
+        subprocess.run(['bash', RUN, world[:-4], arm, str(pi), str(seed), outdir], timeout=260)
     except subprocess.TimeoutExpired:
         pass
     r = parse(outdir)
@@ -46,7 +46,7 @@ def one(job):
     return r
 
 def main():
-    jobs = [(w, a, p, s) for w in ['maze.sdf', 'rubicon.sdf'] for a in ['S', 'M']
+    jobs = [(w, a, p, s) for w in ['maze.sdf', 'maze_pillars.sdf'] for a in ['S', 'M']
             for p in range(1, 6) for s in [1, 2]]
     rows = []
     with ThreadPoolExecutor(max_workers=2) as ex:
