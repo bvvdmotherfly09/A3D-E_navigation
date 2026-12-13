@@ -1,0 +1,29 @@
+T-24 main experiment statistics
+cells: 192  clusters: 64
+
+world      method   n     SR    meanD collision      MTT pathRatio    RTF
+-------------------------------------------------------------------------
+maze       a3d_e   12    0.0     6.79     0.42    400.0     1.82  0.946
+maze       a3d     12   25.0     4.30     0.17    400.0     2.71  0.890
+maze       apf     12    8.3     7.56     0.17    400.0     2.24  0.890
+maze       mppi    12   33.3     5.77     0.00    400.0     1.00  0.912
+rubicon    a3d_e   18    0.0    22.12     0.11    400.0     0.18  0.872
+rubicon    a3d     18    0.0    20.24     0.11    400.0     0.21  0.841
+rubicon    apf     18    0.0    20.71     0.17    400.0     0.23  0.810
+rubicon    mppi    18    0.0    21.87     0.11    400.0     0.15  0.876
+fortress   a3d_e   18    5.6    23.77     0.00    400.0     0.33  0.960
+fortress   a3d     18   11.1     9.16     0.06    400.0     0.71  0.921
+fortress   apf     18   27.8    12.52     0.00    400.0     0.58  0.960
+fortress   mppi    18    0.0    30.87     0.00    400.0     0.08  0.955
+
+Terrain paired tests (A3D-E minus baseline; negative dist diff = A3D-E closer)
+comparison   n   mean_d_d           95% CI p_signflip   p_holm    sr_diff     nz
+--------------------------------------------------------------------------------------------
+vs APF      12       6.33 [   2.67,   9.83]     0.0220   0.0439     -0.111     11
+vs MPPI     12      -3.42 [  -5.23,  -1.59]     0.0469   0.0469      0.028     10
+vs A3D      12       8.25 [   7.02,   9.46]     0.0020   0.0059     -0.028     12
+
+Decision rules (v0.3 sec.6): single Holm(3) alpha=0.05; n_nonzero<7 or same-direction<11 => UNDECIDABLE (report delta+CI only).
+  vs APF     same_direction=2/12 nonzero=11 -> UNDECIDABLE (delta+CI only)
+  vs MPPI    same_direction=8/12 nonzero=10 -> UNDECIDABLE (delta+CI only)
+  vs A3D     same_direction=2/12 nonzero=12 -> UNDECIDABLE (delta+CI only)

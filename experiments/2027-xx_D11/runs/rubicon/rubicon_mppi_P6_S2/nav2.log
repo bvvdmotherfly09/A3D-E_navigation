@@ -1,0 +1,369 @@
+[INFO] [launch]: All log files can be found below /home/Villiers/.ros/log/2026-12-14-00-30-38-884914-PBN06-22123
+[INFO] [launch]: Default logging verbosity is set to INFO
+[INFO] [controller_server-1]: process started with pid [22164]
+[INFO] [smoother_server-2]: process started with pid [22166]
+[INFO] [planner_server-3]: process started with pid [22168]
+[INFO] [behavior_server-4]: process started with pid [22170]
+[INFO] [bt_navigator-5]: process started with pid [22172]
+[INFO] [waypoint_follower-6]: process started with pid [22174]
+[INFO] [velocity_smoother-7]: process started with pid [22176]
+[INFO] [lifecycle_manager-8]: process started with pid [22182]
+[waypoint_follower-6] [INFO] [1797179439.398083154] [waypoint_follower]: 
+[waypoint_follower-6] 	waypoint_follower lifecycle node launched. 
+[waypoint_follower-6] 	Waiting on external lifecycle transitions to activate
+[waypoint_follower-6] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[waypoint_follower-6] [INFO] [1797179439.398818254] [waypoint_follower]: Creating
+[controller_server-1] [INFO] [1797179439.770829254] [controller_server]: 
+[controller_server-1] 	controller_server lifecycle node launched. 
+[controller_server-1] 	Waiting on external lifecycle transitions to activate
+[controller_server-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[smoother_server-2] [INFO] [1797179439.782295354] [smoother_server]: 
+[smoother_server-2] 	smoother_server lifecycle node launched. 
+[smoother_server-2] 	Waiting on external lifecycle transitions to activate
+[smoother_server-2] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-3] [INFO] [1797179439.785232354] [planner_server]: 
+[planner_server-3] 	planner_server lifecycle node launched. 
+[planner_server-3] 	Waiting on external lifecycle transitions to activate
+[planner_server-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[smoother_server-2] [INFO] [1797179439.788586654] [smoother_server]: Creating smoother server
+[behavior_server-4] [INFO] [1797179439.790038954] [behavior_server]: 
+[behavior_server-4] 	behavior_server lifecycle node launched. 
+[behavior_server-4] 	Waiting on external lifecycle transitions to activate
+[behavior_server-4] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[controller_server-1] [INFO] [1797179439.790558154] [controller_server]: Creating controller server
+[lifecycle_manager-8] [INFO] [1797179439.792305954] [lifecycle_manager_navigation]: Creating
+[bt_navigator-5] [INFO] [1797179439.804194954] [bt_navigator]: 
+[bt_navigator-5] 	bt_navigator lifecycle node launched. 
+[bt_navigator-5] 	Waiting on external lifecycle transitions to activate
+[bt_navigator-5] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[bt_navigator-5] [INFO] [1797179439.804473354] [bt_navigator]: Creating
+[planner_server-3] [INFO] [1797179439.804356854] [planner_server]: Creating
+[lifecycle_manager-8] [INFO] [1797179439.806599154] [lifecycle_manager_navigation]: [34m[1mCreating and initializing lifecycle service clients[0m[0m
+[velocity_smoother-7] [INFO] [1797179439.815295054] [velocity_smoother]: 
+[velocity_smoother-7] 	velocity_smoother lifecycle node launched. 
+[velocity_smoother-7] 	Waiting on external lifecycle transitions to activate
+[velocity_smoother-7] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-3] [INFO] [1797179439.855802054] [global_costmap.global_costmap]: 
+[planner_server-3] 	global_costmap lifecycle node launched. 
+[planner_server-3] 	Waiting on external lifecycle transitions to activate
+[planner_server-3] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[planner_server-3] [INFO] [1797179439.856392654] [global_costmap.global_costmap]: Creating Costmap
+[controller_server-1] [INFO] [1797179439.881840654] [local_costmap.local_costmap]: 
+[controller_server-1] 	local_costmap lifecycle node launched. 
+[controller_server-1] 	Waiting on external lifecycle transitions to activate
+[controller_server-1] 	See https://design.ros2.org/articles/node_lifecycle.html for more information.
+[controller_server-1] [INFO] [1797179439.883392654] [local_costmap.local_costmap]: Creating Costmap
+[lifecycle_manager-8] [INFO] [1797179440.825994552] [lifecycle_manager_navigation]: [34m[1mStarting managed nodes bringup...[0m[0m
+[lifecycle_manager-8] [INFO] [1797179440.826067952] [lifecycle_manager_navigation]: [34m[1mConfiguring controller_server[0m[0m
+[controller_server-1] [INFO] [1797179440.827512252] [controller_server]: Configuring controller interface
+[controller_server-1] [INFO] [1797179440.828484452] [controller_server]: getting goal checker plugins..
+[controller_server-1] [INFO] [1797179440.830101752] [controller_server]: Controller frequency set to 16.0000Hz
+[controller_server-1] [INFO] [1797179440.830180552] [local_costmap.local_costmap]: Configuring
+[controller_server-1] [INFO] [1797179440.861992552] [local_costmap.local_costmap]: Using plugin "obstacle_layer"
+[controller_server-1] [INFO] [1797179440.869247152] [local_costmap.local_costmap]: Subscribed to Topics: cloud
+[controller_server-1] [INFO] [1797179440.880365052] [local_costmap.local_costmap]: Initialized plugin "obstacle_layer"
+[controller_server-1] [INFO] [1797179440.880466852] [local_costmap.local_costmap]: Using plugin "inflation_layer"
+[controller_server-1] [INFO] [1797179440.883684752] [local_costmap.local_costmap]: Initialized plugin "inflation_layer"
+[controller_server-1] [INFO] [1797179440.920314152] [controller_server]: Created progress_checker : progress_checker of type nav2_controller::SimpleProgressChecker
+[controller_server-1] [INFO] [1797179440.925108252] [controller_server]: Created goal checker : general_goal_checker of type nav2_controller::SimpleGoalChecker
+[controller_server-1] [INFO] [1797179440.927646652] [controller_server]: Controller Server has general_goal_checker  goal checkers available.
+[controller_server-1] [INFO] [1797179440.928940752] [controller_server]: Created controller : FollowPath of type nav2_mppi_controller::MPPIController
+[controller_server-1] [INFO] [1797179440.938589052] [controller_server]: Controller period is equal to model dt. Control sequence shifting is ON
+[controller_server-1] [INFO] [1797179440.942927752] [controller_server]: ConstraintCritic instantiated with 1 power and 4.000000 weight.
+[controller_server-1] [INFO] [1797179440.942980852] [controller_server]: Critic loaded : mppi::critics::ConstraintCritic
+[controller_server-1] [INFO] [1797179440.943305752] [controller_server]: InflationCostCritic instantiated with 1 power and 300.000000 / 0.015000 weights. Critic will collision check based on circular cost.
+[controller_server-1] [INFO] [1797179440.943327352] [controller_server]: Critic loaded : mppi::critics::CostCritic
+[controller_server-1] [INFO] [1797179440.943462552] [controller_server]: GoalCritic instantiated with 1 power and 5.000000 weight.
+[controller_server-1] [INFO] [1797179440.943476652] [controller_server]: Critic loaded : mppi::critics::GoalCritic
+[controller_server-1] [INFO] [1797179440.943593952] [controller_server]: GoalAngleCritic instantiated with 1 power, 3.000000 weight, and 0.500000 angular threshold.
+[controller_server-1] [INFO] [1797179440.943608352] [controller_server]: Critic loaded : mppi::critics::GoalAngleCritic
+[controller_server-1] [INFO] [1797179440.947718352] [controller_server]: ReferenceTrajectoryCritic instantiated with 1 power and 14.000000 weight
+[controller_server-1] [INFO] [1797179440.947766552] [controller_server]: Critic loaded : mppi::critics::PathAlignCritic
+[controller_server-1] [INFO] [1797179440.949201852] [controller_server]: Critic loaded : mppi::critics::PathFollowCritic
+[controller_server-1] [INFO] [1797179440.949448852] [controller_server]: PathAngleCritic instantiated with 1 power and 2.000000 weight. Reversing allowed.
+[controller_server-1] [INFO] [1797179440.949468752] [controller_server]: Critic loaded : mppi::critics::PathAngleCritic
+[controller_server-1] [INFO] [1797179440.949613752] [controller_server]: PreferForwardCritic instantiated with 1 power and 5.000000 weight.
+[controller_server-1] [INFO] [1797179440.949649252] [controller_server]: Critic loaded : mppi::critics::PreferForwardCritic
+[controller_server-1] [INFO] [1797179440.954375752] [controller_server]: Optimizer reset
+[controller_server-1] [INFO] [1797179440.962921452] [MPPIController]: Configured MPPI Controller: FollowPath
+[controller_server-1] [INFO] [1797179440.962953252] [controller_server]: Controller Server has FollowPath  controllers available.
+[lifecycle_manager-8] [INFO] [1797179440.996822752] [lifecycle_manager_navigation]: [34m[1mConfiguring smoother_server[0m[0m
+[smoother_server-2] [INFO] [1797179440.998580552] [smoother_server]: Configuring smoother server
+[smoother_server-2] [INFO] [1797179441.029316952] [smoother_server]: Created smoother : simple_smoother of type nav2_smoother::SimpleSmoother
+[smoother_server-2] [INFO] [1797179441.032750852] [smoother_server]: Smoother Server has simple_smoother  smoothers available.
+[lifecycle_manager-8] [INFO] [1797179441.059604452] [lifecycle_manager_navigation]: [34m[1mConfiguring planner_server[0m[0m
+[planner_server-3] [INFO] [1797179441.059961452] [planner_server]: Configuring
+[planner_server-3] [INFO] [1797179441.060037752] [global_costmap.global_costmap]: Configuring
+[planner_server-3] [INFO] [1797179441.077470252] [global_costmap.global_costmap]: Using plugin "obstacle_layer"
+[planner_server-3] [INFO] [1797179441.084283852] [global_costmap.global_costmap]: Subscribed to Topics: cloud
+[planner_server-3] [INFO] [1797179441.097266552] [global_costmap.global_costmap]: Initialized plugin "obstacle_layer"
+[planner_server-3] [INFO] [1797179441.097317752] [global_costmap.global_costmap]: Using plugin "inflation_layer"
+[planner_server-3] [INFO] [1797179441.101453852] [global_costmap.global_costmap]: Initialized plugin "inflation_layer"
+[planner_server-3] [INFO] [1797179441.147447952] [planner_server]: Created global planner plugin GridBased of type nav2_navfn_planner/NavfnPlanner
+[planner_server-3] [INFO] [1797179441.147510452] [planner_server]: Configuring plugin GridBased of type NavfnPlanner
+[planner_server-3] [INFO] [1797179441.147946352] [planner_server]: Planner Server has GridBased  planners available.
+[lifecycle_manager-8] [INFO] [1797179441.190562252] [lifecycle_manager_navigation]: [34m[1mConfiguring behavior_server[0m[0m
+[behavior_server-4] [INFO] [1797179441.191706552] [behavior_server]: Configuring
+[behavior_server-4] [INFO] [1797179441.223834252] [behavior_server]: Creating behavior plugin spin of type nav2_behaviors/Spin
+[behavior_server-4] [INFO] [1797179441.224774752] [behavior_server]: Configuring spin
+[behavior_server-4] [INFO] [1797179441.242619352] [behavior_server]: Creating behavior plugin backup of type nav2_behaviors/BackUp
+[behavior_server-4] [INFO] [1797179441.249994652] [behavior_server]: Configuring backup
+[behavior_server-4] [INFO] [1797179441.266934552] [behavior_server]: Creating behavior plugin drive_on_heading of type nav2_behaviors/DriveOnHeading
+[behavior_server-4] [INFO] [1797179441.267884152] [behavior_server]: Configuring drive_on_heading
+[behavior_server-4] [INFO] [1797179441.294034452] [behavior_server]: Creating behavior plugin assisted_teleop of type nav2_behaviors/AssistedTeleop
+[behavior_server-4] [INFO] [1797179441.296074252] [behavior_server]: Configuring assisted_teleop
+[behavior_server-4] [INFO] [1797179441.324259652] [behavior_server]: Creating behavior plugin wait of type nav2_behaviors/Wait
+[behavior_server-4] [INFO] [1797179441.325091852] [behavior_server]: Configuring wait
+[lifecycle_manager-8] [INFO] [1797179441.339450452] [lifecycle_manager_navigation]: [34m[1mConfiguring bt_navigator[0m[0m
+[bt_navigator-5] [INFO] [1797179441.340491852] [bt_navigator]: Configuring
+[lifecycle_manager-8] [INFO] [1797179441.515200851] [lifecycle_manager_navigation]: [34m[1mConfiguring waypoint_follower[0m[0m
+[waypoint_follower-6] [INFO] [1797179441.515671351] [waypoint_follower]: Configuring
+[waypoint_follower-6] [INFO] [1797179441.559574651] [waypoint_follower]: Created waypoint_task_executor : wait_at_waypoint of type nav2_waypoint_follower::WaitAtWaypoint
+[lifecycle_manager-8] [INFO] [1797179441.562491151] [lifecycle_manager_navigation]: [34m[1mConfiguring velocity_smoother[0m[0m
+[velocity_smoother-7] [INFO] [1797179441.563209451] [velocity_smoother]: Configuring velocity smoother
+[lifecycle_manager-8] [INFO] [1797179441.571200151] [lifecycle_manager_navigation]: [34m[1mActivating controller_server[0m[0m
+[controller_server-1] [INFO] [1797179441.571714351] [controller_server]: Activating
+[controller_server-1] [INFO] [1797179441.571807751] [local_costmap.local_costmap]: Activating
+[controller_server-1] [INFO] [1797179441.571827651] [local_costmap.local_costmap]: Checking transform
+[controller_server-1] [INFO] [1797179441.571973551] [local_costmap.local_costmap]: start
+[controller_server-1] [WARN] [1797179441.776177051] [controller_server]: Parameter controller_server.verbose not found
+[controller_server-1] [INFO] [1797179441.778266951] [controller_server]: Optimizer reset
+[controller_server-1] [INFO] [1797179441.778514651] [MPPIController]: Activated MPPI Controller: FollowPath
+[controller_server-1] [INFO] [1797179441.778548951] [controller_server]: Creating bond (controller_server) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179441.900027351] [lifecycle_manager_navigation]: Server controller_server connected with bond.
+[lifecycle_manager-8] [INFO] [1797179441.900087451] [lifecycle_manager_navigation]: [34m[1mActivating smoother_server[0m[0m
+[smoother_server-2] [INFO] [1797179441.901061951] [smoother_server]: Activating
+[smoother_server-2] [INFO] [1797179441.901105351] [smoother_server]: Creating bond (smoother_server) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179442.023330451] [lifecycle_manager_navigation]: Server smoother_server connected with bond.
+[lifecycle_manager-8] [INFO] [1797179442.023411451] [lifecycle_manager_navigation]: [34m[1mActivating planner_server[0m[0m
+[planner_server-3] [INFO] [1797179442.023857951] [planner_server]: Activating
+[planner_server-3] [INFO] [1797179442.023920451] [global_costmap.global_costmap]: Activating
+[planner_server-3] [INFO] [1797179442.023938251] [global_costmap.global_costmap]: Checking transform
+[planner_server-3] [INFO] [1797179442.024044051] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179442.524603550] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179443.024125649] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179443.524740749] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179444.024111248] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179444.525475347] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179445.024096447] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179445.524117046] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179446.024131945] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179446.524102145] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179447.024098844] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179447.524101644] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179448.024573544] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179448.524116043] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179449.024088243] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179449.524127443] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179450.024111643] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179450.524106142] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179451.024100242] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179451.524413142] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179452.024128641] [global_costmap.global_costmap]: Timed out waiting for transform from base_link to odom to become available, tf error: Could not find a connection between 'odom' and 'base_link' because they are not part of the same tree.Tf has two or more unconnected trees.
+[planner_server-3] [INFO] [1797179452.524772241] [global_costmap.global_costmap]: start
+[planner_server-3] [INFO] [1797179453.531581240] [planner_server]: Activating plugin GridBased of type NavfnPlanner
+[planner_server-3] [INFO] [1797179453.539587040] [planner_server]: Creating bond (planner_server) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179453.650918240] [lifecycle_manager_navigation]: Server planner_server connected with bond.
+[lifecycle_manager-8] [INFO] [1797179453.650994340] [lifecycle_manager_navigation]: [34m[1mActivating behavior_server[0m[0m
+[behavior_server-4] [INFO] [1797179453.651351940] [behavior_server]: Activating
+[behavior_server-4] [INFO] [1797179453.651394040] [behavior_server]: Activating spin
+[behavior_server-4] [INFO] [1797179453.651411540] [behavior_server]: Activating backup
+[behavior_server-4] [INFO] [1797179453.651423840] [behavior_server]: Activating drive_on_heading
+[behavior_server-4] [INFO] [1797179453.651436140] [behavior_server]: Activating assisted_teleop
+[behavior_server-4] [INFO] [1797179453.651446940] [behavior_server]: Activating wait
+[behavior_server-4] [INFO] [1797179453.651461840] [behavior_server]: Creating bond (behavior_server) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179453.768718440] [lifecycle_manager_navigation]: Server behavior_server connected with bond.
+[lifecycle_manager-8] [INFO] [1797179453.768766340] [lifecycle_manager_navigation]: [34m[1mActivating bt_navigator[0m[0m
+[bt_navigator-5] [INFO] [1797179453.770628540] [bt_navigator]: Activating
+[bt_navigator-5] [INFO] [1797179453.975427640] [bt_navigator]: Creating bond (bt_navigator) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179454.083876440] [lifecycle_manager_navigation]: Server bt_navigator connected with bond.
+[lifecycle_manager-8] [INFO] [1797179454.083937640] [lifecycle_manager_navigation]: [34m[1mActivating waypoint_follower[0m[0m
+[waypoint_follower-6] [INFO] [1797179454.084334940] [waypoint_follower]: Activating
+[waypoint_follower-6] [INFO] [1797179454.084389640] [waypoint_follower]: Creating bond (waypoint_follower) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179454.210487340] [lifecycle_manager_navigation]: Server waypoint_follower connected with bond.
+[lifecycle_manager-8] [INFO] [1797179454.210543540] [lifecycle_manager_navigation]: [34m[1mActivating velocity_smoother[0m[0m
+[velocity_smoother-7] [INFO] [1797179454.212210940] [velocity_smoother]: Activating
+[velocity_smoother-7] [INFO] [1797179454.212364140] [velocity_smoother]: Creating bond (velocity_smoother) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179454.336039540] [lifecycle_manager_navigation]: Server velocity_smoother connected with bond.
+[lifecycle_manager-8] [INFO] [1797179454.336122340] [lifecycle_manager_navigation]: [34m[1mManaged nodes are active[0m[0m
+[lifecycle_manager-8] [INFO] [1797179454.336136940] [lifecycle_manager_navigation]: [34m[1mCreating bond timer...[0m[0m
+[bt_navigator-5] [INFO] [1797179467.276911618] [bt_navigator]: Begin navigating from current location (1.34, -0.34) to (23.14, -0.00)
+[planner_server-3] [ERROR] [1797179467.280534418] [planner_server]: worldToMap failed: mx,my: 369,152, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179467.280608118] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179467.280616818] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179467.283109318] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179467.283134618] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179467.297628318] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179467.531102718] [planner_server]: worldToMap failed: mx,my: 368,153, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179467.531179818] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179467.531192918] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179467.531206018] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179467.531219318] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[controller_server-1] [INFO] [1797179467.547708118] [local_costmap.local_costmap]: Received request to clear entirely the local_costmap
+[planner_server-3] [INFO] [1797179467.559176218] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179468.531978017] [planner_server]: worldToMap failed: mx,my: 367,154, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179468.532055817] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179468.532065417] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179468.532086417] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179468.532103517] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179468.547375817] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179469.528320616] [planner_server]: worldToMap failed: mx,my: 367,154, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179469.528405716] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179469.528416416] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179469.528426316] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179469.528439716] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179469.551345616] [behavior_server]: Running spin
+[behavior_server-4] [INFO] [1797179469.551522616] [behavior_server]: Turning 1.57 for spin behavior.
+[behavior_server-4] [INFO] [1797179474.353367381] [behavior_server]: spin completed successfully
+[planner_server-3] [ERROR] [1797179474.379313681] [planner_server]: worldToMap failed: mx,my: 365,155, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179474.379367381] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179474.379373381] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179474.379379981] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179474.379388481] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179474.397500181] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179474.532657280] [planner_server]: worldToMap failed: mx,my: 365,155, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179474.532741080] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179474.532750480] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179474.532760980] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179474.532778080] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179474.550510080] [behavior_server]: Running wait
+[behavior_server-4] [INFO] [1797179480.051474245] [behavior_server]: wait completed successfully
+[planner_server-3] [ERROR] [1797179480.077764545] [planner_server]: worldToMap failed: mx,my: 364,154, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179480.078415445] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179480.078427445] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179480.078437045] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179480.078448445] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179480.097428045] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179480.530860944] [planner_server]: worldToMap failed: mx,my: 363,154, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179480.530963644] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179480.530987644] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179480.531005944] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179480.531022344] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179480.549296944] [behavior_server]: Running backup
+[behavior_server-4] [INFO] [1797179480.549474644] [behavior_server]: DriveOnHeading: no acceleration or deceleration limits set
+[behavior_server-4] [WARN] [1797179491.049618842] [behavior_server]: Exceeded time allowance before reaching the DriveOnHeading goal - Exiting DriveOnHeading
+[behavior_server-4] [WARN] [1797179491.050358842] [behavior_server]: backup failed
+[behavior_server-4] [WARN] [1797179491.050384642] [behavior_server]: [backup] [ActionServer] Aborting handle.
+[controller_server-1] [INFO] [1797179491.067330542] [local_costmap.local_costmap]: Received request to clear entirely the local_costmap
+[planner_server-3] [INFO] [1797179491.067749642] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179491.529601442] [planner_server]: worldToMap failed: mx,my: 361,152, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179491.529693442] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179491.529704042] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179491.529710942] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179491.529720242] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179491.547506942] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179492.529875143] [planner_server]: worldToMap failed: mx,my: 361,150, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179492.529962843] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179492.529974143] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179492.529981343] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179492.529990943] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179492.547880443] [behavior_server]: Running spin
+[behavior_server-4] [INFO] [1797179492.547972143] [behavior_server]: Turning 1.57 for spin behavior.
+[behavior_server-4] [WARN] [1797179492.649643243] [behavior_server]: Collision Ahead - Exiting Spin
+[behavior_server-4] [WARN] [1797179492.649703543] [behavior_server]: spin failed
+[behavior_server-4] [WARN] [1797179492.649716843] [behavior_server]: [spin] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179492.677602443] [behavior_server]: Running wait
+[behavior_server-4] [INFO] [1797179497.777843055] [behavior_server]: wait completed successfully
+[planner_server-3] [ERROR] [1797179497.807695356] [planner_server]: worldToMap failed: mx,my: 361,149, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179497.807782956] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179497.807791056] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179497.807798456] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179497.807807256] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179497.817366056] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179498.528378558] [planner_server]: worldToMap failed: mx,my: 361,149, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179498.528477458] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179498.528495358] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179498.528508258] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179498.528524058] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[behavior_server-4] [INFO] [1797179498.537516858] [behavior_server]: Running backup
+[behavior_server-4] [WARN] [1797179498.537766958] [behavior_server]: Collision Ahead - Exiting DriveOnHeading
+[behavior_server-4] [WARN] [1797179498.537783958] [behavior_server]: backup failed
+[behavior_server-4] [WARN] [1797179498.537792058] [behavior_server]: [backup] [ActionServer] Aborting handle.
+[controller_server-1] [INFO] [1797179498.567303458] [local_costmap.local_costmap]: Received request to clear entirely the local_costmap
+[planner_server-3] [INFO] [1797179498.567878058] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179499.528832761] [planner_server]: worldToMap failed: mx,my: 361,149, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179499.528913761] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179499.528920661] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179499.528928361] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179499.528940861] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[planner_server-3] [INFO] [1797179499.547314061] [global_costmap.global_costmap]: Received request to clear entirely the global_costmap
+[planner_server-3] [ERROR] [1797179500.538635965] [planner_server]: worldToMap failed: mx,my: 361,149, size_x,size_y: 300,300
+[planner_server-3] [WARN] [1797179500.538738265] [planner_server]: The goal sent to the planner is off the global costmap. Planning will always fail to this goal.
+[planner_server-3] [WARN] [1797179500.538745865] [planner_server]: GridBased: failed to create plan with tolerance 0.50.
+[planner_server-3] [WARN] [1797179500.538753465] [planner_server]: Planning algorithm GridBased failed to generate a valid path to (23.14, -0.00)
+[planner_server-3] [WARN] [1797179500.538763665] [planner_server]: [compute_path_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-5] [WARN] [1797179500.567120665] [bt_navigator]: [navigate_to_pose] [ActionServer] Aborting handle.
+[bt_navigator-5] [ERROR] [1797179500.568384665] [bt_navigator]: Goal failed
+[velocity_smoother-7] [INFO] [1797179867.380546405] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[velocity_smoother-7] [INFO] [1797179867.380730605] [velocity_smoother]: Running Nav2 LifecycleNode rcl preshutdown (velocity_smoother)
+[velocity_smoother-7] [INFO] [1797179867.381746505] [velocity_smoother]: Deactivating
+[velocity_smoother-7] [INFO] [1797179867.381832905] [velocity_smoother]: Destroying bond (velocity_smoother) to lifecycle manager.
+[planner_server-3] [INFO] [1797179867.381061605] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[behavior_server-4] [INFO] [1797179867.382512305] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[behavior_server-4] [INFO] [1797179867.382621705] [behavior_server]: Running Nav2 LifecycleNode rcl preshutdown (behavior_server)
+[behavior_server-4] [INFO] [1797179867.382688405] [behavior_server]: Deactivating
+[behavior_server-4] [INFO] [1797179867.382727805] [behavior_server]: Destroying bond (behavior_server) to lifecycle manager.
+[planner_server-3] [INFO] [1797179867.382586705] [planner_server]: Running Nav2 LifecycleNode rcl preshutdown (planner_server)
+[planner_server-3] [INFO] [1797179867.382785605] [planner_server]: Deactivating
+[planner_server-3] [INFO] [1797179867.382836505] [global_costmap.global_costmap]: Deactivating
+[bt_navigator-5] [INFO] [1797179867.382559305] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[bt_navigator-5] [INFO] [1797179867.382646405] [bt_navigator]: Running Nav2 LifecycleNode rcl preshutdown (bt_navigator)
+[bt_navigator-5] [INFO] [1797179867.382715905] [bt_navigator]: Deactivating
+[bt_navigator-5] [INFO] [1797179867.382743005] [bt_navigator]: Destroying bond (bt_navigator) to lifecycle manager.
+[lifecycle_manager-8] [INFO] [1797179867.382598105] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[lifecycle_manager-8] [INFO] [1797179867.382681305] [lifecycle_manager_navigation]: Running Nav2 LifecycleManager rcl preshutdown (lifecycle_manager_navigation)
+[lifecycle_manager-8] [INFO] [1797179867.382722405] [lifecycle_manager_navigation]: [34m[1mTerminating bond timer...[0m[0m
+[smoother_server-2] [INFO] [1797179867.382886305] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[smoother_server-2] [INFO] [1797179867.382964505] [smoother_server]: Running Nav2 LifecycleNode rcl preshutdown (smoother_server)
+[smoother_server-2] [INFO] [1797179867.383026205] [smoother_server]: Deactivating
+[smoother_server-2] [INFO] [1797179867.383047005] [smoother_server]: Destroying bond (smoother_server) to lifecycle manager.
+[waypoint_follower-6] [INFO] [1797179867.383192305] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[waypoint_follower-6] [INFO] [1797179867.383287905] [waypoint_follower]: Running Nav2 LifecycleNode rcl preshutdown (waypoint_follower)
+[waypoint_follower-6] [INFO] [1797179867.383346405] [waypoint_follower]: Deactivating
+[waypoint_follower-6] [INFO] [1797179867.383373905] [waypoint_follower]: Destroying bond (waypoint_follower) to lifecycle manager.
+[controller_server-1] [INFO] [1797179867.383970805] [rclcpp]: signal_handler(SIGINT/SIGTERM)
+[controller_server-1] [INFO] [1797179867.384039905] [controller_server]: Running Nav2 LifecycleNode rcl preshutdown (controller_server)
+[controller_server-1] [INFO] [1797179867.384102505] [controller_server]: Deactivating
+[controller_server-1] [INFO] [1797179867.384129605] [MPPIController]: Deactivated MPPI Controller: FollowPath
+[controller_server-1] [INFO] [1797179867.384149905] [local_costmap.local_costmap]: Deactivating
+[bt_navigator-5] [INFO] [1797179867.393039005] [bt_navigator]: Cleaning up
+[velocity_smoother-7] [INFO] [1797179867.393170005] [velocity_smoother]: Cleaning up
+[velocity_smoother-7] [INFO] [1797179867.393230605] [velocity_smoother]: Destroying bond (velocity_smoother) to lifecycle manager.
+[smoother_server-2] [INFO] [1797179867.393291705] [smoother_server]: Cleaning up
+[behavior_server-4] [INFO] [1797179867.393563105] [behavior_server]: Cleaning up
+[waypoint_follower-6] [INFO] [1797179867.395761805] [waypoint_follower]: Cleaning up
+[velocity_smoother-7] [INFO] [1797179867.400636505] [velocity_smoother]: Destroying
+[behavior_server-4] [INFO] [1797179867.423370005] [behavior_server]: Destroying bond (behavior_server) to lifecycle manager.
+[waypoint_follower-6] [INFO] [1797179867.427133905] [waypoint_follower]: Destroying bond (waypoint_follower) to lifecycle manager.
+[waypoint_follower-6] [INFO] [1797179867.439832605] [waypoint_follower]: Destroying
+[smoother_server-2] [INFO] [1797179867.440805005] [smoother_server]: Destroying bond (smoother_server) to lifecycle manager.
+[smoother_server-2] [INFO] [1797179867.445317305] [smoother_server]: Destroying
+[behavior_server-4] [INFO] [1797179867.491094206] [behavior_server]: Destroying
+[lifecycle_manager-8] [INFO] [1797179867.519951706] [lifecycle_manager_navigation]: Destroying lifecycle_manager_navigation
+[planner_server-3] [INFO] [1797179867.527064906] [planner_server]: Deactivating plugin GridBased of type NavfnPlanner
+[planner_server-3] [INFO] [1797179867.527119706] [planner_server]: Destroying bond (planner_server) to lifecycle manager.
+[planner_server-3] [INFO] [1797179867.538169906] [planner_server]: Cleaning up
+[planner_server-3] [INFO] [1797179867.555696106] [global_costmap.global_costmap]: Cleaning up
+[INFO] [velocity_smoother-7]: process has finished cleanly [pid 22176]
+[planner_server-3] [INFO] [1797179867.560064806] [planner_server]: Cleaning up plugin GridBased of type NavfnPlanner
+[planner_server-3] [INFO] [1797179867.560157106] [planner_server]: Destroying plugin GridBased of type NavfnPlanner
+[planner_server-3] [INFO] [1797179867.567805706] [planner_server]: Destroying bond (planner_server) to lifecycle manager.
+[planner_server-3] [INFO] [1797179867.571904307] [global_costmap.global_costmap]: Destroying
+[controller_server-1] [INFO] [1797179867.572670407] [controller_server]: Destroying bond (controller_server) to lifecycle manager.
+[bt_navigator-5] [INFO] [1797179867.577897707] [bt_navigator]: Completed Cleaning up
+[bt_navigator-5] [INFO] [1797179867.577980907] [bt_navigator]: Destroying bond (bt_navigator) to lifecycle manager.
+[planner_server-3] [INFO] [1797179867.581883207] [planner_server]: Destroying
+[controller_server-1] [INFO] [1797179867.583363407] [controller_server]: Cleaning up
+[controller_server-1] [INFO] [1797179867.583479507] [MPPIController]: Cleaned up MPPI Controller: FollowPath
+[controller_server-1] [INFO] [1797179867.583689307] [local_costmap.local_costmap]: Cleaning up
+[INFO] [waypoint_follower-6]: process has finished cleanly [pid 22174]
+[bt_navigator-5] [INFO] [1797179867.587061107] [bt_navigator]: Destroying
+[INFO] [smoother_server-2]: process has finished cleanly [pid 22166]
+[controller_server-1] [INFO] [1797179867.600818207] [controller_server]: Destroying bond (controller_server) to lifecycle manager.
+[controller_server-1] [INFO] [1797179867.604521807] [local_costmap.local_costmap]: Destroying
+[controller_server-1] [INFO] [1797179867.610742307] [controller_server]: Destroying
+[INFO] [behavior_server-4]: process has finished cleanly [pid 22170]
+[INFO] [lifecycle_manager-8]: process has finished cleanly [pid 22182]
+[INFO] [planner_server-3]: process has finished cleanly [pid 22168]
+[INFO] [bt_navigator-5]: process has finished cleanly [pid 22172]
+[INFO] [controller_server-1]: process has finished cleanly [pid 22164]
