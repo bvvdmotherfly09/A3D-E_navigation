@@ -28,6 +28,8 @@ def main(argv=None):
     parser.add_argument("--outdir", required=True)
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--duration", type=float, default=400.0)
+    parser.add_argument("--worlds", default="",
+                        help="optional comma list of worlds to include (others skipped)")
     args = parser.parse_args(argv)
     outdir = os.path.expanduser(args.outdir)
     plan_path = os.path.join(outdir, "order.json")
@@ -55,6 +57,9 @@ def main(argv=None):
 
     pending = [c for c in plan
                if (c["world"], c["method"], c["pair"], c["seed"]) not in done]
+    if args.worlds:
+        allowed = {w.strip() for w in args.worlds.split(",") if w.strip()}
+        pending = [c for c in pending if c["world"] in allowed]
     print("plan: %d cells, pending %d, jobs %d" % (len(plan), len(pending), args.jobs), flush=True)
 
     def run_cell(cell, attempt, slot):
@@ -87,7 +92,14 @@ def main(argv=None):
                 rtf = summary.get("rtf", "")
                 wall = summary.get("wall_s", "")
                 rows_recorded = int(summary.get("recorder_rows") or 0)
-                if rtf in ("", None) or rows_recorded < 1000:
+                rtf_value = None
+                try:
+                    rtf_value = float(rtf) if rtf not in ("", None) else None
+                except (TypeError, ValueError):
+                    rtf_value = None
+                # a low real-time factor means the cell did not exercise the full
+                # 400 s budget in a healthy sim -> treat as technical fault (retry once)
+                if rtf_value is None or rows_recorded < 1000 or rtf_value < 0.70:
                     status = "BAD_SUMMARY"
             except Exception:  # noqa: BLE001
                 status = "BAD_SUMMARY"

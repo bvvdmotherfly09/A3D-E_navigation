@@ -31,11 +31,10 @@ def is_bad(row):
     if rtf in ("", "None"):
         return True
     try:
-        if float(rtf) <= 0.0:
-            return True
+        value = float(rtf)
     except ValueError:
         return True
-    return False
+    return value <= 0.0 or value < 0.5  # ENV_JITTER threshold (v0.3 sec.9b)
 
 
 def main(argv=None):
