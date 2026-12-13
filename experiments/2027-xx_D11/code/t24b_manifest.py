@@ -28,7 +28,7 @@ FILES = {
     "worlds": [
         os.path.join(WORLD_DIR, "maze.sdf"),
         os.path.join(WORLD_DIR, "rubicon.sdf"),
-        "/tmp/fortress_terrain.sdf",
+        "/mnt/d/Dev/Projects/A3D-E/experiments/2027-xx_D11/worlds/fortress_terrain.sdf",
         os.path.join(WORLD_DIR, "island.sdf"),
         os.path.join(WORLD_DIR, "simplecave3.sdf"),
     ],
@@ -87,6 +87,11 @@ def main():
             if name.endswith(".json"):
                 manifest["pairs"][name] = sha256(os.path.join(pairs_dir, name))
     manifest["pairs"].setdefault("t24b_maze_pairs.json", sha256("/tmp/t24b_maze_pairs.json"))
+    base = os.path.dirname(os.path.abspath(out_json))
+    for extra in ("order.json", "data_index.csv"):
+        path = os.path.join(base, extra)
+        if os.path.isfile(path):
+            manifest["pairs"][extra] = sha256(path)
     manifest["env"] = {
         "ros_distro": "humble",
         "ign_gazebo": run(["ign", "gazebo", "--versions"]),
@@ -94,6 +99,12 @@ def main():
         "python": run(["python3", "--version"]),
         "cpu": run(["bash", "-lc", "grep -m1 'model name' /proc/cpuinfo"]),
         "kernel": run(["uname", "-r"]),
+        "execution_order_seed": "20261213 (t24_batch.py build_plan)",
+        "budget_projection": "192 cells; expected 19.6 h / worst 22.8 h (+DWB appendix 24.5-28.5 h); hard cap 30 h",
+        "a3d_ws_packages": run(["bash", "-lc",
+                                "for p in a3d_nav ugv_description ugv_gazebo livox_mid360_sim a3d_bringup a3d_board_io; do "
+                                "d=$HOME/a3d_ws/src/$p; if [ -d $d/.git ]; then echo \"$p $(git -C $d rev-parse --short HEAD) $(git -C $d status --porcelain | wc -l)\"; "
+                                "else echo \"$p no-git $(find $d -name '*.py' -o -name '*.xacro' -o -name '*.yaml' -o -name '*.xml' 2>/dev/null | wc -l) files\"; fi; done"]),
     }
     with open(out_json, "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)

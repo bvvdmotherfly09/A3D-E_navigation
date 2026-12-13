@@ -16,17 +16,15 @@ export IGN_PARTITION="t24_${W}_${METHOD}_${PAIR}_${SEED}"
 export ROS_DOMAIN_ID=$(( ( ${#W}*37 + ${#METHOD}*11 + PAIR*7 + SEED*3 ) % 200 + 1 ))
 
 python3 - "$W" "$PAIR" "$SEED" "$OUT" "$METHOD" > "$OUT/pose.txt" <<'EOF'
-import json, math, sys
+import json, math, os, sys
 world, pair, seed, out, method = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4], sys.argv[5]
-pairs_path = '/tmp/t24b_%s_pairs.json' % world
+repo = '/mnt/d/Dev/Projects/A3D-E/experiments/2027-xx_D11/pairs'
+pairs_path = os.path.join(repo, '%s_pairs.json' % world)
+data = json.load(open(pairs_path))['pairs']
+p = data[pair - 1]
+z0 = float(p.get('start_z', 0.0))
 if world == 'maze':
-    data = json.load(open('/mnt/d/Dev/Projects/A3D-E/_cache/d1_pairs.json'))['maze.sdf']['pairs']
-    p = data[pair - 1]
-    z0 = 0.0  # D1 maze runs spawned at z=0.40; start_z in d1_pairs is a legacy field
-else:
-    data = json.load(open(pairs_path))['pairs']
-    p = data[pair - 1]
-    z0 = float(p.get('start_z', 0.0))
+    z0 = 0.0  # maze spawn convention (D1/T-23)
 sx, sy = p['start']; gx, gy = p['goal']
 spawn_yaw = math.atan2(gy - sy, gx - sx)
 # seed offsets: s1 (0,0,0), s2 (+0.30, 0, +10 deg), s3 (-0.30, 0, -10 deg) in the spawn frame
@@ -45,9 +43,12 @@ EOF
 read -r SX SY SYAW GX GY SPAWNZ < "$OUT/pose.txt"
 echo "pose: sx=$SX sy=$SY yaw=$SYAW gx=$GX gy=$GY z=$SPAWNZ" > "$OUT/summary.txt"
 
-python3 "$CFG/t24b_patch_world.py" \
-  "$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf" \
-  "$OUT/world.sdf" > "$OUT/patch.log" 2>&1
+case "$W" in
+  maze|rubicon) SRC_WORLD="$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf" ;;
+  fortress) SRC_WORLD="/mnt/d/Dev/Projects/A3D-E/experiments/2027-xx_D11/worlds/fortress_terrain.sdf" ;;
+  *) SRC_WORLD="$HOME/RoboTerrain/ros2_ws/src/roverrobotics_ros2/roverrobotics_gazebo/worlds/${W}.sdf" ;;
+esac
+python3 "$CFG/t24b_patch_world.py" "$SRC_WORLD" "$OUT/world.sdf" > "$OUT/patch.log" 2>&1
 
 run_start=$(date +%s.%N)
 ros2 launch ugv_gazebo sim.launch.py headless:=true world:="$OUT/world.sdf" \
@@ -67,6 +68,10 @@ cleanup() {
   sleep 2
   pkill -9 -f "ign gazebo" 2>/dev/null || true
   pkill -9 -f "nav2_" 2>/dev/null || true
+  sleep 1
+  if pgrep -f "ign gazebo" > /dev/null 2>&1; then
+    echo "ENV_LEAK $(date -Iseconds)" > "$OUT/leak.flag"
+  fi
 }
 trap cleanup EXIT
 sleep 8
@@ -89,7 +94,7 @@ case "$METHOD" in
       -p use_sim_time:=true -p source:=localmap_v15 -p drive_mode:=velocity
       -p map_frame:=odom -p localmap_frame:=odom -p odom_topic:=/odom_rel -p use_odom_twist:=false
       -p goal_x:=$GX -p goal_y:=$GY -p v_max:=0.28 -p control_rate_hz:=16.0
-      -p goal_tolerance:=0.5 -p startup_spin:=false -p escape_enabled:=$( [ "$METHOD" = "a3d_e" ] && echo true || echo false ) \
+      -p goal_tolerance:=0.4 -p startup_spin:=false -p escape_enabled:=$( [ "$METHOD" = "a3d_e" ] && echo true || echo false ) \
       -p failure_watchdog:=false)
     if [ "$MAP" = "1" ]; then
       ARGS+=(-p map_enabled:=true -p use_map_for_a3d:=true -p map_res:=0.08)
@@ -102,7 +107,7 @@ case "$METHOD" in
   apf)
     ros2 run a3d_nav apf_node --ros-args \
       -p goal_x:=$GX -p goal_y:=$GY -p v_max:=0.28 -p control_rate_hz:=16.0 \
-      -p goal_tolerance:=0.5 -p odom_topic:=/odom_rel -p cloud_topic:=/livox/lidar/points_odom \
+      -p goal_tolerance:=0.4 -p odom_topic:=/odom_rel -p cloud_topic:=/livox/lidar/points_odom \
       > "$OUT/node.log" 2>&1 &
     NODEPID=$!
     ;;
@@ -230,7 +235,11 @@ with open(os.path.join(out, 'events.csv'), 'w', newline='', encoding='utf-8') as
         writer.writerow([first_event['tag'], '', 'line_frame=%s' % first_event['line_frame']])
 
 success = bool(dist is not None and dist <= 0.5 and (stopped is not False))
+import os as _os
+leak = _os.path.isfile(_os.path.join(out, 'leak.flag'))
 summary = {'world': world, 'method': method, 'pair': pair, 'seed': seed,
+           'goal_tolerance_m': 0.40, 'order_index': _os.environ.get('T24_ORDER'),
+           'env_leak': leak,
            'duration_s': dur, 'wall_s': wall,
            'final_dist_truth': None if dist is None else round(dist, 3),
            'success_truth': success, 'stopped': stopped, 'sim_duration_s': sim_duration,
