@@ -23,8 +23,8 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "[$LABEL] waiting 45 s for world load ..."
-sleep 45
+echo "[$LABEL] waiting 75 s for world load ..."
+sleep 75
 
 echo "== probe (lidar/odom/attitude/zero-cmd) =="
 timeout 60 python3 "$CFG/t24a_probe.py" > "$OUT/probe.txt" 2>&1 || true

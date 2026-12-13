@@ -81,6 +81,8 @@ def main(argv=None):
                         help="slope constraint at start/goal cells (deg)")
     parser.add_argument("--min-elev-gain", type=float, default=0.0,
                         help="require |z(goal)-z(start)| >= this many metres")
+    parser.add_argument("--z-offset", type=float, default=0.0,
+                        help="vertical offset added to the heightmap surface (m)")
     parser.add_argument("--pairs", type=int, default=6)
     parser.add_argument("--path-min", type=float, default=30.0)
     parser.add_argument("--path-max", type=float, default=50.0)
@@ -180,7 +182,7 @@ def main(argv=None):
         iy = int(round((size_y / 2 - y) / size_y * (height - 1)))
         ix = max(0, min(width - 1, ix))
         iy = max(0, min(height - 1, iy))
-        return float(z[iy, ix])
+        return float(z[iy, ix]) + args.z_offset
 
     start_cells = [(iy, ix) for iy, ix in zip(*np.where(start_free))
                    if inside(iy, ix, args.edge_start)]
@@ -222,6 +224,8 @@ def main(argv=None):
                     continue
                 found.append({
                     "start": [sx, sy], "goal": [gx2, gy2],
+                    "start_z": round(height_at(sx, sy), 3),
+                    "goal_z": round(height_at(gx2, gy2), 3),
                     "euclid": round(euclid, 2), "path_len": round(plm, 2),
                     "ratio": round(plm / euclid, 2),
                     "elev_gain": round(elev_gain, 2),
