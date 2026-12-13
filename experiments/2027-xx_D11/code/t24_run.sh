@@ -13,7 +13,10 @@ CFG=/mnt/d/Dev/Projects/A3D-E/_cache
 CFGDIR="$HOME/a3d_ws/install/a3d_nav/share/a3d_nav/config"
 mkdir -p "$OUT"
 export IGN_PARTITION="t24_${W}_${METHOD}_${PAIR}_${SEED}"
-export ROS_DOMAIN_ID=$(( ( ${#W}*37 + ${#METHOD}*11 + PAIR*7 + SEED*3 ) % 200 + 1 ))
+# ROS_DOMAIN_ID: per-slot override for parallel execution (avoids cross-talk between
+# concurrently running cells whose formula ids collide); falls back to the frozen
+# per-cell formula when run sequentially.
+export ROS_DOMAIN_ID="${T24_DOMAIN_ID:-$(( ( ${#W}*37 + ${#METHOD}*11 + PAIR*7 + SEED*3 ) % 200 + 1 ))}"
 
 python3 - "$W" "$PAIR" "$SEED" "$OUT" "$METHOD" > "$OUT/pose.txt" <<'EOF'
 import json, math, os, sys

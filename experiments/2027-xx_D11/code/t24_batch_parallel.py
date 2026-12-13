@@ -37,6 +37,8 @@ def main(argv=None):
               "success_truth", "final_dist_truth", "collision_proxy", "rtf", "wall_s",
               "duration_s", "started_at"]
     lock = threading.Lock()
+    slot_lock = threading.Lock()
+    free_slots = list(range(1, max(1, args.jobs) + 1))
     rows = []
     if os.path.isfile(index_path):
         with open(index_path, newline="", encoding="utf-8") as handle:
@@ -55,7 +57,7 @@ def main(argv=None):
                if (c["world"], c["method"], c["pair"], c["seed"]) not in done]
     print("plan: %d cells, pending %d, jobs %d" % (len(plan), len(pending), args.jobs), flush=True)
 
-    def run_cell(cell, attempt):
+    def run_cell(cell, attempt, slot):
         cell_dir = os.path.join(outdir, "%s_%s_P%s_S%s" % (
             cell["world"], cell["method"], cell["pair"], cell["seed"]))
         if attempt > 1:
@@ -64,7 +66,8 @@ def main(argv=None):
             shutil.rmtree(cell_dir)
         os.makedirs(cell_dir, exist_ok=True)
         started = time.strftime("%Y-%m-%dT%H:%M:%S")
-        env = dict(os.environ, T24_ORDER=str(cell["order_index"]))
+        env = dict(os.environ, T24_ORDER=str(cell["order_index"]),
+                   T24_DOMAIN_ID=str(40 + slot))
         print("[start #%d] %s %s P%s S%s" % (cell["order_index"], cell["world"],
                                             cell["method"], cell["pair"], cell["seed"]), flush=True)
         with open(os.path.join(cell_dir, "run.log"), "w", encoding="utf-8") as log:
@@ -83,6 +86,9 @@ def main(argv=None):
                 collision = summary.get("collision_proxy", "")
                 rtf = summary.get("rtf", "")
                 wall = summary.get("wall_s", "")
+                rows_recorded = int(summary.get("recorder_rows") or 0)
+                if rtf in ("", None) or rows_recorded < 1000:
+                    status = "BAD_SUMMARY"
             except Exception:  # noqa: BLE001
                 status = "BAD_SUMMARY"
         row = {"order_index": cell["order_index"], "world": cell["world"],
@@ -101,9 +107,15 @@ def main(argv=None):
         return row
 
     def worker(cell):
-        row = run_cell(cell, 1)
-        if row["status"] in ("LEAK", "MISSING", "BAD_SUMMARY"):
-            row = run_cell(cell, 2)
+        with slot_lock:
+            slot = free_slots.pop(0)
+        try:
+            row = run_cell(cell, 1, slot)
+            if row["status"] in ("LEAK", "MISSING", "BAD_SUMMARY"):
+                row = run_cell(cell, 2, slot)
+        finally:
+            with slot_lock:
+                free_slots.append(slot)
         return row
 
     with ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
