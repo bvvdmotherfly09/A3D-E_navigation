@@ -65,7 +65,18 @@ run_start=$(date +%s.%N)
 ros2 launch ugv_gazebo sim.launch.py headless:=true world:="$OUT/world.sdf" \
   spawn_x:=$SX spawn_y:=$SY spawn_z:=$SPAWNZ spawn_yaw:=$SYAW rviz:=false > "$OUT/sim.log" 2>&1 &
 SIMPID=$!
-sleep 20
+# Wait until the simulation + bridge are actually ready (parallel starts can take
+# longer than a fixed 20 s under CPU contention; a fixed sleep produced cells with
+# an empty recorder when the world had not finished loading).
+READY=""
+for _ in $(seq 1 100); do
+  if timeout 2 ros2 topic echo /clock --once > /dev/null 2>&1; then READY=1; break; fi
+  sleep 1
+done
+if [ -z "$READY" ]; then
+  echo "SIM_NOT_READY" > "$OUT/sim_not_ready.flag"
+  sleep 20
+fi
 python3 "$CFG/odom_relay.py" --ros-args -p spawn_x:=$SX -p spawn_y:=$SY -p spawn_yaw:=$SYAW > "$OUT/odom_relay.log" 2>&1 &
 ODOMRELAYPID=$!
 python3 "$CFG/transform_cloud2.py" > "$OUT/relay.log" 2>&1 &
