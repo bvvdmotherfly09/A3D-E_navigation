@@ -110,6 +110,9 @@ def main(argv=None):
         with slot_lock:
             slot = free_slots.pop(0)
         try:
+            # stagger starts so several Gazebo/Ogre processes do not initialise at once
+            if slot > 1:
+                time.sleep(20 * (slot - 1))
             row = run_cell(cell, 1, slot)
             if row["status"] in ("LEAK", "MISSING", "BAD_SUMMARY"):
                 row = run_cell(cell, 2, slot)
