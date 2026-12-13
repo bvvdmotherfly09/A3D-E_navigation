@@ -10,8 +10,41 @@
 
 Usage: t24b_patch_world.py <src.sdf> <dst.sdf>
 """
+import os
 import re
 import sys
+import urllib.parse
+
+FUEL_CACHE = os.path.expanduser(
+    "~/.ignition/fuel/fuel.gazebosim.org/openrobotics/models")
+FUEL_RE = re.compile(
+    r"https://fuel\.(?:gazebosim|ignitionrobotics)\.org/1\.0/([^/\"']+)/models/([^/\"'<>]+)(?:/(\d+))?")
+
+
+def pin_fuel_versions(text):
+    """Pin versionless Fuel model URIs to the highest locally cached version.
+
+    A versionless URI forces Gazebo to ask the server for the tip version even
+    when the model is cached; when the network fetch fails the world load dies.
+    Pinning makes world loads reproducible and offline-safe.
+    """
+    def replace(match):
+        if match.group(3):
+            return match.group(0)
+        name = urllib.parse.unquote(match.group(2))
+        candidates = [os.path.join(FUEL_CACHE, name),
+                      os.path.join(FUEL_CACHE, urllib.parse.quote(name.lower()))]
+        versions = []
+        for base in candidates:
+            if os.path.isdir(base):
+                for entry in os.listdir(base):
+                    if entry.isdigit() and os.path.isfile(os.path.join(base, entry, "model.sdf")):
+                        versions.append(int(entry))
+        if not versions:
+            return match.group(0)
+        return "%s/%d" % (match.group(0).rstrip("/"), max(versions))
+
+    return FUEL_RE.sub(replace, text)
 
 PHYSICS = """
     <physics name='1ms' type='ignored'>
@@ -42,6 +75,7 @@ PLUGINS = """
 def main():
     src, dst = sys.argv[1], sys.argv[2]
     text = open(src, encoding="utf-8").read()
+    text = pin_fuel_versions(text)
 
     physics_match = re.search(r"<physics\b[^>]*>.*?</physics>", text, re.S)
     if physics_match:

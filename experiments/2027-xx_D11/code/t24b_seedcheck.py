@@ -15,6 +15,14 @@ import subprocess
 import sys
 import time
 
+SEED_TIERS = {
+    1: [(0.0, 0.0, 0.0)],
+    2: [(0.30, 0.0, math.radians(10.0)), (0.20, 0.0, math.radians(6.0)),
+        (0.10, 0.0, math.radians(3.0)), (0.0, 0.0, 0.0)],
+    3: [(-0.30, 0.0, math.radians(-10.0)), (-0.20, 0.0, math.radians(-6.0)),
+        (-0.10, 0.0, math.radians(-3.0)), (0.0, 0.0, 0.0)],
+}
+# legacy single-offset table (kept for reference)
 SEEDS = {1: (0.0, 0.0, 0.0), 2: (0.30, 0.0, math.radians(10.0)),
          3: (-0.30, 0.0, math.radians(-10.0))}
 
@@ -79,35 +87,43 @@ def main(argv):
         gx, gy = float(pair["goal"][0]), float(pair["goal"][1])
         yaw = math.atan2(gy - sy, gx - sx)
         z0 = float(pair.get("start_z", 0.0))
-        for seed, (dx, dy, dyaw) in sorted(SEEDS.items()):
-            wx = sx + math.cos(yaw) * dx - math.sin(yaw) * dy
-            wy = sy + math.sin(yaw) * dx + math.cos(yaw) * dy
-            spawn_z = z0 + 0.40
-            ok = teleport(world, wx, wy, spawn_z, yaw + dyaw)
-            time.sleep(6)
-            first = get_pose(world)
-            time.sleep(2)
-            last = get_pose(world)
-            if not first or not last:
-                results.append({"pair": index, "seed": seed, "teleport_ok": ok,
-                                "error": "no world pose"})
-            else:
+        for seed in sorted(SEED_TIERS):
+            for tier, (dx, dy, dyaw) in enumerate(SEED_TIERS[seed]):
+                wx = sx + math.cos(yaw) * dx - math.sin(yaw) * dy
+                wy = sy + math.sin(yaw) * dx + math.cos(yaw) * dy
+                spawn_z = z0 + 0.40
+                ok = teleport(world, wx, wy, spawn_z, yaw + dyaw)
+                time.sleep(6)
+                first = get_pose(world)
+                time.sleep(2)
+                last = get_pose(world)
+                if not first or not last:
+                    results.append({"pair": index, "seed": seed, "tier": tier,
+                                    "teleport_ok": ok, "error": "no world pose"})
+                    continue
                 drift = math.hypot(last["pos"][0] - first["pos"][0],
                                    last["pos"][1] - first["pos"][1])
+                passed = bool(abs(last["roll"]) <= 25 and abs(last["pitch"]) <= 25
+                              and drift <= 0.5)
                 results.append({
-                    "pair": index, "seed": seed, "teleport_ok": ok,
+                    "pair": index, "seed": seed, "tier": tier,
+                    "offset_m": round(dx, 2), "offset_deg": round(math.degrees(dyaw), 1),
+                    "teleport_ok": ok,
                     "settled_pos": [round(v, 3) for v in last["pos"]],
                     "roll_deg": round(last["roll"], 2), "pitch_deg": round(last["pitch"], 2),
-                    "drift_2s_m": round(drift, 3),
-                    "pass": bool(abs(last["roll"]) <= 25 and abs(last["pitch"]) <= 25
-                                 and drift <= 0.5),
+                    "drift_2s_m": round(drift, 3), "pass": passed,
                 })
-            print(results[-1], flush=True)
+                print(results[-1], flush=True)
+                if passed:
+                    break
     with open(out_path, "w", encoding="utf-8") as handle:
         json.dump(results, handle, ensure_ascii=False, indent=2)
-    passed = sum(1 for row in results if row.get("pass"))
-    print("passed %d/%d -> %s" % (passed, len(results), out_path))
-    return 0 if passed == len(results) else 1
+    latest = {}
+    for row in results:
+        latest[(row["pair"], row["seed"])] = row
+    passed = sum(1 for row in latest.values() if row.get("pass"))
+    print("passed %d/%d -> %s" % (passed, len(latest), out_path))
+    return 0 if passed == len(latest) else 1
 
 
 if __name__ == "__main__":

@@ -79,6 +79,8 @@ def main(argv=None):
     parser.add_argument("--goal-clear", type=float, default=0.45)
     parser.add_argument("--endpoint-slope-max", type=float, default=10.0,
                         help="slope constraint at start/goal cells (deg)")
+    parser.add_argument("--start-slope-max", type=float, default=None,
+                        help="stricter slope constraint for start cells only (deg)")
     parser.add_argument("--min-elev-gain", type=float, default=0.0,
                         help="require |z(goal)-z(start)| >= this many metres")
     parser.add_argument("--z-offset", type=float, default=0.0,
@@ -216,6 +218,8 @@ def main(argv=None):
                 if args.max_ratio is not None and plm / euclid > args.max_ratio:
                     continue
                 if slope_at(sx, sy) > args.endpoint_slope_max:
+                    continue
+                if args.start_slope_max is not None and slope_at(sx, sy) > args.start_slope_max:
                     continue
                 if slope_at(gx2, gy2) > args.endpoint_slope_max:
                     continue

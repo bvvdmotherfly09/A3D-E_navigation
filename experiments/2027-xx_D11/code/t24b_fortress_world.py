@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """T-24b: build a minimal Fortress-terrain world (heightmap visual + collision).
 
@@ -59,7 +59,7 @@ def main(argv=None):
     parser.add_argument("--textures", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--size", default="257 257 50")
-    parser.add_argument("--pos", default="0 0 -28")
+    parser.add_argument("--pos", default="0 0 0")
     args = parser.parse_args(argv)
 
     size = [float(v) for v in args.size.split()]
