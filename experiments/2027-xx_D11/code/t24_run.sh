@@ -172,6 +172,35 @@ if len(rows) >= 2:
 
 contacts = 0
 contact_times = []
+collision_proxy = False
+collision_rows = 0
+min_range_min = None
+if rows:
+    try:
+        values = [float(row['min_range_fwd']) for row in rows]
+        min_range_min = round(min(v for v in values if v >= 0), 3) if any(v >= 0 for v in values) else None
+        speeds = []
+        for a, b in zip(rows[:-1], rows[1:]):
+            dt = float(b['sim_t']) - float(a['sim_t'])
+            if dt <= 0:
+                speeds.append(0.0)
+                continue
+            dx = float(b['x']) - float(a['x']); dy = float(b['y']) - float(a['y'])
+            speeds.append(math.hypot(dx, dy) / dt)
+        speeds.append(speeds[-1] if speeds else 0.0)
+        for row, speed in zip(rows, speeds):
+            try:
+                v_cmd = float(row['v_cmd'])
+                rng = float(row['min_range_all'])
+            except (KeyError, ValueError):
+                continue
+            # blocked-by-obstacle: commanding motion but not advancing while an
+            # obstacle sits inside the bumper band (self-returns already masked)
+            if v_cmd > 0.15 and speed < 0.03 and 0.10 <= rng < 0.60:
+                collision_rows += 1
+        collision_proxy = collision_rows >= 10  # >=1.0 s at 10 Hz
+    except (KeyError, ValueError):
+        pass
 contacts_path = os.path.join(out, 'contacts.txt')
 if os.path.isfile(contacts_path):
     with open(contacts_path, encoding='utf-8', errors='ignore') as handle:
@@ -202,10 +231,12 @@ with open(os.path.join(out, 'events.csv'), 'w', newline='', encoding='utf-8') as
 
 success = bool(dist is not None and dist <= 0.5 and (stopped is not False))
 summary = {'world': world, 'method': method, 'pair': pair, 'seed': seed,
-           'duration_s': dur, 'wall_s': wall, 'final_dist_truth': None if dist is None else round(dist, 3),
+           'duration_s': dur, 'wall_s': wall,
+           'final_dist_truth': None if dist is None else round(dist, 3),
            'success_truth': success, 'stopped': stopped, 'sim_duration_s': sim_duration,
-           'rtf': rtf, 'contacts': contacts, 'first_event': first_event,
-           'recorder_rows': len(rows)}
+           'rtf': rtf, 'contacts': contacts, 'collision_proxy': collision_proxy,
+           'collision_proxy_rows': collision_rows, 'min_range_min': min_range_min,
+           'first_event': first_event, 'recorder_rows': len(rows)}
 json.dump(summary, open(out + '/summary.json', 'w'), ensure_ascii=False, indent=2)
 print(json.dumps(summary, ensure_ascii=False))
 EOF
