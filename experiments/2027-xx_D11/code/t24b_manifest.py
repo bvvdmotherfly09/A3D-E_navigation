@@ -110,6 +110,19 @@ def main():
         for name in sorted(os.listdir(seeds_dir)):
             if name.endswith(".json"):
                 manifest["seed_checks"][name] = sha256(os.path.join(seeds_dir, name))
+    # full runtime source tree of the navigation package (MiniMax condition)
+    nav_root = os.path.join(HOME, "a3d_ws/src/a3d_nav")
+    manifest["a3d_nav_all"] = {}
+    for root, dirs, files in os.walk(nav_root):
+        dirs[:] = [d for d in dirs if d not in ("__pycache__", "build", "install", "log")]
+        for name in sorted(files):
+            if name.endswith((".bak", ".pyc", ".so")):
+                continue
+            path = os.path.join(root, name)
+            rel = os.path.relpath(path, nav_root)
+            digest = sha256(path)
+            if digest:
+                manifest["a3d_nav_all"][rel] = digest
     manifest["env"] = {
         "ros_distro": "humble",
         "ign_gazebo": run(["ign", "gazebo", "--versions"]),
@@ -147,6 +160,11 @@ def main():
     if manifest.get("seed_checks"):
         lines += ["", "## 3b. 种子净空校验记录", "", "| 文件 | SHA256 |", "|---|---|"]
         for name, digest in manifest["seed_checks"].items():
+            lines.append("| `%s` | `%s` |" % (name, digest))
+    if manifest.get("a3d_nav_all"):
+        lines += ["", "## 3c. a3d_nav 运行时源码（全量 %d 件）" % len(manifest["a3d_nav_all"]),
+                  "", "| 文件 | SHA256 |", "|---|---|"]
+        for name, digest in manifest["a3d_nav_all"].items():
             lines.append("| `%s` | `%s` |" % (name, digest))
     lines += ["", "## 4. 环境", "", "| 项 | 值 |", "|---|---|"]
     for key, value in manifest["env"].items():
