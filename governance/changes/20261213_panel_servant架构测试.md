@@ -23,6 +23,8 @@
 **原因**：会话级允许模型清单 `subagentModelSelectionPolicy` 是会话状态（本会话 projcache 快照为 deepseek-flash / glm-5.3 / glm-5.3-flash / MiniMax-M4 / MiniMax-M3.1-Flash / kimi-k3.1-pro，**无 qwen**），在会话开始时冻结，之后改配置不影响老会话。
 **处置**：老会话用路径 B（本地桥）；需要原生 tool-calling 的活新开会话。要在当前会话原生调用，需在该会话设置里点亮 qwen 后**重开**会话。
 
+> 附注：新会话自报主模型为 `deepseek-flash`（provider 为推断值），说明 profile 里的 `agent-default-model: qwen` **没有**改变已有默认选择（已存储的默认优先）；这不影响上面的 subagent 路由结论。
+
 ## 3. panel 表决席意见（三席 12:12–12:15 全部在线）
 
 | 项 | Kimi | MiniMax-M4 | GLM-5.3-Flash | 领衔合并结论 |
