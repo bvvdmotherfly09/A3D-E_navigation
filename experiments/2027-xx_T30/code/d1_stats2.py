@@ -15,7 +15,7 @@ import statistics as st
 
 CSV = '/tmp/d1_results.csv'
 MIN_FRAMES = 5
-WORLDS = ['maze.sdf', 'maze_pillars.sdf']
+WORLDS = ['maze.sdf', 'rubicon.sdf']
 
 
 def wrap(a):
@@ -37,10 +37,31 @@ def thetas(txt):
 
 rows = list(csv.DictReader(open(CSV)))
 for r in rows:
-    r['frames'] = int(r['frames'])
-    r['success'] = int(r['success'])
-    r['final_dist'] = float(r['final_dist'])
-    r['low_force_ratio'] = float(r['low_force_ratio'])
+    try:
+        r['frames'] = int(r['frames']) if r.get('frames') not in (None, '') else 0
+    except (TypeError, ValueError):
+        r['frames'] = 0
+    try:
+        r['success_odom'] = int(r['success']) if r.get('success') not in (None, '') else 0
+    except (TypeError, ValueError):
+        r['success_odom'] = 0
+    for k in ('final_dist', 'low_force_ratio'):
+        try:
+            r[k] = float(r[k]) if r.get(k) not in (None, '') else float('nan')
+        except (TypeError, ValueError):
+            r[k] = float('nan')
+    td = r.get('true_dist')
+    try:
+        r['true_dist'] = float(td) if td not in (None, '', 'None') else None
+    except (TypeError, ValueError):
+        r['true_dist'] = None
+    # ground truth wins when available; fall back to the node's own (truth-based) distance
+    if r['true_dist'] is not None and r['true_dist'] == r['true_dist']:
+        r['truth_used'] = True
+        r['success'] = int(r['true_dist'] <= 0.5)
+    else:
+        r['truth_used'] = False
+        r['success'] = int(r['final_dist'] <= 0.5)
 
 valid, invalid = [], []
 for r in rows:
@@ -67,7 +88,9 @@ for world in WORLDS:
         n = len(sub)
         k = sum(r['success'] for r in sub)
         sr = k / n
-        md = st.mean(r['final_dist'] for r in sub)
+        dists = [(r['true_dist'] if r['true_dist'] is not None and r['true_dist'] == r['true_dist'] else r['final_dist']) for r in sub]
+        dists = [d for d in dists if d == d]
+        md = st.mean(dists) if dists else float('nan')
         lf = st.mean(r['low_force_ratio'] for r in sub)
         jit, early = [], 0
         for r in sub:
