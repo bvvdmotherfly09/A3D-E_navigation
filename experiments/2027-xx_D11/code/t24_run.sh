@@ -62,8 +62,10 @@ esac
 python3 "$CFG/t24b_patch_world.py" "$SRC_WORLD" "$OUT/world.sdf" > "$OUT/patch.log" 2>&1
 
 run_start=$(date +%s.%N)
-ros2 launch ugv_gazebo sim.launch.py headless:=true world:="$OUT/world.sdf" \
-  spawn_x:=$SX spawn_y:=$SY spawn_z:=$SPAWNZ spawn_yaw:=$SYAW rviz:=false > "$OUT/sim.log" 2>&1 &
+# Own session/process group per cell so cleanup never touches a sibling cell's
+# simulation under parallel execution (global pkill was unsafe: it killed the
+# other in-flight cell's sim, which produced low-RTF/partial cells).
+setsid bash -c "exec ros2 launch ugv_gazebo sim.launch.py headless:=true world:=$OUT/world.sdf spawn_x:=$SX spawn_y:=$SY spawn_z:=$SPAWNZ spawn_yaw:=$SYAW rviz:=false" > "$OUT/sim.log" 2>&1 &
 SIMPID=$!
 # Wait until the simulation + bridge are actually ready (parallel starts can take
 # longer than a fixed 20 s under CPU contention; a fixed sleep produced cells with
@@ -82,15 +84,22 @@ python3 "$CFG/transform_cloud2.py" > "$OUT/relay.log" 2>&1 &
 CLOUDRELAYPID=$!
 NODEPID=""; NAV2PID=""; GOALPID=""; RECPID=""; CONTPID=""
 cleanup() {
-  for pid in "$NODEPID" "$NAV2PID" "$GOALPID" "$RECPID" "$CONTPID" "$CLOUDRELAYPID" "$ODOMRELAYPID" "$SIMPID"; do
+  # per-cell process groups (sim, nav2) + individually owned helpers
+  for group in "$SIMPID" "$NAV2PID"; do
+    [ -n "$group" ] && kill -INT -- -"$group" 2>/dev/null || true
+  done
+  for pid in "$NODEPID" "$GOALPID" "$RECPID" "$CONTPID" "$CLOUDRELAYPID" "$ODOMRELAYPID"; do
     [ -n "$pid" ] && kill -INT "$pid" 2>/dev/null || true
   done
-  pkill -INT -f "ign gazebo" 2>/dev/null || true
-  sleep 2
-  pkill -9 -f "ign gazebo" 2>/dev/null || true
-  pkill -9 -f "nav2_" 2>/dev/null || true
+  sleep 3
+  for group in "$SIMPID" "$NAV2PID"; do
+    [ -n "$group" ] && kill -9 -- -"$group" 2>/dev/null || true
+  done
+  for pid in "$NODEPID" "$GOALPID" "$RECPID" "$CONTPID" "$CLOUDRELAYPID" "$ODOMRELAYPID"; do
+    [ -n "$pid" ] && kill -9 "$pid" 2>/dev/null || true
+  done
   sleep 1
-  if pgrep -f "ign gazebo" > /dev/null 2>&1; then
+  if [ -n "$SIMPID" ] && kill -0 "$SIMPID" 2>/dev/null; then
     echo "ENV_LEAK $(date -Iseconds)" > "$OUT/leak.flag"
   fi
 }
@@ -135,7 +144,7 @@ case "$METHOD" in
   dwb|mppi)
     if [ "$METHOD" = "dwb" ]; then PARAMS=$CFG/nav2_dwb_params.yaml; else PARAMS=$CFG/nav2_mppi_params.yaml; fi
     if [ ! -f "$PARAMS" ]; then echo "missing $PARAMS" > "$OUT/node.log"; exit 3; fi
-    ros2 launch nav2_bringup navigation_launch.py params_file:="$PARAMS" use_sim_time:=true > "$OUT/nav2.log" 2>&1 &
+    setsid bash -c "exec ros2 launch nav2_bringup navigation_launch.py params_file:=$PARAMS use_sim_time:=true" > "$OUT/nav2.log" 2>&1 &
     NAV2PID=$!
     sleep 25
     ros2 action send_goal /navigate_to_pose nav2_msgs/action/NavigateToPose \
