@@ -79,6 +79,8 @@ def main(argv=None):
     parser.add_argument("--goal-clear", type=float, default=0.45)
     parser.add_argument("--endpoint-slope-max", type=float, default=10.0,
                         help="slope constraint at start/goal cells (deg)")
+    parser.add_argument("--min-elev-gain", type=float, default=0.0,
+                        help="require |z(goal)-z(start)| >= this many metres")
     parser.add_argument("--pairs", type=int, default=6)
     parser.add_argument("--path-min", type=float, default=30.0)
     parser.add_argument("--path-max", type=float, default=50.0)
@@ -86,6 +88,11 @@ def main(argv=None):
     parser.add_argument("--short-min", type=float, default=20.0)
     parser.add_argument("--short-max", type=float, default=30.0)
     parser.add_argument("--min-separation", type=float, default=2.0)
+    parser.add_argument("--starts", type=int, default=80,
+                        help="number of BFS sources sampled from start cells")
+    parser.add_argument("--bbox", nargs=4, type=float, default=None,
+                        metavar=("X0", "Y0", "X1", "Y1"),
+                        help="restrict the analysed area to this world-coordinate box")
     parser.add_argument("--max-ratio", type=float, default=None,
                         help="reject pairs whose path/straight ratio exceeds this")
     parser.add_argument("--model-sdf", default=None,
@@ -136,17 +143,30 @@ def main(argv=None):
             blocked[y0:y1, x0:x1] |= (yy - cy) ** 2 + (xx - cx) ** 2 <= radius_cells ** 2
         props_excluded = len(positions)
 
+    crop = None
+    if args.bbox is not None:
+        x0, y0, x1, y1 = args.bbox
+        ix0 = max(0, int(round((x0 + size_x / 2) / res)))
+        ix1 = min(cells_x - 1, int(round((x1 + size_x / 2) / res)))
+        iy0 = max(0, int(round((y0 + size_y / 2) / res)))
+        iy1 = min(cells_y - 1, int(round((y1 + size_y / 2) / res)))
+        if ix1 <= ix0 or iy1 <= iy0:
+            raise SystemExit("empty bbox after cropping")
+        crop = (iy0, iy1, ix0, ix1)
+        blocked = blocked[iy0:iy1 + 1, ix0:ix1 + 1]
+
     start_free = ~dilate(blocked, args.start_clear / res)
     goal_free = ~dilate(blocked, args.goal_clear / res)
 
-    def inside(iy, ix, edge):
-        x = -size_x / 2 + (ix + 0.5) * res
-        y = -size_y / 2 + (iy + 0.5) * res
-        return abs(x) <= edge and abs(y) <= edge
-
     def cell2m(iy, ix):
-        return (round(-size_x / 2 + (ix + 0.5) * res, 2),
-                round(-size_y / 2 + (iy + 0.5) * res, 2))
+        oy = crop[0] if crop else 0
+        ox = crop[2] if crop else 0
+        return (round(-size_x / 2 + (ix + ox + 0.5) * res, 2),
+                round(-size_y / 2 + (iy + oy + 0.5) * res, 2))
+
+    def inside(iy, ix, edge):
+        x, y = cell2m(iy, ix)
+        return abs(x) <= edge and abs(y) <= edge
 
     def slope_at(x, y):
         ix = int(round((x + size_x / 2) / size_x * (width - 1)))
@@ -154,6 +174,13 @@ def main(argv=None):
         ix = max(0, min(width - 1, ix))
         iy = max(0, min(height - 1, iy))
         return float(slope[iy, ix])
+
+    def height_at(x, y):
+        ix = int(round((x + size_x / 2) / size_x * (width - 1)))
+        iy = int(round((size_y / 2 - y) / size_y * (height - 1)))
+        ix = max(0, min(width - 1, ix))
+        iy = max(0, min(height - 1, iy))
+        return float(z[iy, ix])
 
     start_cells = [(iy, ix) for iy, ix in zip(*np.where(start_free))
                    if inside(iy, ix, args.edge_start)]
@@ -163,7 +190,7 @@ def main(argv=None):
     rng = np.random.RandomState(args.seed)
     rng.shuffle(start_cells)
     rng.shuffle(goal_cells)
-    starts = start_cells[:80]
+    starts = start_cells[:args.starts]
     goals = goal_cells[::max(1, len(goal_cells) // 800)]
 
     def collect(path_min, path_max):
@@ -190,10 +217,14 @@ def main(argv=None):
                     continue
                 if slope_at(gx2, gy2) > args.endpoint_slope_max:
                     continue
+                elev_gain = abs(height_at(gx2, gy2) - height_at(sx, sy))
+                if elev_gain < args.min_elev_gain:
+                    continue
                 found.append({
                     "start": [sx, sy], "goal": [gx2, gy2],
                     "euclid": round(euclid, 2), "path_len": round(plm, 2),
                     "ratio": round(plm / euclid, 2),
+                    "elev_gain": round(elev_gain, 2),
                     "slope_start": round(slope_at(sx, sy), 1),
                     "slope_goal": round(slope_at(gx2, gy2), 1),
                 })
