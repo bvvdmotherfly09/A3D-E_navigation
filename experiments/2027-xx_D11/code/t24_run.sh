@@ -67,13 +67,12 @@ ros2 launch ugv_gazebo sim.launch.py headless:=true world:="$OUT/world.sdf" \
 SIMPID=$!
 # Wait until the simulation + bridge are actually ready (parallel starts can take
 # longer than a fixed 20 s under CPU contention; a fixed sleep produced cells with
-# an empty recorder when the world had not finished loading).
+# an empty recorder when the world had not finished loading). One blocking wait
+# (max 90 s) instead of a tight poll loop - the loop itself competed for CPU.
 READY=""
-for _ in $(seq 1 100); do
-  if timeout 2 ros2 topic echo /clock --once > /dev/null 2>&1; then READY=1; break; fi
-  sleep 1
-done
-if [ -z "$READY" ]; then
+if timeout 90 ros2 topic echo /clock --once > /dev/null 2>&1; then
+  READY=1
+else
   echo "SIM_NOT_READY" > "$OUT/sim_not_ready.flag"
   sleep 20
 fi
