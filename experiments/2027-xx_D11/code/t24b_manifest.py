@@ -21,7 +21,8 @@ SCRIPT_WHITELIST = {
     "t24_run.sh", "t24_batch.py", "t24_recorder.py", "t24b_pairs.py",
     "t24b_patch_world.py", "t24b_fortress_world.py", "t24b_fuel_closure.py",
     "t24b_seedcheck.py", "t24b_manifest.py", "apf_node.py", "fuel_zip2.py",
-    "make_nav2_mppi.py", "patch_urdf_contact.py",
+    "make_nav2_mppi.py", "make_nav2_params.py", "patch_urdf_contact.py",
+    "odom_relay.py", "transform_cloud2.py", "read_odom_true.py", "make_seed_offsets.py",
 }
 
 FILES = {
@@ -45,6 +46,17 @@ FILES = {
         os.path.join(CONFIG, "a3d_e_params.yaml"),
         "/mnt/d/Dev/Projects/A3D-E/_cache/nav2_dwb_params.yaml",
         "/mnt/d/Dev/Projects/A3D-E/_cache/nav2_mppi_params.yaml",
+    ],
+    "a3d_nav": [
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/a3d_core.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/a3d_e_core.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/a3d_node.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/a3d_e_node.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/apf_node.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/source_v15.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/local_map_v15.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/surface_map.py"),
+        os.path.join(HOME, "a3d_ws/src/a3d_nav/a3d_nav/surface_builder.py"),
     ],
 }
 
@@ -92,6 +104,12 @@ def main():
         path = os.path.join(base, extra)
         if os.path.isfile(path):
             manifest["pairs"][extra] = sha256(path)
+    seeds_dir = os.path.join(os.path.dirname(os.path.abspath(pairs_dir)), "seeds")
+    manifest["seed_checks"] = {}
+    if os.path.isdir(seeds_dir):
+        for name in sorted(os.listdir(seeds_dir)):
+            if name.endswith(".json"):
+                manifest["seed_checks"][name] = sha256(os.path.join(seeds_dir, name))
     manifest["env"] = {
         "ros_distro": "humble",
         "ign_gazebo": run(["ign", "gazebo", "--versions"]),
@@ -126,6 +144,10 @@ def main():
     lines += ["", "## 3. 配对集哈希", "", "| 文件 | SHA256 |", "|---|---|"]
     for name, digest in manifest["pairs"].items():
         lines.append("| `%s` | `%s` |" % (name, digest))
+    if manifest.get("seed_checks"):
+        lines += ["", "## 3b. 种子净空校验记录", "", "| 文件 | SHA256 |", "|---|---|"]
+        for name, digest in manifest["seed_checks"].items():
+            lines.append("| `%s` | `%s` |" % (name, digest))
     lines += ["", "## 4. 环境", "", "| 项 | 值 |", "|---|---|"]
     for key, value in manifest["env"].items():
         lines.append("| %s | %s |" % (key, value or "n/a"))

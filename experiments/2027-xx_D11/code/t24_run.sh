@@ -27,9 +27,17 @@ if world == 'maze':
     z0 = 0.0  # maze spawn convention (D1/T-23)
 sx, sy = p['start']; gx, gy = p['goal']
 spawn_yaw = math.atan2(gy - sy, gx - sx)
-# seed offsets: s1 (0,0,0), s2 (+0.30, 0, +10 deg), s3 (-0.30, 0, -10 deg) in the spawn frame
-offs = {1: (0.0, 0.0, 0.0), 2: (0.30, 0.0, math.radians(10.0)), 3: (-0.30, 0.0, math.radians(-10.0))}
-dx, dy, dyaw = offs[seed]
+# seed offsets: frozen per (world, pair, seed) table from the clearance check
+# (Rubicon P2/s3 needs the tier-1 fallback -0.20 m/-6 deg); nominal fallback below
+offsets_path = '/mnt/d/Dev/Projects/A3D-E/experiments/2027-xx_D11/seeds/seed_offsets.json'
+try:
+    entry = json.load(open(offsets_path))[world][str(pair)][str(seed)]
+    dx = float(entry['dx_m'])
+    dyaw = math.radians(float(entry['dyaw_deg']))
+except Exception:
+    nominal = {1: (0.0, 0.0), 2: (0.30, math.radians(10.0)), 3: (-0.30, math.radians(-10.0))}
+    dx, dyaw = nominal[seed]
+dy = 0.0
 wx = sx + math.cos(spawn_yaw) * dx - math.sin(spawn_yaw) * dy
 wy = sy + math.sin(spawn_yaw) * dx + math.cos(spawn_yaw) * dy
 yaw = spawn_yaw + dyaw
@@ -193,6 +201,7 @@ if rows:
             dx = float(b['x']) - float(a['x']); dy = float(b['y']) - float(a['y'])
             speeds.append(math.hypot(dx, dy) / dt)
         speeds.append(speeds[-1] if speeds else 0.0)
+        hit_run = 0
         for row, speed in zip(rows, speeds):
             try:
                 v_cmd = float(row['v_cmd'])
@@ -202,8 +211,12 @@ if rows:
             # blocked-by-obstacle: commanding motion but not advancing while an
             # obstacle sits inside the bumper band (self-returns already masked)
             if v_cmd > 0.15 and speed < 0.03 and 0.10 <= rng < 0.60:
-                collision_rows += 1
-        collision_proxy = collision_rows >= 10  # >=1.0 s at 10 Hz
+                hit_run += 1
+                collision_rows = max(collision_rows, hit_run)
+                if hit_run >= 10:
+                    collision_proxy = True
+            else:
+                hit_run = 0
     except (KeyError, ValueError):
         pass
 contacts_path = os.path.join(out, 'contacts.txt')
