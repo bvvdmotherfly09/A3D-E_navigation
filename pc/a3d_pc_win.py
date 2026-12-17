@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import socket
 import struct
@@ -65,6 +66,46 @@ LM2D: dict = {"w": 0, "h": 0, "res": 0.20, "ox": 0.0, "oy": 0.0,
               "cells": 0, "t": 0.0, "err": "",
               "alpha": 0.35, "smooth": 5, "stat": "p35"}
 LM_EMPTY = -32768
+# ---- GNSS 跳变门控（PC 侧，和板端 GnssFixFilter 同一套口径）---------------
+# 板上 `SourceV15` 的 fix 级门控只管它**自己**吃进去的那条；PC 导航图的轨迹是
+# 从 `livox_bridge_tx` 直接转发的 /gnss/fix 画的，所以多径/星历跳变（10 m 级）
+# 会原样画到图上（实测：机器人已到达后 GNSS 一跳，PC 轨迹跟着跳）。
+# 这里在 PC 侧再挡一道：跳变太大的 fix 不进 trail / 不动 origin / 不改显示，
+# 等它回到合理值再接受；到达判定是板端按 odom/EKF 位姿算的，不受影响。
+GNSS_STEP_MAX = 2.0        # [m] 单条 fix 距上一条已接受 fix 的最大跳变
+GNSS_STEP_RATE = 1.0       # [m/s] fix 间隔拉长（丢星）时按 max(max, rate*dt) 放宽
+
+
+def gnss_jump_reject(gps, prev, prev_t: float, now: float) -> str:
+    """PC 侧 GNSS 跳变门控。返回 ``''`` = 接受，否则返回拒收原因。
+
+    口径与板端 ``enu_kf.GnssFixFilter`` 一致：
+      * 非数值 / 越界的经纬度直接判 ``'bad'``；
+      * ``step > max(GNSS_STEP_MAX, GNSS_STEP_RATE * dt)`` 判 ``'jump'``
+        （dt 是距上一条**已接受** fix 的时间；丢星重启时门限跟着放宽）；
+      * ``prev is None``（还没有已接受的 fix）→ 接受。
+    """
+    if gps is None or len(gps) < 2:
+        return 'bad'
+    try:
+        lat, lon = float(gps[0]), float(gps[1])
+    except (TypeError, ValueError):
+        return 'bad'
+    if not (math.isfinite(lat) and math.isfinite(lon)):
+        return 'bad'
+    if abs(lat) > 90.0 or abs(lon) > 180.0:
+        return 'bad'
+    if prev is None:
+        return ''
+    k = math.pi / 180.0 * 6378137.0
+    dn = (lat - float(prev[0])) * k
+    de = (lon - float(prev[1])) * k * math.cos(math.radians(float(prev[0])))
+    step = math.hypot(de, dn)
+    dt = max(0.0, float(now) - float(prev_t))
+    limit = max(GNSS_STEP_MAX, GNSS_STEP_RATE * dt)
+    return 'jump' if step > limit else ''
+
+
 PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
                "state": "", "gnss": {"fix": 0, "sats": 0, "hdop": None,
                                      "alive": False},
@@ -73,7 +114,11 @@ PANEL: dict = {"sectors": [], "theta": 0.0, "vratio": 0.0, "dist": 0.0,
                #   · PC 的 /goto 把经纬度换成米时用的就是这个原点；
                #   · 而「清空导航图」要清 trail —— 如果拿来当原点用，清一次之后所有
                #     目标的米制坐标就整体平移了（实测过的坑）。
-               "gps": None, "trail": [], "origin": None, "t": 0.0}
+               # gps = 最后一条**被接受**的 fix；gps_seen = 最后一条**看到**的 fix
+               # （含被拒的，用来避免同一条被重复计数）；gps_rej = 累计拒收条数。
+               "gps": None, "gps_t": 0.0, "gps_seen": None, "gps_rej": 0,
+               "gps_rej_log": 0.0,
+               "trail": [], "origin": None, "t": 0.0}
 
 
 def update_panel(d: dict) -> None:
@@ -96,16 +141,34 @@ def update_panel(d: dict) -> None:
             except Exception:  # noqa: BLE001
                 pass
         gps = d.get("gnss_fix")
-        if gps:
-            PANEL["gps"] = gps
-            if PANEL["origin"] is None:
-                # 只取第一次：这是板端 ENU 原点（也是 /goto 的米制原点）
-                PANEL["origin"] = list(gps)
-            trail = PANEL["trail"]
-            if not trail or (abs(trail[-1][0] - gps[0]) > 1e-7
-                             or abs(trail[-1][1] - gps[1]) > 1e-7):
-                trail.append(gps)
-                del trail[:-600]
+        if gps and len(gps) >= 2:
+            gps = [float(gps[0]), float(gps[1])]
+        else:
+            gps = None
+        # 同一条 fix 会被面板帧反复推上来：只在"看到新的一条"时才判/记
+        if gps is not None and PANEL["gps_seen"] != gps:
+            PANEL["gps_seen"] = gps
+            now = time.time()
+            why = gnss_jump_reject(gps, PANEL["gps"], PANEL["gps_t"], now)
+            if why:
+                # 跳变太大：轨迹/原点/显示都按上一条已接受的 fix 来，不动
+                PANEL["gps_rej"] += 1
+                if now - PANEL["gps_rej_log"] > 2.0:
+                    PANEL["gps_rej_log"] = now
+                    print(f"[GNSS] 跳变拒收（{why}）：新 fix {gps} 距上一条已接受 "
+                          f"{PANEL['gps']} 太远 → 轨迹不动"
+                          f"（累计拒 {PANEL['gps_rej']} 次）", flush=True)
+            else:
+                PANEL["gps"] = gps
+                PANEL["gps_t"] = now
+                if PANEL["origin"] is None:
+                    # 只取第一次被接受的 fix：这是板端 ENU 原点（也是 /goto 的米制原点）
+                    PANEL["origin"] = list(gps)
+                trail = PANEL["trail"]
+                if not trail or (abs(trail[-1][0] - gps[0]) > 1e-7
+                                 or abs(trail[-1][1] - gps[1]) > 1e-7):
+                    trail.append(gps)
+                    del trail[:-600]
         PANEL["t"] = time.time()
 _FRAME_ERR: dict = {}
 LINK: dict = {"connected": False, "peer": "", "lidar_frames": 0,
@@ -849,6 +912,11 @@ def forward_clear_map() -> dict:
             with LOCK:
                 PANEL["trail"].clear()
                 PANEL["origin"] = None       # 下一个 fix 重新定原点
+                # 复位后 GNSS 基准也从头来：不清 gps/gps_t 的话，门控会拿
+                # 旧基准去比新原点后的第一条 fix（被搬动/重启时可能误拒）。
+                PANEL["gps"] = None
+                PANEL["gps_t"] = 0.0
+                PANEL["gps_seen"] = None
             r["nav_cleared"] = True
         print(f"[MAP] 清图 -> {url} : {r.get('msg') or r}", flush=True)
         return r
@@ -1405,7 +1473,8 @@ async function pullPanel(){
     $('gfix').textContent=(g.fix>0?'✔ '+g.fix:'✘ 无解')+' / '+(g.sats??'--')+' 颗';
     $('gfix').className=(g.fix>0?'ok':'bad');
     $('ghdop').textContent=(g.hdop!==null&&g.hdop!==undefined?g.hdop.toFixed(1):'--')+' · '+
-      (d.gps?(d.gps[0].toFixed(5)+', '+d.gps[1].toFixed(5)):'无定位');
+      (d.gps?(d.gps[0].toFixed(5)+', '+d.gps[1].toFixed(5)):'无定位')+
+      (d.gps_rej?(' · 跳变拒收 '+d.gps_rej):'');
     drawPolar(); drawNav();
   }catch(e){}
 }
@@ -1889,7 +1958,7 @@ def local_ip() -> str:
 
 
 def main() -> int:
-    global ARGS, BOARD_PORT, BOARD_FIXED
+    global ARGS, BOARD_PORT, BOARD_FIXED, GNSS_STEP_MAX, GNSS_STEP_RATE
     ap = argparse.ArgumentParser(
         description="A3D PC 监视器（Windows 可用，不需要 ROS）")
     ap.add_argument("-p", "--port", type=int, default=8099, help="网页端口")
@@ -1897,6 +1966,11 @@ def main() -> int:
     ap.add_argument("--bind", default="0.0.0.0")
     ap.add_argument("--board", default="", help="板子 IP（默认从状态包自动学）")
     ap.add_argument("--board-port", type=int, default=8080)
+    ap.add_argument("--gnss-step-max", type=float, default=2.0,
+                    help="[m] 单条 GNSS fix 距上一条已接受 fix 超这个 → 拒收"
+                         "（轨迹/原点不动；和板端 gnss_step_max 同口径）")
+    ap.add_argument("--gnss-step-rate", type=float, default=1.0,
+                    help="[m/s] fix 间隔拉长（丢星）时按 max(step_max, rate*dt) 放宽")
     ap.add_argument("--voxel", type=float, default=0.12, help="点云去重体素（米）")
     ap.add_argument("--max-points", type=int, default=400000)
     ap.add_argument("--no-data", action="store_true", help="不监听开发板数据")
@@ -1926,6 +2000,8 @@ def main() -> int:
     ARGS = ap.parse_args()
     BOARD_PORT = ARGS.board_port
     BOARD_FIXED = ARGS.board
+    GNSS_STEP_MAX = float(ARGS.gnss_step_max)
+    GNSS_STEP_RATE = float(ARGS.gnss_step_rate)
 
     ip = local_ip()
     global MAPPER

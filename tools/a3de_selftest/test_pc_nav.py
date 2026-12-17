@@ -22,6 +22,7 @@ import json
 import math
 import os
 import sys
+import time
 import urllib.request
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -45,38 +46,109 @@ class _FakeResp(io.BytesIO):
         return False
 
 
-def test_origin_is_the_first_fix_and_survives_trail_clear():
-    m = _load_pc()
+def _reset_panel(m):
+    """把 GNSS 门控相关状态清成全新（等价于刚启动/刚复位）。"""
     with m.LOCK:
         m.PANEL['trail'].clear()
         m.PANEL['origin'] = None
+        m.PANEL['gps'] = None
+        m.PANEL['gps_t'] = 0.0
+        m.PANEL['gps_seen'] = None
+        m.PANEL['gps_rej'] = 0
 
-    m.update_panel({'gnss_fix': [34.0000000, 108.0000000]})
+
+def test_origin_is_the_first_fix_and_survives_trail_clear():
+    m = _load_pc()
+    _reset_panel(m)
+
+    # 步长 ~1.4 m/条（1 Hz fix 的正常速度），在门控之内
+    f1 = [34.0000000, 108.0000000]
+    f2 = [34.0000100, 108.0000100]
+    m.update_panel({'gnss_fix': f1})
     with m.LOCK:
         assert m.PANEL['origin'] == [34.0, 108.0]
         assert len(m.PANEL['trail']) == 1
 
     # 车动了：原点不能跟着动
-    m.update_panel({'gnss_fix': [34.0001000, 108.0002000]})
+    m.update_panel({'gnss_fix': f2})
     with m.LOCK:
         assert m.PANEL['origin'] == [34.0, 108.0]
         assert len(m.PANEL['trail']) == 2
 
     # 「清空导航图」：轨迹清掉，但原点保留（否则 /goto 的米制坐标整体平移）
+    f3 = [34.0000200, 108.0000200]
     with m.LOCK:
         m.PANEL['trail'].clear()
-    m.update_panel({'gnss_fix': [34.0003000, 108.0004000]})
+    m.update_panel({'gnss_fix': f3})
     with m.LOCK:
-        assert m.PANEL['trail'] == [[34.0003000, 108.0004000]]
+        assert m.PANEL['trail'] == [f3]
         assert m.PANEL['origin'] == [34.0, 108.0], '清导航图不该改米制原点'
 
     # 「清空地图」= 复位重启：ENU 原点重定 → origin 置空，由下一个 fix 重取
+    f4 = [34.0000300, 108.0000300]
     with m.LOCK:
         m.PANEL['trail'].clear()
         m.PANEL['origin'] = None
-    m.update_panel({'gnss_fix': [34.0005000, 108.0006000]})
+    m.update_panel({'gnss_fix': f4})
     with m.LOCK:
-        assert m.PANEL['origin'] == [34.0005000, 108.0006000]
+        assert m.PANEL['origin'] == f4
+
+
+def test_big_gnss_jump_is_rejected_on_the_pc_trail():
+    """GNSS 跳变（~111 m）不能进轨迹：轨迹/原点/显示的 fix 都停在最后一条好的。"""
+    m = _load_pc()
+    _reset_panel(m)
+    f1 = [34.0, 108.0]
+    m.update_panel({'gnss_fix': f1})
+    with m.LOCK:
+        n0 = len(m.PANEL['trail'])
+
+    jump = [34.0010000, 108.0]                  # 北跳 ~111 m → 明显是误差
+    m.update_panel({'gnss_fix': jump})
+    with m.LOCK:
+        assert len(m.PANEL['trail']) == n0, '跳变不能进轨迹'
+        assert m.PANEL['gps'] == f1, 'gps 要停在最后一条已接受的 fix'
+        assert m.PANEL['origin'] == f1
+        assert m.PANEL['gps_rej'] == 1
+
+    # 同一条跳变被面板帧反复推上来 → 只算一次
+    m.update_panel({'gnss_fix': jump})
+    m.update_panel({'gnss_fix': jump})
+    with m.LOCK:
+        assert m.PANEL['gps_rej'] == 1
+
+    # 回到合理值（相对最后一条已接受的 fix 在门限内）→ 立刻恢复
+    f2 = [34.0000100, 108.0000100]
+    m.update_panel({'gnss_fix': f2})
+    with m.LOCK:
+        assert m.PANEL['trail'][-1] == f2
+        assert m.PANEL['gps'] == f2
+        assert m.PANEL['gps_rej'] == 1
+
+
+def test_gnss_gate_widens_after_a_fix_gap():
+    """丢星 60 s 后，门限按 max(2 m, 1 m/s × 60 s) 放宽，位移必须还能接受。"""
+    m = _load_pc()
+    _reset_panel(m)
+    m.update_panel({'gnss_fix': [34.0, 108.0]})
+    with m.LOCK:
+        m.PANEL['gps_t'] = time.time() - 60.0
+    far = [34.0002000, 108.0]                    # 北 22 m
+    m.update_panel({'gnss_fix': far})
+    with m.LOCK:
+        assert m.PANEL['trail'][-1] == far
+        assert m.PANEL['gps_rej'] == 0
+
+
+def test_gnss_jump_reject_pure_function():
+    m = _load_pc()
+    assert m.gnss_jump_reject([34.0, 108.0], None, 0.0, 0.0) == ''
+    assert m.gnss_jump_reject([34.0, 108.0], [34.0, 108.0], 0.0, 1.0) == ''
+    assert m.gnss_jump_reject([34.001, 108.0], [34.0, 108.0], 0.0, 1.0) == 'jump'
+    assert m.gnss_jump_reject([float('nan'), 108.0], [34.0, 108.0], 0.0, 1.0) == 'bad'
+    assert m.gnss_jump_reject([95.0, 108.0], [34.0, 108.0], 0.0, 1.0) == 'bad'
+    assert m.gnss_jump_reject(None, [34.0, 108.0], 0.0, 1.0) == 'bad'
+    assert m.gnss_jump_reject([34.0], [34.0, 108.0], 0.0, 1.0) == 'bad'
 
 
 def test_goto_uses_the_stable_origin_and_matches_the_drawing_frame(monkeypatch=None):

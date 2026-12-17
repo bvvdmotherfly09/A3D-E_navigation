@@ -1134,3 +1134,28 @@ overlay 改动只有一行：`gnss_psi_auto: true → false`（注释里写了�
 > 看日志确认：`grep -E "V15 启动朝向|自动标定|增量修正" .a3d_run/a3d.log`
 > —— 现在应看到「按协议车头朝正北，initial_psi=+90.0°」后**直接**出现
 > 「V15 GNSS 增量修正 #1 …」，而不是先等标定。
+
+### 17.7 PC 侧 GNSS 跳变门控（2026-12-17）
+
+**现场问题**：机器人已到达后，GNSS 出现明显误差的跳变时，**PC 导航图上的轨迹也跟着跳**
+（没有拒绝）。原因：板端 12-17 加的 `GnssFixFilter` 只挡**它自己吃进 EKF 的那条**；
+PC 导航图的轨迹是 `livox_bridge_tx` 直接把 `/gnss/fix` 转成面板的 `gnss_fix` 画的
+（`a3d_pc_win.py: update_panel`），这条路上没有任何门控。
+
+**改法（只动 PC 脚本 `a3d_pc_win.py`，两处副本都改了）**：
+
+| 位置 | 改动 |
+| --- | --- |
+| 模块级 | 新增 `GNSS_STEP_MAX=2.0 m` / `GNSS_STEP_RATE=1.0 m/s` 与纯函数 `gnss_jump_reject(gps, prev, prev_t, now)` —— 口径与板端 `enu_kf.GnssFixFilter` 一致（`step > max(max_step, rate*dt)` → `'jump'`；非数值/越界 → `'bad'`；`prev is None` → 接受） |
+| `update_panel()` | GNSS 先过门控：**`'bad'/'jump'` 的 fix 不进 `trail`、不动 `origin`、不改 `gps`**，只累计 `gps_rej` 并（限流 2 s）打印 `[GNSS] 跳变拒收…轨迹不动`；同一条 fix 被面板帧反复推上来只算一次（`gps_seen`） |
+| `forward_clear_map()`（复位） | 顺带清 `gps / gps_t / gps_seen`（复位后 GNSS 基准从头来，否则会拿旧基准比新原点后的第一条 fix） |
+| 页面 `#ghdop` 行 | 追加 `· 跳变拒收 N`（能直接看出它在干活） |
+| 参数 | `--gnss-step-max`（默认 2.0 m）、`--gnss-step-rate`（默认 1.0 m/s） |
+| 测试 | `tools/a3de_selftest/test_pc_nav.py`：+3 项（跳变进不了轨迹 / 丢星 60 s 后门限放宽 / 纯函数）并调整了原有用例的经纬度步长（原用例一步 11–18 m 会被新门控拒掉）；`14 passed` |
+
+**到达判定没动**：板端 `dist` 用 EKF（odom 增量 + GNSS 位移修正）位姿算、`state=ARRIVED`
+也由它决定；PC 只是显示。GNSS 跳变现在既进不了板端 EKF（`GnssFixFilter`），也进不了
+PC 轨迹（本门控），所以「odom 认为到了就是到了」。
+
+**上车/上 PC 的动作**：把更新后的 `a3d_pc_win.py` 拷到 PC（`~/work_space_A3DE/` 与
+`A3D-E_navigation/pc/` 两份已同步）。PC 重启脚本即生效，板端无需重启。
