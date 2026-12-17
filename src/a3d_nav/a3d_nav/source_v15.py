@@ -276,6 +276,19 @@ class SourceV15:
             'gnss_slew_mps', 2.0).value)
         self.pos_slew = None            # 待摊开的位置修正 [m]（ENU）
         self._slew_stamp = None
+        # ---- 是否用 GNSS 去**修位姿** ---------------------------------------
+        # 12-17 现场实测（bag a3d_20261217_144814）：履带里程计与实际行驶一致，
+        # 而 GNSS 的 5 s 位移只有里程计的 1/5~1/10（方向对、量级系统性偏小）→
+        # 每 5 s 的位移观测把位姿往回拉 0.5 m，把正确的里程计拖坏。观测本身错，
+        # 降低频率不解决（照拉不误），所以默认关掉：ENU 系仍由「GNSS 前 N 帧
+        # 定的原点 + 启动朝向协议 psi=+90°」建立，之后的位姿只靠里程计递推
+        # （里程计已经过 IMU 短窗校验）。开回 true 就恢复 0.2 Hz 位移修正。
+        self.gnss_correct = bool(node.declare_parameter(
+            'gnss_correct', True).value)
+        if not self.gnss_correct and self.frame == 'enu':
+            node.get_logger().info(
+                'V15 GNSS 修正：关闭（gnss_correct=false）→ 位姿只靠里程计递推；'
+                'ENU 原点仍来自 GNSS 前几帧 + 启动朝向协议 psi=+90°')
         # ---- 启动朝向协议 ----------------------------------------------------
         # 约定：**每次启动时车头朝正北**。a3d_odom 的 yaw 从 0 起算、里程计系的
         # x 轴 = 开机时的车头方向，所以「车头朝北」⇒ 里程计 +x = 北 ⇒
@@ -692,7 +705,7 @@ class SourceV15:
         # 低频 GNSS 修正（默认 0.05 Hz = 每 20 s）：观测值取最近 gnss_window_s
         # 的窗口均值，形态由 gnss_obs_mode 决定（delta = 只看位移）。
         # 限速修正还没走完的这一轮跳过更新（避免"新息对着半路的位置"算）。
-        due = (self.pos_slew is None
+        due = (self.gnss_correct and self.pos_slew is None
                and (self.last_gnss_update < 0.0
                     or float(stamp) - self.last_gnss_update
                     >= 1.0 / max(0.05, self.gnss_update_hz)))

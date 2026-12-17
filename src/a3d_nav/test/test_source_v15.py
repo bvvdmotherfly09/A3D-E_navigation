@@ -156,3 +156,50 @@ def test_slew_disabled_keeps_the_old_one_frame_jump():
     SourceV15._slew_to(obj, 3.5, 0.0)
     assert abs(obj.ekf.x[0] - 3.5) < 1e-9
     assert obj.pos_slew is None
+
+
+# --------------------------- gnss_correct=false：不走 GNSS 位置修正（12-17 加）
+
+
+def _enu_obj(gnss_correct):
+    from collections import deque
+    import types
+
+    from a3d_nav.enu_kf import EnuEkf
+    ekf = EnuEkf()
+    ekf.initialize(0.0, 0.0, math.pi / 2.0)
+    calls = {'delta': 0, 'abs': 0, 'filtered': 0}
+
+    def _g(now):
+        calls['filtered'] += 1
+        return (now, 0.5, 0.0, 0.3, 5)
+
+    obj = types.SimpleNamespace(
+        ekf=ekf, gnss_correct=gnss_correct, pos_slew=None, _slew_stamp=None,
+        gnss_update_hz=0.2, last_gnss_update=-1.0, gnss_obs_mode='delta',
+        enu_ready=True, last_enu_pose=None, last_enu_stamp=None,
+        enu_pred=deque(maxlen=50), _filtered_gnss=_g,
+        _gnss_delta_update=lambda s, g: calls.__setitem__('delta', calls['delta'] + 1),
+        _gnss_abs_update=lambda s, g: calls.__setitem__('abs', calls['abs'] + 1),
+    )
+    obj._slew_tick = lambda stamp: SourceV15._slew_tick(obj, stamp)
+    return obj, calls
+
+
+def test_gnss_correct_false_skips_the_position_update():
+    obj, calls = _enu_obj(gnss_correct=False)
+    out = SourceV15._update_enu(obj, np.array([0.3, 0.0, 0.0, 0.0]), 10.0)
+    assert out is not None
+    assert calls == {'delta': 0, 'abs': 0, 'filtered': 0}, calls
+    assert obj.last_gnss_update == -1.0          # 连"该更新了"都没判
+    # 位姿只靠 odom 递推：psi=+90° ⇒ ENU = (−y, x)，位置状态没被 GNSS 动过
+    assert abs(obj.ekf.x[0]) < 1e-9 and abs(obj.ekf.x[1]) < 1e-9
+    pose_enu = out[0]                            # (e, n, z, yaw)
+    assert abs(pose_enu[0]) < 1e-9 and abs(pose_enu[1]) < 1e-9
+
+
+def test_gnss_correct_true_still_runs_the_delta_update():
+    obj, calls = _enu_obj(gnss_correct=True)
+    SourceV15._update_enu(obj, np.array([0.3, 0.0, 0.0, 0.0]), 10.0)
+    assert calls['delta'] == 1 and calls['filtered'] == 1
+    assert obj.last_gnss_update == 10.0
