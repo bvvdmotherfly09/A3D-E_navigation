@@ -31,7 +31,12 @@
     # 两个发布者不能抢同一个话题。
     odom_topic: /a3d/body_odom
     gnss_topic: /gnss/fix
-    use_odom_twist: true        # 用 /odom 的 twist 增量（而不是位姿直接跳变）
+    # **12-10 改成 false**：`true` 时 SourceV15 积分的是 `twist.linear.x`，而
+    # a3d_odom 发的 twist **是指令速度**（v_cmd），编码器实测位移只写在
+    # pose 里、没人读 → 实测（两段 outdoor bag）履带打滑 3 倍全进图：
+    # Σ编码器 17.4/20.3 m vs GNSS 5.8/8.0 m。改成 false 后图/位姿走
+    # `a3d_odom` 的编码器位置（已经过 IMU 短窗积分校验，见 odom 的 slip_*）。
+    use_odom_twist: false       # 用 /odom 的**位姿增量**（编码器实测），不用 twist
     local_map_pub_topic: /a3d/local_map
     local_map_pub_hz: 2.0
     publish_local_map: true
@@ -85,6 +90,15 @@
     # 之后位姿纯航位推算 → PC 上看就是"里程计尺度不对"。
     gnss_inflate_on_reject: 4.0
     gnss_reanchor_streak: 3
+    # ---- GNSS 原始 fix 级门控 + 平滑（12-10 两段 bag 实测后加）-----------
+    # 实测：1 Hz 相邻位移中位只有 0.02–0.04 m（很平滑），多径/星历跳变是 10 m
+    # 级；缓慢的共模偏置（20–55 s 均值漂移 0.2–1.4 m）由 delta 观测相消。
+    gnss_step_max: 2.0          # [m] 单条 fix 距上一条已接受 fix 超这个 → 丢弃
+    gnss_step_rate: 1.0         # [m/s] fix 间隔拉长（丢星）时按 max(step_max, rate*dt) 放宽
+    gnss_step_max_streak: 30    # 连拒这么多条 → 以最新 fix 重设基准（换场地/被搬动）
+    gnss_smooth_alpha: 0.5      # fix 级 EMA 权重（1.0 = 不平滑，旧行为）
+    # 位置修正限速：psi 标定完成 / 连拒重锚时不许一帧跳完（实测到过单帧 3.5 m）
+    gnss_slew_mps: 2.0          # [m/s]；0 = 一帧跳完（旧行为）
     # 尺度状态默认**关**：开着的时候它只作用在 ENU 位姿的推演上，点云仍按
     # odom 系刚体变换，两者会不一致（地图看起来比实际大/小）。真正的尺度
     # 修正要在源头做：a3d_odom 的 wheel_dist_scale（实测草地 0.81–0.95，

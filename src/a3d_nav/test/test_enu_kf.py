@@ -423,3 +423,51 @@ def test_goal_reregistration_keeps_the_world_point():
     assert abs(bx - goal[0]) < 1e-9 and abs(by - goal[1]) < 1e-9
     # Δ=0 时不动
     assert rotate_goal_xy(goal[0], goal[1], *pivot, 0.0) == goal
+
+
+# --------------------------------------------- GNSS 原始 fix 级门控 + 平滑
+
+
+def test_gnss_filter_passes_and_smooths():
+    from a3d_nav.enu_kf import GnssFixFilter
+    f = GnssFixFilter(max_step=2.0, max_rate=1.0, alpha=0.5)
+    out, why = f.update(0.0, 0.0, 0.0)            # 第一条：直接收
+    assert out is not None and why == ''
+    assert out == (0.0, 0.0)
+    out, why = f.update(1.0, 0.1, 0.0)            # 平滑：0.5*0 + 0.5*0.1
+    assert why == '' and abs(out[0] - 0.05) < 1e-12
+    assert f.accepts == 2 and f.jumps == 0
+
+
+def test_gnss_filter_rejects_a_big_jump():
+    from a3d_nav.enu_kf import GnssFixFilter
+    f = GnssFixFilter(max_step=2.0, max_rate=1.0, alpha=0.5, max_streak=0)
+    f.update(0.0, 0.0, 0.0)
+    out, why = f.update(1.0, 20.0, 0.0)           # 20 m 跳变 → 拒
+    assert out is None and why == 'jump'
+    assert f.jumps == 1 and f.streak == 1
+    # 被拒的 fix 不影响基准：下一条回到正常位置仍被接受
+    out, why = f.update(2.0, 0.1, 0.0)
+    assert out is not None and why == '' and f.streak == 0
+
+
+def test_gnss_filter_widens_gate_when_gap_is_long():
+    from a3d_nav.enu_kf import GnssFixFilter
+    f = GnssFixFilter(max_step=2.0, max_rate=1.0, alpha=1.0, max_streak=0)
+    f.update(0.0, 0.0, 0.0)
+    # 30 s 没 fix（丢星）：按 1 m/s 放宽到 30 m，10 m 的位移应当接受
+    out, why = f.update(30.0, 10.0, 0.0)
+    assert out is not None and why == ''
+
+
+def test_gnss_filter_reseeds_after_max_streak():
+    from a3d_nav.enu_kf import GnssFixFilter
+    f = GnssFixFilter(max_step=2.0, max_rate=1.0, alpha=0.5, max_streak=3)
+    f.update(0.0, 0.0, 0.0)
+    for i in range(3):
+        out, why = f.update(1.0 + i, 50.0, 0.0)
+        assert out is None and why == 'jump'
+    out, why = f.update(10.0, 50.0, 0.0)          # 连拒满 3 条 → 重设基准
+    assert out is not None and why == 'reseed'
+    assert f.reseeds == 1 and f.streak == 0
+    assert out == (50.0, 0.0)                     # 平滑器也复位

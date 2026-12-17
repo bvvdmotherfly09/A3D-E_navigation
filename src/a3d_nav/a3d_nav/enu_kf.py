@@ -149,6 +149,75 @@ def rotate_goal_xy(gx: float, gy: float, pivot_x: float, pivot_y: float,
             float(pivot_y) + s * rx + c * ry)
 
 
+class GnssFixFilter:
+    """原始 fix 级门控 + 平滑（纯 Python、无 ROS，可离线复算）。
+
+    为什么要有它（12-10 两段室外 bag 实测）：GNSS 1 Hz 原始相邻位移中位只有
+    0.02–0.04 m（很平滑），但偶尔出现**多径/星历跳变**（10 m 级）以及缓慢的
+    共模偏置（静止 20–55 s 均值漂移 0.2–1.4 m）。跳变太大的 fix 不应该进
+    窗口，也不该进 EKF；合理的 fix 先做一阶平滑再交出去。
+
+    * ``max_step``：单条 fix 相对**上一条已接受的 fix** 的最大跳变 [m]；
+    * ``max_rate``：fix 间隔拉长（丢星、重启）时按速度放宽门限：允许
+      ``max(max_step, max_rate * dt)``；
+    * ``max_streak``：连续被拒这么多条后，**以最新 fix 重设基准**（换场地/
+      被搬动/接收机重启时不能永久锁死）；0 = 永不重设；
+    * ``alpha``：EMA 权重（0.4–0.5 合适；1.0 = 不平滑，即旧行为）。
+
+    ``update()`` 返回 ``(smoothed, jump)``：``smoothed`` 为 ``None`` 表示这条
+    fix 应被丢弃。
+    """
+
+    def __init__(self, max_step: float = 2.0, max_rate: float = 1.0,
+                 max_streak: int = 30, alpha: float = 0.5) -> None:
+        self.max_step = float(max_step)
+        self.max_rate = float(max_rate)
+        self.max_streak = int(max_streak)
+        self.alpha = float(alpha)
+        self.prev = None            # (stamp, e, n) 上一条被接受的 fix
+        self.ema = None             # (e, n) 平滑后的输出
+        self.jumps = 0              # 被拒（跳变）的条数
+        self.streak = 0             # 连续被拒的条数
+        self.accepts = 0
+        self.reseeds = 0            # 连拒上限后重设基准的次数
+
+    def reset(self) -> None:
+        self.prev = None
+        self.ema = None
+        self.streak = 0
+
+    def update(self, stamp: float, e: float, n: float):
+        stamp, e, n = float(stamp), float(e), float(n)
+        if self.prev is not None:
+            t0, e0, n0 = self.prev
+            dt = max(0.0, stamp - t0)
+            step = math.hypot(e - e0, n - n0)
+            limit = max(self.max_step, self.max_rate * dt)
+            if step > limit:
+                if self.max_streak > 0 and self.streak >= self.max_streak:
+                    # 连拒到上限：认为整帧已经换了（换场地/被搬动/重启），
+                    # 以最新 fix 重设基准，并把平滑器也复位。
+                    self.reseeds += 1
+                    self.streak = 0
+                    self.prev = (stamp, e, n)
+                    self.ema = (e, n)
+                    self.accepts += 1
+                    return self.ema, 'reseed'
+                self.jumps += 1
+                self.streak += 1
+                return None, 'jump'
+        self.streak = 0
+        self.prev = (stamp, e, n)
+        a = min(1.0, max(0.0, self.alpha))
+        if self.ema is None or a >= 1.0:
+            self.ema = (e, n)
+        else:
+            self.ema = ((1.0 - a) * self.ema[0] + a * e,
+                        (1.0 - a) * self.ema[1] + a * n)
+        self.accepts += 1
+        return self.ema, ''
+
+
 def windowed_gnss(hist, now: float, window_s: float = 5.0,
                   agg: str = 'mean', min_fixes: int = 3,
                   max_age: float = 2.0, min_sigma: float = 0.3):

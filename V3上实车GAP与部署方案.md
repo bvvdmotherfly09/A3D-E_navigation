@@ -1047,3 +1047,69 @@ kill -TERM web_ui                   → "收到信号 15 → 退出"，端口释
 
 回归测试：`tools/a3de_selftest/test_clear_map_bench.py`（11 项，其中 4 项会起
 真的 web_ui 子进程 / 真的假服务，没 source ROS 时自动 SKIP 而不是假绿）。
+
+---
+
+## 17. 传感器冗余与融合的最小改动（2026-12-17）
+
+> 前提：传感器精度不高（履带滑移、GNSS 共模偏置、1 Hz），所以用**冗余 + 融合**
+> 而不是换传感器；只做「GNSS 离群拒收 + 平滑」「履带 raw delta 由 IMU 短窗积分
+> 校验」，其余不动（系统本身已稳定运行）。
+
+### 17.1 改了什么（4 个代码文件 + 1 个配置 + 3 个测试文件）
+
+| 文件 | 改动 |
+| --- | --- |
+| `enu_kf.py` | 新增 `GnssFixFilter`（纯 Python）：**单条 fix 级**跳变拒收 + EMA 平滑 + 连拒上限重设基准 |
+| `source_v15.py` | `on_gnss` 过 `GnssFixFilter`；新增 `_slew_to/_slew_tick` 把「重锚」按 `gnss_slew_mps` 摊到后续帧（不再单帧跳 3.5 m）；`on_cloud` 的回退分支**保留 `yaw_corr`**（以前 `|stamp−yaw_est.stamp|≥0.5` 时会丢掉它，航向两簇来回跳 36–112°，EKF 拒收 163 次） |
+| `odom_math.py` | 新增 `gyro_yaw_integral`（梯形法短窗积分）、`validate_track_delta`（履带 dyaw vs 陀螺短窗 → `yaw_slip`） |
+| `odom.py` | `a3d_odom` 维护 0.3 s 陀螺历史；`on_wheel` 先校验再积分：**打滑那一条 d 不入里程**；`header.stamp` 滞后 >0.25 s 的 IMU 视为过期 → 本次不校验 |
+| `a3d_board_io/config/a3d_robot_overlay.yaml` | **`use_odom_twist: true → false`**（原来积分的是 `twist.linear.x`=**指令速度**，编码器实测位移只写在 pose 里没人读）；新增 `gnss_step_max/rate/max_streak/smooth_alpha/slew_mps` |
+| `test_enu_kf.py` / `test_odom.py` / `test_source_v15.py` | +14 项（门控、平滑、重设基准、短窗积分、打滑判据、限速摊开） |
+
+### 17.2 参数（overlay 已写死成车上值）
+
+```yaml
+use_odom_twist: false      # 位姿/图走 a3d_odom 的编码器位置（已过 IMU 校验）
+gnss_step_max: 2.0         # [m] 单条 fix 距上一条已接受 fix 超这个 → 丢弃
+gnss_step_rate: 1.0        # [m/s] 间隔拉长时按 max(step_max, rate*dt) 放宽
+gnss_step_max_streak: 30   # 连拒这么多条 → 以最新 fix 重设基准（换场地/被搬动）
+gnss_smooth_alpha: 0.5     # fix 级 EMA（1.0 = 不平滑）
+gnss_slew_mps: 2.0         # [m/s] 重锚/重标定后的位置修正限速（0 = 一帧跳完）
+```
+`a3d_odom` 侧（`odom.py` 默认值即开，`run_a3de.sh` 无需改）：
+`slip_check=true, slip_gyro_window=0.3, slip_gyro_ratio=0.4, slip_yaw_eps=0.01,
+slip_max_lag=0.25`。
+
+### 17.3 离线复算（两段 12-10 bag，`/tmp/a3d_an/validate_changes.py`）
+
+| 项 | 结果 |
+| --- | --- |
+| GNSS 门控 | 两袋原始 fix **0 条被拒**（本来就平滑，中位相邻 0.02–0.04 m）；注入 +20 m 跳变 → **拒绝** ✅ |
+| 履带 IMU 校验（bag1，IMU 干净 200 Hz） | 拒 **82/2254 条**（3.6%），Σ\|d\| 0.36 m / 17.42 m（2.1%）；正常行驶 `\|gyro\|/\|dyaw_enc\|` 中位 0.73（不误杀） |
+| 履带 IMU 校验（bag2，IMU header 滞后 1.27 s） | 按 `slip_max_lag` **全部跳过**（0 拒收）——宁可漏，不拿过期 IMU 误判 |
+| 位置修正限速 | 3.53 m 修正按 2 m/s 摊开 = **18 帧 ≈ 1.8 s**（旧行为 1 帧）、单帧 ≤0.2 m |
+| 单元测试 | `165 passed`（原 151 + 新增 14）；已 `rsync` 到 `host_stack/src`（symlink-install，免编译） |
+
+### 17.4 已知边界（必须说清，别当成已修）
+
+1. **陀螺只能校验"转没转"**：原地打滑（履带差速报转角、陀螺说没转）能抓；
+   **直行时的 3× 滑移**（履带转、车不走）IMU 看不出来 —— 它只能靠 GNSS 的
+   位移（`gnss_obs_mode: delta`，0.2 Hz）去截断，而**图在 odom 系、修的是
+   位姿**：图被滑移拉长这一条本次**没有**动（要改图就得把图搬进 ENU，改动
+   面大，先不动）。
+2. `use_odom_twist: false` 之后 `wheel_dist_scale` 才真正生效（当前 `run_a3de.sh`
+   里是 0.88，实测草地有效位移只有 0.33–0.39，需要按 15–20 m 直线重标）。
+3. `yaw_corr` 仍是"静态窗估 bias 后一直积分"（上限 `max_bias=0.5 rad/s` 很宽）：
+   本次只修了"回退分支丢 yaw_corr"这个跳变源，长时间 bias 误估仍会慢漂。
+4. CPU 饱和（`proc≈65 ms` / 周期 62.5 ms、bag2 IMU 掉到 31.6 Hz）本次没动。
+
+### 17.5 上车后看这几个字
+
+```bash
+tail -f .a3d_run/odom.log      # 出现「履带打滑拒收（yaw_slip）：…不入里程」= 校验在干活
+grep -E "GNSS 跳变拒收|重设基准|自动标定|增量修正" .a3d_run/a3d.log
+#   跳变拒收成片 → 换场地/天线被挡；自动标定那一下**不应再**是单帧 3.5 m 跳变
+```
+`/odom/status` 的 `odom.slip_rejects` / `odom.imu_lag`、`/a3d/status` 的
+`gnss_jumps` 可直接看。

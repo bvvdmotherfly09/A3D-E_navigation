@@ -116,3 +116,43 @@ def test_large_timestamp_gap_is_not_integrated():
     yaw = est.yaw
     est.update(2.0, 0.0, 0.0, 0.0, 0.0)      # 1 s > max_dt
     assert est.yaw == yaw
+
+
+# ------------------------------- 位置修正限速（重锚不许一帧跳 3.5 m，12-10 加）
+
+
+def _slew_obj(slew_mps):
+    import types
+
+    from a3d_nav.enu_kf import EnuEkf
+    ekf = EnuEkf()
+    ekf.initialize(0.0, 0.0, 0.0)
+    return types.SimpleNamespace(ekf=ekf, gnss_slew_mps=slew_mps,
+                                 pos_slew=None, _slew_stamp=None)
+
+
+def test_slew_spreads_a_3p5m_reanchor_over_frames():
+    obj = _slew_obj(2.0)
+    SourceV15._slew_to(obj, 3.53, 0.0)
+    # 排队的那一帧不能立刻跳
+    assert abs(obj.ekf.x[0]) < 1e-9
+    steps = []
+    t = 0.0
+    x_prev = float(obj.ekf.x[0])
+    for _ in range(30):
+        t += 0.1                      # 10 Hz 云帧
+        SourceV15._slew_tick(obj, t)
+        steps.append(abs(float(obj.ekf.x[0]) - x_prev))
+        x_prev = float(obj.ekf.x[0])
+    assert abs(obj.ekf.x[0] - 3.53) < 1e-6
+    assert obj.pos_slew is None
+    # 单帧步长 ≤ 2 m/s * 0.1 s = 0.2 m（+ 尾数）
+    assert max(steps) <= 0.2 + 1e-9
+    assert abs(sum(steps) - 3.53) < 1e-6
+
+
+def test_slew_disabled_keeps_the_old_one_frame_jump():
+    obj = _slew_obj(0.0)
+    SourceV15._slew_to(obj, 3.5, 0.0)
+    assert abs(obj.ekf.x[0] - 3.5) < 1e-9
+    assert obj.pos_slew is None

@@ -34,7 +34,7 @@ from std_msgs.msg import Header
 from tf2_ros import TransformBroadcaster
 
 from .a3d_core import align_up_to_z, quat_to_matrix, up_from_imu_quaternion
-from .enu_kf import (EnuEkf, EnuEkfParams, estimate_frame_psi,
+from .enu_kf import (EnuEkf, EnuEkfParams, GnssFixFilter, estimate_frame_psi,
                      rotate_goal_xy, windowed_gnss)
 from .local_map_v15 import LocalMap
 from .yaw_fusion import YawFusion, YawFusionParams, wrap_angle
@@ -256,6 +256,26 @@ class SourceV15:
         # 0 = 纯增量（绝对偏置是常数，不影响局部导航）；0.05 ≈ 时间常数 400 s。
         self.gnss_abs_gain = float(node.declare_parameter(
             'gnss_abs_gain', 0.0).value)
+        # ---- GNSS fix 级门控 + 平滑 -----------------------------------------
+        # 跳变太大的原始 fix 直接丢弃（多径/星历跳变，实测 10 m 级），合理数据
+        # 先 EMA 平滑再进窗口（1 Hz 相邻位移中位只有 0.02–0.04 m，平滑只为压
+        # 偶发的单点噪声）。连续被拒满 max_streak 条 → 以最新 fix 重设基准。
+        self.gnss_filter = GnssFixFilter(
+            max_step=float(node.declare_parameter(
+                'gnss_step_max', 2.0).value),
+            max_rate=float(node.declare_parameter(
+                'gnss_step_rate', 1.0).value),
+            max_streak=int(node.declare_parameter(
+                'gnss_step_max_streak', 30).value),
+            alpha=float(node.declare_parameter(
+                'gnss_smooth_alpha', 0.5).value),
+        )
+        # 位置修正的限速：psi 标定完成 / 连拒重锚时不许一帧跳完（实测到过单帧
+        # 3.5 m），按这个速度摊到后续帧里。0 = 旧行为（一帧跳完）。
+        self.gnss_slew_mps = float(node.declare_parameter(
+            'gnss_slew_mps', 2.0).value)
+        self.pos_slew = None            # 待摊开的位置修正 [m]（ENU）
+        self._slew_stamp = None
         # ---- 启动朝向协议 ----------------------------------------------------
         # 约定：**每次启动时车头朝正北**。a3d_odom 的 yaw 从 0 起算、里程计系的
         # x 轴 = 开机时的车头方向，所以「车头朝北」⇒ 里程计 +x = 北 ⇒
@@ -452,6 +472,7 @@ class SourceV15:
             'gnss_fixes': self.gnss_seen,
             'gnss_accepts': self.gnss_accepts,
             'gnss_outliers': self.gnss_outliers,
+            'gnss_jumps': self.gnss_filter.jumps,
             'gnss_ready': self.enu_ready,
             'gnss_d2': self.last_d2,
             'gnss_window_n': self.gnss_window_n,
@@ -540,20 +561,36 @@ class SourceV15:
         lat0, lon0 = self.ref_origin
         e = (msg.longitude - lon0) * 111320.0 * math.cos(math.radians(lat0))
         n = (msg.latitude - lat0) * 110540.0
+        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        if stamp <= 0.0:
+            stamp = now
+        # ---- 原始 fix：跳变太大直接丢弃；合理数据先平滑再进窗口 --------
+        smoothed, why = self.gnss_filter.update(stamp, e, n)
+        if smoothed is None:
+            self.gnss_seen += 1
+            self.node.get_logger().warning(
+                f'V15 GNSS 跳变拒收：({e:+.2f},{n:+.2f}) 距上一条已接受 fix '
+                f'超 {self.gnss_filter.max_step:g}m（连拒 {self.gnss_filter.streak} 次）',
+                throttle_duration_sec=2.0)
+            return
+        if why == 'reseed':
+            self.node.get_logger().warning(
+                f'V15 GNSS 连续被拒 {self.gnss_filter.max_streak} 条 → '
+                f'以最新 fix ({e:+.2f},{n:+.2f}) 重设基准（换场地/被搬动？）')
+            self.delta_anchor = None        # 增量锚点作废，下一格重新起
+        e, n = float(smoothed[0]), float(smoothed[1])
         cov = msg.position_covariance
         cov_xx = float(cov[0]) if len(cov) > 0 else 0.0
         cov_yy = float(cov[4]) if len(cov) > 4 else 0.0
         sigma = self.ekf.gnss_sigma(cov_xx, cov_yy)
-        stamp = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
-        if stamp <= 0.0:
-            stamp = now
         self.gnss_latest = (stamp, float(e), float(n), float(sigma))
         self.gnss_hist.append(self.gnss_latest)
         self.gnss_seen += 1
         if self.gnss_seen % 100 == 0:
             self.node.get_logger().info(
                 f'V15 GNSS fixes={self.gnss_seen} '
-                f'latest=({e:+.2f},{n:+.2f}) sigma={sigma:.2f}m')
+                f'latest=({e:+.2f},{n:+.2f}) sigma={sigma:.2f}m '
+                f'jumps={self.gnss_filter.jumps}')
 
     def _filtered_gnss(self, now: float):
         """最近 ``gnss_window_s`` 秒内所有 fix 的聚合值（默认均值）。
@@ -595,6 +632,8 @@ class SourceV15:
         self.enu_ready = True
         self.last_enu_pose = np.asarray(pose_odom, dtype=float).copy()
         self.last_enu_stamp = float(stamp)
+        self.pos_slew = None
+        self._slew_stamp = None
         self.enu_pred.clear()
         self.enu_pred.append((float(stamp), float(e), float(n)))
         # 增量观测的锚点从这里起步：GNSS 均值 + 滤波器此刻的位置估计（就是它）
@@ -644,14 +683,19 @@ class SourceV15:
                             throttle_duration_sec=2.0)
             self.last_enu_pose = np.asarray(pose_odom, dtype=float).copy()
             self.last_enu_stamp = float(stamp)
+            # 位置修正限速：重锚/重标定排进来的修正按 gnss_slew_mps 一帧走一点，
+            # 不许一帧跳完（也就不会把图和位姿一下子错开）。
+            self._slew_tick(stamp)
             self.enu_pred.append((float(stamp), float(self.ekf.x[0]),
                                   float(self.ekf.x[1])))
 
         # 低频 GNSS 修正（默认 0.05 Hz = 每 20 s）：观测值取最近 gnss_window_s
         # 的窗口均值，形态由 gnss_obs_mode 决定（delta = 只看位移）。
-        due = (self.last_gnss_update < 0.0
-               or float(stamp) - self.last_gnss_update
-               >= 1.0 / max(0.05, self.gnss_update_hz))
+        # 限速修正还没走完的这一轮跳过更新（避免"新息对着半路的位置"算）。
+        due = (self.pos_slew is None
+               and (self.last_gnss_update < 0.0
+                    or float(stamp) - self.last_gnss_update
+                    >= 1.0 / max(0.05, self.gnss_update_hz)))
         if due:
             g = self._filtered_gnss(stamp)
             if g is not None:
@@ -669,6 +713,47 @@ class SourceV15:
         yaw = wrap_angle(float(pose_odom[3]) + psi)
         pose_enu = np.array([e, n, float(pose_odom[2]), yaw], dtype=float)
         return pose_enu, psi, tx, ty
+
+    # ------------------------------------------------- 位置修正的限速（重锚）
+    def _slew_to(self, e: float, n: float) -> None:
+        """把位置状态往 ``(e, n)`` 收 —— 但按 ``gnss_slew_mps`` 限速摊到后续帧。
+
+        ``gnss_slew_mps <= 0`` 时退回旧行为：``ekf.reanchor(e, n)`` 一帧跳完。
+        命中这里的两个调用点（psi 自动标定完成、连拒 3 次重锚）在实测里出现过
+        单帧 3.5 m 的跳变（12-10 bag2 t=48.5 s）。
+        """
+        de = float(e) - float(self.ekf.x[0])
+        dn = float(n) - float(self.ekf.x[1])
+        if self.gnss_slew_mps <= 0.0:
+            self.ekf.reanchor(float(e), float(n))
+            self.pos_slew = None
+            self._slew_stamp = None
+            return
+        self.pos_slew = np.array([de, dn], dtype=float)
+        self._slew_stamp = None
+        self.ekf.reject_streak = 0
+
+    def _slew_tick(self, stamp: float) -> None:
+        """每帧把 ``pos_slew`` 消掉 ``gnss_slew_mps * dt``。"""
+        if self.pos_slew is None:
+            return
+        nrm = float(np.hypot(self.pos_slew[0], self.pos_slew[1]))
+        if nrm <= 1e-6:
+            self.pos_slew = None
+            return
+        dt = (0.0 if self._slew_stamp is None
+              else float(stamp) - float(self._slew_stamp))
+        self._slew_stamp = float(stamp)
+        if dt <= 0.0 or dt > 1.0:
+            dt = 0.1                       # 首帧/断流：按一帧的步长走
+        step = self.gnss_slew_mps * dt
+        k = 1.0 if nrm <= step else step / nrm
+        de, dn = float(self.pos_slew[0] * k), float(self.pos_slew[1] * k)
+        self.ekf.set_position(float(self.ekf.x[0]) + de,
+                              float(self.ekf.x[1]) + dn)
+        self.pos_slew = self.pos_slew - np.array([de, dn], dtype=float)
+        if float(np.hypot(self.pos_slew[0], self.pos_slew[1])) < 1e-3:
+            self.pos_slew = None
 
     def _gnss_abs_update(self, stamp: float, g) -> None:
         """绝对位置观测（旧行为）：新息对着窗口质心时刻的预测位置算。"""
@@ -781,14 +866,14 @@ class SourceV15:
                 rt, re, rn = (float(self.gnss_latest[0]),
                               float(self.gnss_latest[1]),
                               float(self.gnss_latest[2]))
-            self.ekf.reanchor(re, rn)
+            self._slew_to(re, rn)
             self.ekf.set_abs_var(float(self.gnss_min_sigma) ** 2)
             if self.gnss_obs_mode == 'delta':
                 self.ekf.reset_anchor_cov(float(self.gnss_min_sigma) ** 2)
             # 重锚 = 以绝对解为准，增量锚点也跟着重置（否则下一格会把这次
-            # 跳变当成"里程计漂了"，瞬间再把它修回去）。
-            self.delta_anchor = (rt, re, rn,
-                                 float(self.ekf.x[0]), float(self.ekf.x[1]))
+            # 跳变当成"里程计漂了"，瞬间再把它修回去）。限速走完之后滤波器
+            # 正好落在 (re, rn)，所以锚点里的"预测位置"就用目标值。
+            self.delta_anchor = (rt, re, rn, float(re), float(rn))
             self.last_reanchor = int(stamp * 1000)
             self.node.get_logger().warning(
                 f'V15 GNSS 连续被拒 {self.gnss_reanchor_streak} 次 → '
@@ -870,11 +955,13 @@ class SourceV15:
         old_psi = float(self.initial_psi)
         self.initial_psi = psi_new
         self.ekf.set_psi(psi_new, var=math.radians(5.0) ** 2)
-        self.ekf.reanchor(float(e), float(n))
+        # 位置重锚改限速（实测这一下会单帧跳 3.5 m）：排队，按 gnss_slew_mps
+        # 摊到后面几帧里，走完时滤波器正好落在 (e, n)。
+        self._slew_to(float(e), float(n))
         self.ekf.set_abs_var(float(self.gnss_min_sigma) ** 2)
         self.ekf.reset_anchor_cov(float(self.gnss_delta_sigma) ** 2)
         self.delta_anchor = (float(cen), float(e), float(n),
-                             float(self.ekf.x[0]), float(self.ekf.x[1]))
+                             float(e), float(n))
         self.psi_auto_ref = (float(stamp), float(cur[0]), float(cur[1]),
                              float(cur[3]), float(e), float(n))
         self.psi_auto_done = True
@@ -1105,12 +1192,19 @@ class SourceV15:
                             pose_msg.orientation.w)
         elif attitude_ok(self.cloud_imu_q):
             yaw = wrap_angle(_quat_yaw(*self.cloud_imu_q)
-                             + self.yaw_imu_offset)
+                             + self.yaw_imu_offset
+                             + self.yaw_est.yaw_corr)
         else:
-            yaw = _quat_yaw(pose_msg.orientation.x,
-                            pose_msg.orientation.y,
-                            pose_msg.orientation.z,
-                            pose_msg.orientation.w)
+            # 驱动不发姿态（板上实际的恒等四元数）→ 回退到 /odom 的朝向，
+            # 但**必须带上 yaw_corr**：这条分支在 `|stamp - yaw_est.stamp|`
+            # 超过 0.5 s（回调被饿死/点云跳帧）时会走到，以前这里丢掉
+            # yaw_corr，实测让地图航向在「body」和「body+yaw_corr」之间
+            # 来回跳 36–112°（12-10 bag2，EKF 因此拒收 163 次）。
+            yaw = wrap_angle(_quat_yaw(pose_msg.orientation.x,
+                                       pose_msg.orientation.y,
+                                       pose_msg.orientation.z,
+                                       pose_msg.orientation.w)
+                             + self.yaw_est.yaw_corr)
         rr = np.hypot(pts[:, 0], pts[:, 1])
         scan = pts[(rr <= self.max_point_range) & (rr >= self.min_point_range)]
 

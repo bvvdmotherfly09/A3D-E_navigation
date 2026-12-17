@@ -27,6 +27,7 @@ preflight/RViz.
 """
 from __future__ import annotations
 
+from collections import deque
 import math
 
 import rclpy
@@ -39,7 +40,8 @@ from sensor_msgs.msg import Imu
 from std_msgs.msg import Float64MultiArray, String
 from tf2_ros import TransformBroadcaster
 
-from .odom_math import integrate_pose, integrate_wheel, wrap_angle
+from .odom_math import (gyro_yaw_integral, integrate_pose, integrate_wheel,
+                        validate_track_delta, wrap_angle)
 
 
 def yaw_of(q) -> float:
@@ -90,6 +92,21 @@ class CommandOdom(Node):
             'publish_tf', True).value)
         self.max_v = float(self.declare_parameter('max_v', 0.5).value)
         self.max_w = float(self.declare_parameter('max_w', 1.5).value)
+        # ---- 履带增量校验：IMU 短窗积分（原地打滑时不增加里程）-----------
+        # 履带给的是 raw delta（左右履带 rps → d / dyaw）；陀螺短窗积分是
+        # "机器到底转了没有"的独立观测。履带说转了、陀螺说没转 → 这一条增量
+        # 不入里程。没有 IMU / 样本不足 / IMU 时间戳太旧（驱动排队）→ 不拦。
+        self.slip_check = bool(self.declare_parameter(
+            'slip_check', True).value)
+        self.slip_gyro_window = float(self.declare_parameter(
+            'slip_gyro_window', 0.3).value)
+        self.slip_gyro_ratio = float(self.declare_parameter(
+            'slip_gyro_ratio', 0.4).value)
+        self.slip_yaw_eps = float(self.declare_parameter(
+            'slip_yaw_eps', 0.01).value)
+        # IMU 的 header.stamp 落后墙钟超过这个值 → 当作"旧数据"，不参与校验
+        self.slip_max_lag = float(self.declare_parameter(
+            'slip_max_lag', 0.25).value)
 
         self.v_cmd = 0.0
         self.w_cmd = 0.0
@@ -105,6 +122,10 @@ class CommandOdom(Node):
         self.last_t = self.get_clock().now()
         self._wheel_used = 0
         self._wheel_fallback = 0
+        self._slip_rejects = 0
+        self._slip_log = 0.0
+        self.gyro_hist = deque(maxlen=400)   # (墙钟秒, gyro_z)，短窗积分用
+        self.imu_lag = 0.0                   # header.stamp 落后墙钟多少秒
 
         qos = QoSProfile(depth=5, reliability=ReliabilityPolicy.BEST_EFFORT)
         self.create_subscription(Twist, self.twist_topic, self.on_twist, 20)
@@ -134,8 +155,15 @@ class CommandOdom(Node):
         self.last_cmd = self.now()
 
     def on_imu(self, msg: Imu) -> None:
-        self.imu_wall = self.now()
+        now = self.now()
+        self.imu_wall = now
         self.gyro_z = float(msg.angular_velocity.z)
+        # 短窗口积分用墙钟时刻；header.stamp 只用来判断"这条 IMU 是不是旧数据"
+        # （12-10 bag2 实测驱动曾把 IMU 攒了 1.27 s 才发出来，那时数值是过期的，
+        #  拿它校验当前这一条履带增量会误判）。
+        st = msg.header.stamp.sec + msg.header.stamp.nanosec * 1e-9
+        self.imu_lag = (now - st) if st > 0.0 else 0.0
+        self.gyro_hist.append((now, self.gyro_z))
         q = msg.orientation
         if q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.25:
             self.imu_yaw = yaw_of(q)
@@ -143,14 +171,38 @@ class CommandOdom(Node):
             self.imu_yaw = None
 
     def on_wheel(self, msg: Float64MultiArray) -> None:
-        """``[d_forward_m, d_yaw_rad]`` measured since the previous message."""
+        """``[d_forward_m, d_yaw_rad, v, w]`` measured since the previous message."""
         if len(msg.data) < 2:
             return
-        d = float(msg.data[0]) * self.wheel_dist_scale
+        d_raw = float(msg.data[0])
+        dyaw_raw = float(msg.data[1])
         yaw_rate_hint = float(msg.data[2]) if len(msg.data) > 2 else 0.0
-        if not (math.isfinite(d) and math.isfinite(yaw_rate_hint)):
+        if not (math.isfinite(d_raw) and math.isfinite(dyaw_raw)
+                and math.isfinite(yaw_rate_hint)):
             return
-        self.wheel_wall = self.now()
+        now = self.now()
+        self.wheel_wall = now          # 流是活的（即使这一条被拒）
+        self.wheel_d = 0.0
+        if self.slip_check:
+            dyaw_gyro = None
+            if ((now - self.imu_wall) <= self.imu_timeout
+                    and self.imu_lag <= self.slip_max_lag):
+                dyaw_gyro = gyro_yaw_integral(
+                    self.gyro_hist, now, self.slip_gyro_window)
+            ok, why = validate_track_delta(
+                dyaw_raw, dyaw_gyro,
+                gyro_ratio=self.slip_gyro_ratio,
+                yaw_eps=self.slip_yaw_eps)
+            if not ok:
+                self._slip_rejects += 1
+                if now - self._slip_log > 2.0:
+                    self._slip_log = now
+                    self.get_logger().warning(
+                        f'履带打滑拒收（{why}）：履带 dyaw={math.degrees(dyaw_raw):+.1f}deg '
+                        f'陀螺短窗={math.degrees(dyaw_gyro or 0.0):+.1f}deg，'
+                        f'这一条 d={d_raw:+.3f}m 不入里程（累计拒 {self._slip_rejects} 次）')
+                return
+        d = d_raw * self.wheel_dist_scale
         self.wheel_d = d
         # Translation only.  Heading stays on the gyro (V3 upstream): the tracks
         # slide, the gyro does not.  Integration uses the current heading, which
@@ -242,6 +294,8 @@ class CommandOdom(Node):
                 'wheel_fresh': fresh,
                 'wheel_samples': self._wheel_used,
                 'cmd_fallbacks': self._wheel_fallback,
+                'slip_rejects': self._slip_rejects,
+                'imu_lag': round(self.imu_lag, 3),
             },
         }
         import json

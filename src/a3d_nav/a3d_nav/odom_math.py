@@ -60,6 +60,56 @@ def integrate_wheel(x: float, y: float, yaw: float,
             y + d_forward * math.sin(yaw))
 
 
+def gyro_yaw_integral(samples, t_now: float, window: float,
+                      max_dt: float = 0.5):
+    """陀螺 z 在 ``(t_now - window, t_now]`` 上的短窗积分（梯形法，[rad]）。
+
+    ``samples`` 是 ``(t, wz)`` 的序列（时间升序，升序不重要这里会排序）。
+    窗口内样本少于 2 个返回 ``None`` —— 调用方应当把 ``None`` 当作
+    "IMU 不可用/样本不足"，**不拦**增量（宁可漏，不能因为没数据把运动判死）。
+    大于 ``max_dt`` 的空档不积分（丢帧期间的角度不可知）。
+    """
+    t0 = float(t_now) - max(0.0, float(window))
+    pts = sorted((float(t), float(w)) for t, w in samples
+                 if t0 <= float(t) <= float(t_now))
+    if len(pts) < 2:
+        return None
+    out = 0.0
+    for i in range(1, len(pts)):
+        dt = pts[i][0] - pts[i - 1][0]
+        if 0.0 < dt <= max_dt:
+            out += 0.5 * (pts[i][1] + pts[i - 1][1]) * dt
+    return out
+
+
+def validate_track_delta(d_yaw: float, dyaw_gyro,
+                         gyro_ratio: float = 0.4,
+                         yaw_eps: float = 0.01):
+    """用 IMU 短窗积分校验履带的 raw delta（原地打滑时拒绝累计里程）。
+
+    ``d_yaw`` 是履带实测的转角增量（左右履带差速 ``(dr - dl)/gauge``），
+    ``dyaw_gyro`` 是同一时间窗内陀螺 z 的积分 —— 两者说的都是"机器到底
+    转了没有"：
+
+    * 履带说转了（``|d_yaw| >= yaw_eps``）而陀螺说几乎没转
+      （``|dyaw_gyro| < gyro_ratio * |d_yaw|``）→ 原地打滑（履带空转/被挡住）
+      → 这一条增量不入里程；
+    * ``dyaw_gyro is None``（没 IMU、样本不足、时间戳太旧）→ **不拦**。
+
+    实测（12-10 两段户外 bag，履带 ``dyaw`` vs 陀螺积分）：正常行驶时
+    ``|gyro|/|dyaw_enc|`` 中位 0.73（履带换算的 gauge 偏小使比值略 <1），
+    所以 ``gyro_ratio`` 取 0.4 只抓"差了 2.5 倍以上"的真打滑。
+    返回 ``(accepted, reason)``，reason 为 ``''`` 或 ``'yaw_slip'``。
+    """
+    if dyaw_gyro is None:
+        return True, ''
+    dy = abs(float(d_yaw))
+    g = abs(float(dyaw_gyro))
+    if dy >= float(yaw_eps) and g < float(gyro_ratio) * dy:
+        return False, 'yaw_slip'
+    return True, ''
+
+
 def track_pulses_to_deltas(dl: float, dr: float,
                            counts_per_rev: float = 1980.0,
                            wheel_radius: float = 0.025,
