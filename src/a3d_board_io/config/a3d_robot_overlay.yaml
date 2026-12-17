@@ -71,14 +71,25 @@
     gnss_abs_gain: 0.05
     # 自动标定 odom→ENU 帧旋转：Mid-360 没有姿态输出，initial_psi 只能手标
     # （实测四段 bag 真值 +167°/+105°/+89°/−105°，配置里是 0）。增量观测对帧
-    # 旋转极敏感（10 m 上 10° 错 = 1.7 m 假位移），所以默认开自动标定。
-    gnss_psi_auto: true
+    # 旋转极敏感（10 m 上 10° 错 = 1.7 m 假位移），所以早先默认开自动标定。
+    #
+    # **12-17 改成 false**（现场约定：每次启动前手动把车头对齐正北，协议
+    # initial_psi=+90° 本来就准）：
+    #   · `true` 时 `_try_psi_auto` 攒够样本前 `_gnss_delta_update` **直接 return**
+    #     —— 前 120 s 一次 GNSS 修正都不做，120 s 攒不到还回落成 `abs` 观测；
+    #   · 样本还要「GNSS 位移 ≥ 0.4×里程计位移」，而 12-10 两段 bag 实测有效
+    #     位移只有里程计的 **0.33–0.39**（履带滑移）→ 比例门卡死，bag1 就永远
+    #     攒不到样本（psi 停在旧的 0° 默认值）。
+    # 关掉后 `psi_auto_done` 一开始就是真：0.2 Hz 位移修正从第 1 个窗口就开始，
+    # 也放弃"自动量摆位误差"——人工对齐的话本来就只需要协议值。
+    # 想恢复自动标定：改回 true，并把 min_ratio 降到 0.25 左右。
+    gnss_psi_auto: false
     gnss_psi_auto_min_dist: 2.0    # [m] 一段基线至少这么长才出样本
     gnss_psi_auto_min_gnss: 1.0    # [m] 同段 GNSS 位移至少要这么大
     gnss_psi_auto_min_ratio: 0.4   # GNSS 位移 / 里程计位移 的下限（防纯打滑）
     gnss_psi_auto_min_samples: 3   # 攒这么多段取中值
     gnss_psi_auto_max_turn_deg: 30.0
-    gnss_psi_auto_timeout: 120.0   # [s] 攒不到就回落到 initial_psi
+    gnss_psi_auto_timeout: 120.0   # [s] 攒不到就回落到 initial_psi（关掉自动标定后不触发）
     gnss_window_s: 5.0          # 取最近 5 s 的所有 fix 求均值
     gnss_agg: mean
     gnss_window: 10
@@ -119,6 +130,8 @@
     # 一开始就落在对的地方；实跑中 gnss_psi_auto 再用直行位移把它修到 ±几度，
     # 修完会**自动把已下发目标绕车当前位置重新配准**（世界位置不变）。
     # 不按协议摆车的后果：启动瞬间 ENU 是歪的（偏多少就报多少），标定完才正。
+    # 12-17：`gnss_psi_auto` 已关（见上面那段）→ **psi 就是协议值 +90°**，
+    # 不再有"标定完自动把目标绕车重配准"那一步；摆车偏多少，ENU 就歪多少。
     startup_heading_deg: 90.0   # 协议值（只用于报告偏差）
     initial_psi: 1.5707963      # = +90°，也就是协议的默认先验
     gnss_update_psi: false
